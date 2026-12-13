@@ -1,9 +1,57 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { sandbox, until } from "./support/pi.mjs";
+import { save, finish } from "../../extensions/subagents/runtime/store.mjs";
+
+test("narrow task views preserve steering targets and attention warnings", async t => {
+  const pi = await sandbox(t);
+  const pane = () => pi.tm("parent","capture-pane","-p","-t","main");
+  const resize = width => pi.tm("parent","resize-window","-t","main","-x",String(width),"-y","18");
+  const press = (...keys) => pi.tm("parent","send-keys","-t","main",...keys);
+  // Seed stale timestamps rather than waiting three minutes for supervision.
+  const now = Date.now();
+  const names = ["audit","logs","inspect-api","inspect-web"];
+  for (let i=0; i<10; i++) {
+    const id = randomUUID();
+    const dir = resolve(pi.dir,"tasks",pi.id,id);
+    const name = names[i] ?? `saved-${i}`;
+    mkdirSync(dir,{recursive:true});
+    save(dir,"job",{id,name,session:name,started:now-200000+i,model:"fixture/alternate",prompt:`Run ${name}`});
+    if (i >= names.length) finish(dir,"completed","Done");
+    else {
+      pi.tm("pi-tasks","new-session","-d","-s",name,"cat");
+      save(dir,"pulse",{heartbeat:i===0 ? now-40000 : now,progress:i===1 ? now-190000 : now,tool:"inspect_project_dependencies"});
+    }
+  }
+  resize(40);
+  await until("active list",()=>pane().includes("Tasks 4 active"));
+  assert.match(pane(),/audit +! no heartbeat/);
+  assert.match(pane(),/logs +! stalled 3m/);
+  press("Down","Enter");
+  await until("inspector",()=>pane().includes("─ Steer ─"));
+  resize(33);
+  await until("resized inspector",()=>pane().endsWith("alternate") && pane().split("\n")[1].length === 33);
+  assert.match(pane(),/^1\/10 · audit +! no heartbeat/);
+  press("Right");
+  await until("next task",()=>pane().includes("Run logs"));
+  assert.match(pane(),/^.*logs +! stalled 3m/);
+  resize(40);
+  await until("40-column warning",()=>/^Tasks 2\/10 · logs +! stalled 3m/.test(pane()) && pane().split("\n")[0].length === 40);
+  press("Right");
+  await until("first long tool",()=>pane().includes("Run inspect-api"));
+  assert.match(pane(),/^Tasks 3\/10 · inspect-api/);
+  press("Right");
+  await until("second long tool",()=>pane().includes("Run inspect-web"));
+  assert.match(pane(),/^Tasks 4\/10 · inspect-web/);
+  resize(80);
+  await until("full tool restored",()=>pane().includes("● inspect_project_dependencies"));
+  press("Left","Left");
+  await until("full warning restored",()=>pane().includes("! no progress for 3 minutes"));
+});
 
 test("below-editor tasks: navigate live children, inspect and return, read saved history", async t => {
   const pi = await sandbox(t);

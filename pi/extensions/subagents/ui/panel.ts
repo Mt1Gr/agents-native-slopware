@@ -15,9 +15,16 @@ function contextLabel(usage?: ContextUsage) {
   return (usage.percent == null ? "?" : usage.percent.toFixed(1) + "%") + "/" + size;
 }
 
-function status(r: Run, theme: Theme) {
+function status(r: Run, theme: Theme, width: number) {
   const state = r.result?.state ?? (r.pulse ? "running" : "starting");
-  if (r.attention) return theme.fg("warning", "! " + r.attention);
+  if (r.attention) {
+    let label = r.attention;
+    if (visibleWidth(label) + 2 > width) {
+      if (label === "missing heartbeat") label = "no heartbeat";
+      if (label === "no progress for 3 minutes") label = "stalled 3m";
+    }
+    return theme.fg("warning", "! " + label);
+  }
   if (!r.result) return theme.fg("accent", "● " + (r.pulse?.tool ? line(r.pulse.tool) : state));
   if (state === "completed") return theme.fg("success", "✓") + theme.fg("muted", " done");
   return theme.fg(state === "failed" ? "error" : "warning", "! " + state);
@@ -32,6 +39,22 @@ function cell(text: string, width: number, right = false) {
 function split(left: string, right: string, width: number) {
   const room = width - visibleWidth(right);
   return room < Math.min(visibleWidth(left), 12) + 2 ? truncateToWidth(left, width) : cell(left, room) + right;
+}
+
+function inspectorTitle(r: Run, position: string, theme: Theme, width: number) {
+  const name = line(r.name);
+  const compact = `${position} · `;
+  const prefix = `Tasks ${compact}`;
+  const minName = Math.min(8,visibleWidth(name));
+  const state = status(r,theme,width - visibleWidth(prefix) - minName - 2);
+  const room = width - visibleWidth(state) - 2;
+  // Only warnings take precedence over the task position. A tool name
+  // must not make two similarly named steering targets look identical.
+  const showState = room >= minName + (r.attention ? 0 : visibleWidth(compact));
+  const available = showState ? room : width;
+  const label = [prefix,compact].find(p => visibleWidth(p) + minName <= available) ?? "";
+  const title = theme.bold(label + name);
+  return showState ? cell(title,room) + "  " + state : truncateToWidth(title,width,"…");
 }
 
 function highlight(row: string, theme: Theme) {
@@ -179,10 +202,9 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
             const enter = editing || rows < 5 ? action.toLowerCase() : "send";
             const keys = `Enter ${enter} · Esc ${editing ? "clear" : "back"}`;
             const hint = width < visibleWidth(controls + keys) + 2 ? keys : split(controls,keys,width);
-            const title = theme.bold(`Tasks ${i+1}/${runs.length} · ${line(r.name)}`);
             const header = [];
             const footer = [];
-            if (rows >= 4) header.push(split(title,status(r,theme),width));
+            if (rows >= 4) header.push(inspectorTitle(r,`${i+1}/${runs.length}`,theme,width));
             if (rows >= 9) header.push(theme.fg("dim",rule));
             if (rows >= 5) footer.push(theme.fg("accent",(rule + ` ${action} ─`).slice(-width)));
             footer.push(input.render(width)[0]);
@@ -273,10 +295,13 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
         const start = Math.max(0,index-max+1);
         const visible = runs.slice(start,index < 0 ? Math.min(active,max) : start+max);
         if (!visible.length) return rows;
-        const states = visible.map(r => status(r,theme));
+        const third = Math.floor(width / 3);
+        const states = visible.map(r => status(r,theme,third));
+        // Allow compact warnings more than a third, leaving six name cells and the gutters.
+        const stateLimit = Math.max(third,...states.map((s,i) => visible[i].attention ? Math.min(visibleWidth(s),width-10) : 0));
         const models = visible.map(modelLabel);
-        const modelWidth = width < 32 ? 0 : Math.min(Math.floor(width / 3),Math.max(...models.map(s => visibleWidth(s))));
-        const stateWidth = Math.min(Math.floor(width / 3),Math.max(modelWidth ? 10 : 0,...states.map(s => visibleWidth(s))));
+        const stateWidth = Math.min(stateLimit,Math.max(width >= 32 ? 10 : 0,...states.map(s => visibleWidth(s))));
+        const modelWidth = width < 32 ? 0 : Math.min(third,width - stateWidth - 12,Math.max(...models.map(s => visibleWidth(s))));
         const nameWidth = width - 4 - stateWidth - (modelWidth ? modelWidth + 2 : 0);
         for (const [i,r] of visible.entries()) {
           const current = r.id === selected;

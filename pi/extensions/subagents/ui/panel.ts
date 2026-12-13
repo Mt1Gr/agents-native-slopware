@@ -244,7 +244,8 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
     }
     const unsubscribe = ctx.ui.onTerminalInput(data => {
       if (!runs.length || viewing || isKeyRelease(data)) return;
-      const focus = tui.getFocusedComponent();
+      if (!("getFocusedComponent" in tui) || typeof tui.getFocusedComponent !== "function") return;
+      const focus: unknown = tui.getFocusedComponent();
       if (yieldToEditor() || tui.hasOverlay() || !(focus instanceof CustomEditor) || focus.isShowingAutocomplete()) return;
       const index = runs.findIndex(r => r.id === selected);
       if (matchesKey(data,"down")) {

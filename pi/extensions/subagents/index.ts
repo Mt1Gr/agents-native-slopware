@@ -1,8 +1,8 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { root, startTask, type UpdateRuns } from "./launch.ts";
-import { inventory } from "./runtime/runs.mjs";
-import { steer } from "./runtime/steering.mjs";
+import { inventory } from "./runtime/runs.ts";
+import { steer } from "./runtime/steering.ts";
 import { registerSupervisor } from "./supervisor.ts";
 import { registerTools } from "./tools.ts";
 import { taskPanel } from "./ui/panel.ts";

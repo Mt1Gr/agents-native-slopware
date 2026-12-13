@@ -7,9 +7,9 @@ import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
-import { launch } from "../../extensions/subagents/runtime/tmux.mjs";
-import { inventory } from "../../extensions/subagents/runtime/runs.mjs";
-import { read } from "../../extensions/subagents/runtime/store.mjs";
+import { launch } from "../../extensions/subagents/runtime/tmux.ts";
+import { inventory } from "../../extensions/subagents/runtime/runs.ts";
+import { read } from "../../extensions/subagents/runtime/store.ts";
 
 async function until(fn) {
   for (let i=0; i<100; i++) {

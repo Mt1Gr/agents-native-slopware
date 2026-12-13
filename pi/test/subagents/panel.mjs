@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { sandbox, until } from "./support/pi.mjs";
-import { save, finish } from "../../extensions/subagents/runtime/store.mjs";
+import { save, finish } from "../../extensions/subagents/runtime/store.ts";
 
 test("narrow task views preserve steering targets and attention warnings", async t => {
   const pi = await sandbox(t);

@@ -2,19 +2,19 @@ import { readdirSync, unlinkSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { join } from "node:path";
-import { read, save } from "./store.mjs";
+import { read, save } from "./store.ts";
 
 // Private, per-run mailbox for human steering. The bridge and timeout race
 // to unlink the request: only the winner can deliver or cancel the message.
-function claim(dir, key) {
+function claim(dir: string, key: string) {
   try { unlinkSync(join(dir, key + ".json")); return true; }
-  catch (e) { if (e.code !== "ENOENT") throw e; return false; }
+  catch (e) { if (!(e instanceof Error && "code" in e && e.code === "ENOENT")) throw e; return false; }
 }
 
-export async function steer(dir, message) {
+export async function steer(dir: string, message: string) {
   const id = randomUUID();
-  const key = "steer-" + id;
-  const receipt = "receipt-" + id;
+  const key = `steer-${id}` as const;
+  const receipt = `receipt-${id}` as const;
   const expires = Date.now() + 5000;
   if (read(dir, "result")) throw Error("Task ended. Wait for the saved view to resume.");
   save(dir, key, { message, expires });
@@ -35,10 +35,11 @@ export async function steer(dir, message) {
   }
 }
 
-export function receiveSteering(dir, send) {
+export function receiveSteering(dir: string, send: (message: string) => void) {
   for (const file of readdirSync(dir)) {
-    if (!/^steer-[a-f0-9-]{36}\.json$/.test(file)) continue;
-    const key = file.slice(0, -5);
+    const id = /^steer-([a-f0-9-]{36})\.json$/.exec(file)?.[1];
+    if (!id) continue;
+    const key = `steer-${id}` as const;
     const request = read(dir, key);
     if (!request || !claim(dir, key)) continue;
     let error;
@@ -46,6 +47,6 @@ export function receiveSteering(dir, send) {
       if (Date.now() >= request.expires) throw Error("Not sent: message expired.");
       send(request.message);
     } catch (e) { error = String(e); }
-    save(dir, "receipt-" + key.slice(6), { error });
+    save(dir, `receipt-${id}`, { error });
   }
 }

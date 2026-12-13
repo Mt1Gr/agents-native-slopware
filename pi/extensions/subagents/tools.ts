@@ -1,13 +1,12 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { StringEnum } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import { setTimeout as sleep } from "node:timers/promises";
 import { root, startTask, taskParams, type UpdateRuns } from "./launch.ts";
-import { inventory, summary } from "./runtime/runs.mjs";
-import { stop } from "./runtime/tmux.mjs";
+import { inventory, summary } from "./runtime/runs.ts";
+import { stop } from "./runtime/tmux.ts";
 import { taskResult } from "./ui/format.ts";
 
-const response = data => ({ content: [{ type: "text" as const, text: JSON.stringify(data) }], details: data });
+const response = <T>(data: T) => ({ content: [{ type: "text" as const, text: JSON.stringify(data) }], details: data });
 
 export function registerTools(pi: ExtensionAPI, update: UpdateRuns) {
   pi.registerTool({
@@ -25,7 +24,7 @@ export function registerTools(pi: ExtensionAPI, update: UpdateRuns) {
     description: "List tasks, stop a run, or wait up to 60s for any/all selected runs. Attention returns early without killing work.",
     parameters: Type.Object({
       ids: Type.Optional(Type.Array(Type.String())),
-      action: Type.Optional(StringEnum(["list","stop","wait-any","wait-all"]))
+      action: Type.Optional(Type.Enum(["list","stop","wait-any","wait-all"], { type: "string" }))
     }),
     async execute(_, { ids, action = "list" }, signal, _update, ctx) {
       const dir = root(ctx);
@@ -40,7 +39,9 @@ export function registerTools(pi: ExtensionAPI, update: UpdateRuns) {
         if (action === "stop") {
           if (ids?.length !== 1 || found[0].result) throw Error("Select one active run.");
           stop(found[0]);
-          return response(summary(inventory(dir).find(r => r.id === ids[0])));
+          const stopped = inventory(dir).find(r => r.id === ids[0]);
+          if (!stopped) throw Error(`Cannot read stopped task ${ids[0]}.`);
+          return response(summary(stopped));
         }
         if (action === "list" || Date.now() >= deadline || found.some(r => r.attention) ||
             found.every(r => r.result) || (action === "wait-any" && found.some(r => r.result)))

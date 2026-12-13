@@ -1,8 +1,8 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { Text, stripTerminalSequences, truncateToWidth } from "@earendil-works/pi-tui";
-import type { inventory, summary } from "../runtime/runs.mjs";
+import type { summary } from "../runtime/runs.ts";
 
-export type Run = ReturnType<typeof inventory>[number];
+export type { Run } from "../runtime/runs.ts";
 export const clean = (s: string) => stripTerminalSequences(s).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, " ");
 export const line = (s: string) => clean(s).replace(/\s+/gu, " ").trim();
 

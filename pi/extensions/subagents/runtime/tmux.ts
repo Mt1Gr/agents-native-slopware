@@ -2,16 +2,16 @@ import { mkdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { save, finish } from "./store.mjs";
+import { save, finish, type TaskSpec } from "./store.ts";
 
-function tmux(...args) {
+function tmux(...args: string[]) {
   const p = spawnSync("tmux", ["-L", "pi-tasks", "-f", "/dev/null", ...args],
     { encoding: "utf8", timeout: 2000 });
   if (p.error) throw p.error;
   return p;
 }
 
-export function launch(root, spec, bridge) {
+export function launch(root: string, spec: TaskSpec, bridge: string) {
   const id = randomUUID();
   const dir = join(root, id);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -40,7 +40,7 @@ export function liveSessions() {
   return new Set(p.stdout.trim().split("\n"));
 }
 
-export function stop(run) {
+export function stop(run: {session: string; dir: string}) {
   const p = tmux("kill-session", "-t", "=" + run.session);
   if (p.status !== 0) throw Error(p.stderr || "Cannot confirm stop");
   finish(run.dir, "stopped", "Stopped by parent.");

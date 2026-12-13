@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { root, type UpdateRuns } from "./launch.ts";
-import { inventory, pending } from "./runtime/runs.mjs";
+import { inventory, pending } from "./runtime/runs.ts";
 import { compact } from "./ui/format.ts";
 
 export function registerSupervisor(pi: ExtensionAPI, update: UpdateRuns) {

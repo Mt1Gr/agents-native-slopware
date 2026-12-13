@@ -1,13 +1,17 @@
+import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { read, save, finish } from "./runtime/store.mjs";
-import { receiveSteering } from "./runtime/steering.mjs";
+import { read, save, finish, type Pulse } from "./runtime/store.ts";
+import { receiveSteering } from "./runtime/steering.ts";
 
 export default function bridge(pi: ExtensionAPI) {
   const dir = process.env.PI_TASK_RUN;
   if (!dir) return;
   const job = read(dir, "job");
-  let timer, inbox, start, last, active = false;
-  const pulse = { progress: Date.now(), tool: undefined, childId: "", file: "", model: job.model };
+  if (!job) throw Error("Missing task job in " + dir);
+  let timer: NodeJS.Timeout | undefined, inbox: NodeJS.Timeout | undefined, start: NodeJS.Timeout | undefined;
+  let last: AssistantMessage | undefined;
+  let active = false;
+  const pulse: Omit<Pulse,"heartbeat"> = { progress: Date.now(), childId: "", model: job.model };
   let streaming = "", timestamp = 0;
   let beat: () => void;
 

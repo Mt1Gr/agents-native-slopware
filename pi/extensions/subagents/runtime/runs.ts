@@ -1,9 +1,10 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { read, save, finish } from "./store.mjs";
-import { liveSessions } from "./tmux.mjs";
+import type { SessionEntry } from "@earendil-works/pi-coding-agent";
+import { read, save, finish } from "./store.ts";
+import { liveSessions } from "./tmux.ts";
 
-export function inventory(root, live, now = Date.now()) {
+export function inventory(root: string, live?: Set<string>, now = Date.now()) {
   if (!existsSync(root)) return [];
   let sessions = live;
   const runs = [];
@@ -22,7 +23,7 @@ export function inventory(root, live, now = Date.now()) {
         result = read(dir, "result");
       } else if (now - (pulse?.heartbeat ?? job.started) > 30_000) {
         attention = "missing heartbeat";
-      } else if (now - pulse?.progress > 180_000) {
+      } else if (pulse && now - pulse.progress > 180_000) {
         attention = "no progress for 3 minutes";
       }
     }
@@ -31,7 +32,9 @@ export function inventory(root, live, now = Date.now()) {
   return runs.sort((a,b) => a.started - b.started);
 }
 
-export function summary(run) {
+export type Run = ReturnType<typeof inventory>[number];
+
+export function summary(run: Run) {
   const { id, name, model, session, pulse, result, attention } = run;
   return { id, name, model: pulse?.model ?? model, session, childId: pulse?.childId,
     state: result?.state ?? (pulse ? "running" : "starting"),
@@ -40,8 +43,8 @@ export function summary(run) {
 
 // Send only after the parent settles. A successful send is not an acknowledgement:
 // verify that the notice actually entered a model turn before retiring it.
-export function pending(runs, branch) {
-  const seen = new Set();
+export function pending(runs: Run[], branch: SessionEntry[]) {
+  const seen = new Set<string>();
   let answered = false;
   for (let i = branch.length - 1; i >= 0; --i) {
     const e = branch[i];
@@ -49,15 +52,16 @@ export function pending(runs, branch) {
     // a response. An explicit abort, however, must not restart a cancelled turn.
     if (e.type === "message" && e.message.role === "assistant" &&
         e.message.stopReason !== "error") answered = true;
-    if (answered && e.type === "custom_message" && e.customType === "pi-tasks")
+    if (answered && e.type === "custom_message" && e.customType === "pi-tasks" &&
+        e.details && typeof e.details === "object" && "keys" in e.details && Array.isArray(e.details.keys))
       for (const key of e.details.keys) seen.add(key);
   }
   const notices = [];
   for (const run of runs) {
     const kind = run.result ? "done" : run.attention;
-    if (!kind || read(run.dir, "acked-" + kind)) continue;
+    if (!kind || read(run.dir, `acked-${kind}`)) continue;
     const key = run.id + ":" + kind;
-    if (seen.has(key)) save(run.dir, "acked-" + kind, true);
+    if (seen.has(key)) save(run.dir, `acked-${kind}`, true);
     else notices.push({ key, item: summary(run) });
   }
   return notices;

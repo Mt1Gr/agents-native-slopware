@@ -2,8 +2,9 @@
 // SIGSTOP isn't reliable here: tmux can continue a stopped pane process.
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-export default function freeze(pi) {
+export default function freeze(pi: ExtensionAPI) {
   if (!process.env.PI_TASK_RUN) return;
   pi.on("tool_execution_start", () => {
     const gate = join(process.cwd(), "release");

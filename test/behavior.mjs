@@ -1,0 +1,258 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { existsSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { sandbox, until } from "./support/pi.mjs";
+
+async function delegate(pi, request, params) {
+  request.call("task",params);
+  const response = await pi.tool();
+  const run = JSON.parse(response.input);
+  assert.equal(run.state,"starting");
+  return {run,response};
+}
+
+test("task → actual child read → wake → parent write; no duplicate after restart", async t => {
+  const pi = await sandbox(t);
+  const nonce = randomUUID();
+  writeFileSync(join(pi.dir,"challenge"),nonce);
+  const {run,response} = await delegate(pi,pi.start,{prompt:"READ_NONCE",name:"reader"});
+  response.say("Yielding.");
+  const child = await pi.input("READ_NONCE");
+  assert.ok(!JSON.stringify(child.messages).includes(pi.id));
+  assert.equal(child.model,"fake");
+  assert.ok(!child.names.includes("task"));
+  child.call("read",{path:"challenge"});
+  const data = await pi.tool();
+  assert.equal(data.input,nonce);
+  data.say(data.input);
+  const {q,row} = await pi.wake(run,"completed");
+  assert.equal(row.text,nonce);
+  await pi.receipt(q,row.text);
+  await pi.ack(run);
+  pi.tm("parent","kill-session","-t","main");
+  pi.parent();
+  await sleep(4500);
+  assert.equal(pi.queue.length,0);
+  assert.equal(pi.tm("parent","list-sessions","-F","#{session_name}"),"main");
+});
+
+test("SIGKILL without child cleanup → parent detects loss and writes recovery receipt", async t => {
+  const pi = await sandbox(t);
+  const {run,response} = await delegate(pi,pi.start,{prompt:"STALL_TEST"});
+  response.say("Yielding.");
+  await pi.input("STALL_TEST");
+  pi.signal(run,"SIGKILL");
+  const {q,row} = await pi.wake(run,"interrupted");
+  assert.match(row.text,/disappeared without a result/);
+  await pi.receipt(q,row.id+" "+row.state);
+  await pi.ack(run);
+});
+
+test("blocked child event loop → heartbeat warning → same child recovers", async t => {
+  const pi = await sandbox(t,{extensions:[resolve("test/support/freeze.ts")]});
+  const {run,response} = await delegate(pi,pi.start,{prompt:"WAIT_FOR_CONTINUE"});
+  response.say("Yielding.");
+  const child = await pi.input("WAIT_FOR_CONTINUE");
+  child.call("read",{path:"blocked"});
+  await until("child blocked in tool",()=>existsSync(join(pi.dir,"blocked")));
+  pi.record("blocked",{id:run.id});
+  const started = Date.now();
+  try {
+    const {q,row} = await pi.wake(run,"running",42_000);
+    assert.equal(row.attention,"missing heartbeat");
+    t.diagnostic("Heartbeat warning after "+(Date.now()-started)+" ms");
+    await pi.receipt(q,row.attention);
+  } finally {
+    writeFileSync(join(pi.dir,"release"),"resume");
+  }
+  const continued = await pi.tool();
+  assert.match(continued.input,/^\d+$/);
+  continued.say("Recovered without relaunching.");
+  const {q,row} = await pi.wake(run,"completed");
+  assert.equal(row.text,"Recovered without relaunching.");
+  await pi.receipt(q,row.text);
+  await pi.ack(run);
+  assert.deepEqual(pi.runIds(),[run.id]);
+});
+
+test("parent gone during completion → restart same Pi session → recover exactly one result", async t => {
+  const pi = await sandbox(t);
+  const {run,response} = await delegate(pi,pi.start,{prompt:"OUTLIVE_PARENT"});
+  response.say("Yielding.");
+  const child = await pi.input("OUTLIVE_PARENT");
+  pi.tm("parent","kill-session","-t","main");
+  await sleep(500);
+  assert.throws(()=>pi.tm("parent","has-session","-t","main"));
+  child.say("Finished while parent was gone.");
+  assert.equal((await pi.result(run)).state,"completed");
+  assert.equal(pi.queue.length,0);
+  pi.parent();
+  const {q,row} = await pi.wake(run,"completed");
+  assert.equal(row.text,"Finished while parent was gone.");
+  await pi.receipt(q,row.text);
+  await pi.ack(run);
+  assert.deepEqual(pi.runIds(),[run.id]);
+});
+
+test("child provider rejects request → parent receives failure, not success", async t => {
+  const pi = await sandbox(t);
+  const {run,response} = await delegate(pi,pi.start,{prompt:"REFUSE_THIS"});
+  response.say("Yielding.");
+  (await pi.input("REFUSE_THIS")).fail();
+  const {q,row} = await pi.wake(run,"failed");
+  assert.match(row.text,/fixture refused request/);
+  await pi.receipt(q,row.state+" "+row.text);
+});
+
+test("codemode calls both tools; fork inherits parent; resume retains model, session and history", async t => {
+  const pi = await sandbox(t);
+  pi.start.call("codemode",{code:'return await tools.task({prompt:"FORK_TASK", context:"fork", model:"fixture/alternate"})'});
+  const response = await pi.tool();
+  assert.match(response.input,/Script completed/);
+  const run = JSON.parse(response.input.slice(response.input.indexOf("{")));
+  assert.equal(run.model,"fixture/alternate");
+  response.say("Yielding.");
+  const child = await pi.input("FORK_TASK");
+  assert.equal(child.model,"alternate");
+  assert.ok(JSON.stringify(child.messages).includes("PARENT_TEST_"+pi.id));
+  const nonce = randomUUID();
+  child.say(nonce);
+  const first = await pi.wake(run,"completed");
+  assert.notEqual(first.row.childId,pi.id);
+  const resumed = await delegate(pi,first.q,{prompt:"CONTINUE_TASK",resume:run.id});
+  assert.notEqual(resumed.run.id,run.id);
+  resumed.response.say("Yielding.");
+  const next = await pi.input("CONTINUE_TASK");
+  assert.equal(next.model,"alternate");
+  assert.ok(JSON.stringify(next.messages).includes(nonce));
+  next.say("FOLLOWUP");
+  const second = await pi.wake(resumed.run,"completed");
+  assert.equal(second.row.childId,first.row.childId);
+  second.q.call("codemode",{code:"return await tools.task_status({})"});
+  const status = await pi.tool();
+  assert.match(status.input,/Script completed/);
+  assert.ok(status.input.includes(nonce) && status.input.includes("FOLLOWUP"));
+  await pi.receipt(status,"Fork and resume verified: "+second.row.childId);
+});
+
+test("four concurrent children; cap, wait-any, stop, wait-all, and batched wake while parent busy", async t => {
+  const pi = await sandbox(t);
+  let request = pi.start;
+  const runs = [];
+  for (let i=0;i<4;i++) {
+    const {run,response} = await delegate(pi,request,{name:"worker"+i,prompt:"WORK_"+i});
+    runs.push(run);
+    request = response;
+  }
+  const children = await Promise.all(runs.map((_,i)=>pi.input("WORK_"+i)));
+  const sessions = pi.tm("pi-tasks","list-sessions","-F","#{session_name}").split("\n");
+  assert.deepEqual(sessions.sort(),runs.map(r=>r.session).sort());
+  pi.record("concurrent-sessions",{sessions});
+  request.call("task",{prompt:"SHOULD_NOT_RUN"});
+  const rejected = await pi.tool();
+  assert.match(rejected.input,/Four tasks active/);
+  assert.equal(pi.runIds().length,4);
+
+  const ids = runs.map(r=>r.id);
+  rejected.call("task_status",{action:"wait-any",ids});
+  await sleep(500);
+  assert.equal(pi.queue.length,0);
+  children[2].say("first response");
+  const any = await pi.tool();
+  const early = JSON.parse(any.input);
+  assert.deepEqual(early.filter(r=>r.state==="completed").map(r=>r.id),[ids[2]]);
+  assert.equal(early.filter(r=>r.state==="running").length,3);
+
+  any.call("task_status",{action:"stop",ids:[ids[3]]});
+  const stopped = await pi.tool();
+  assert.equal(JSON.parse(stopped.input).state,"stopped");
+  stopped.call("task_status",{action:"wait-all",ids});
+  children[0].say("A");
+  await sleep(1200);
+  assert.equal(pi.queue.length,0);
+  children[1].say("B");
+  const all = await pi.tool();
+  const final = JSON.parse(all.input);
+  assert.equal(final.filter(r=>r.state==="completed").length,3);
+  assert.equal(final.find(r=>r.state==="stopped").id,ids[3]);
+  await sleep(2200);
+  assert.equal(pi.queue.length,0,"parent should not be interrupted while busy");
+  all.say("Yielding.");
+  const {q,rows} = await pi.wake(runs[0],"completed");
+  assert.deepEqual(rows.map(r=>r.id).sort(),ids.sort());
+  await pi.receipt(q,"Received "+rows.length+" outcomes in one turn");
+  await Promise.all(runs.map(pi.ack));
+});
+
+test("reject invalid model, resume id, and stop-all without starting any process", async t => {
+  const pi = await sandbox(t);
+  let request = pi.start;
+  for (const [tool,params,expected] of [
+    ["task",{prompt:"BAD_MODEL",model:"fixture/not-installed"},/Unknown model/],
+    ["task",{prompt:"BAD_RESUME",resume:"missing"},/Resume requires/],
+    ["task_status",{action:"stop"},/Select one active run/],
+    ["task_status",{action:"list",ids:["missing"]},/Unknown run ID/]
+  ]) {
+    request.call(tool,params);
+    request = await pi.tool();
+    assert.match(request.input,expected);
+  }
+  request.call("task_status",{});
+  const list = await pi.tool();
+  assert.deepEqual(JSON.parse(list.input),[]);
+  list.say("Checked invalid operations.");
+});
+
+test("installed pi-intercom routes steering to the live childId from task_status", {
+  skip: !process.env.PI_TASK_INTERCOM && "set PI_TASK_INTERCOM to the extension entry",
+}, async t => {
+  const pi = await sandbox(t,{extensions:[resolve(process.env.PI_TASK_INTERCOM)]});
+  const {run,response} = await delegate(pi,pi.start,{prompt:"CHANGE_PLAN"});
+  const child = await pi.input("CHANGE_PLAN");
+  response.call("task_status",{ids:[run.id]});
+  const status = await pi.tool();
+  const [{childId}] = JSON.parse(status.input);
+  assert.ok(childId && childId !== pi.id);
+  const nonce = "STEER_"+randomUUID();
+  status.call("intercom",{action:"send",to:childId,message:nonce});
+  const delivery = await pi.tool();
+  assert.doesNotMatch(delivery.input,/error|not found|failed/i);
+  delivery.say("Yielding.");
+  child.say("Original answer");
+  const steered = await pi.input(nonce);
+  assert.ok(JSON.stringify(steered.messages).includes("CHANGE_PLAN"));
+  steered.say("Revised: "+nonce);
+  const {q,row} = await pi.wake(run,"completed");
+  assert.equal(row.text,"Revised: "+nonce);
+  await pi.receipt(q,row.text);
+});
+
+test("a failed parent model turn must not silently consume the completion", async t => {
+  const pi = await sandbox(t);
+  const {run,response} = await delegate(pi,pi.start,{prompt:"RETRY_WAKE"});
+  response.say("Yielding.");
+  (await pi.input("RETRY_WAKE")).say("Work saved.");
+  const first = await pi.wake(run,"completed");
+  first.q.fail();
+  const retry = await pi.wake(run,"completed",14_000);
+  assert.equal(first.row.text,retry.row.text);
+  await pi.receipt(retry.q,"Recovered after failed parent turn");
+  await pi.ack(run);
+  assert.deepEqual(pi.runIds(),[run.id]);
+});
+
+test("persistent parent provider errors cannot create an automatic retry loop", async t => {
+  const pi = await sandbox(t);
+  const {run,response} = await delegate(pi,pi.start,{prompt:"TWO_ERRORS"});
+  response.say("Yielding.");
+  (await pi.input("TWO_ERRORS")).say("Only run this once.");
+  (await pi.wake(run,"completed")).q.fail();
+  (await pi.wake(run,"completed")).q.fail();
+  await sleep(5200);
+  assert.equal(pi.queue.length,0);
+  assert.deepEqual(pi.runIds(),[run.id]);
+  assert.match(pi.tm("parent","capture-pane","-p","-t","main"),/Task update still pending/);
+});

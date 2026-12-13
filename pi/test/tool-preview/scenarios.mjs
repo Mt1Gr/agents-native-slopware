@@ -175,14 +175,14 @@ test("Code Mode distinguishes mixed outcomes, script failures and a successful r
   assert.equal(results[0].isError,false);
   assert.deepEqual(results[0].details.calls.map(c=>c.status),["ok","error"]);
   assert.equal(results[1].isError,true);
-  const mixed = /✓ codemode · Wrote config\.json … +[\d.<]+s\n\s*✗ codemode · Command failed: sh test\.sh … +[\d.<]+s/;
+  const mixed = /codemode +[\d.<]+s\n +✗ bash  sh test\.sh\n +… 1 other success/;
   assert.match(screen,mixed);
   assert.match(screen,/✗ codemode · Script failed …[\s\S]*✓ codemode · Wrote test\.sh …[\s\S]*✓ codemode · Ran sh test\.sh …/);
-  assert.doesNotMatch(screen,/failing-test|missing configuration/);
-  for (const row of [/✓ codemode · Wrote config/, /✗ codemode · Command failed/]) {
+  assert.doesNotMatch(screen,/config\.json|failing-test|missing configuration/);
+  for (const row of [/… 1 other success/, /✗ bash  sh test/]) {
     s.click(row);
     const clicked = await s.see(/failing-test/,"outcomes-clicked");
-    assert.match(clicked,/✓ write[\s\S]*✗ bash[\s\S]*✗ codemode · Script failed …/);
+    assert.match(clicked,/✓ write .*config\.json[\s\S]*✗ bash[\s\S]*✗ codemode · Script failed …/);
     s.click(/✗ bash/);
     await s.see(mixed);
   }
@@ -414,9 +414,11 @@ test("caught errors collapse only after completion and expand natively", async t
   s.press("C-o");
   const expanded = await s.see(/Tool output: expanded/);
   assert.equal(expanded.match(/✗ read/g)?.length,1);
+  assert.equal(expanded.match(/✓ read .*ok\.txt/g)?.length,8);
+  assert.match(expanded,/✓ bash .*sleep 2/);
   assert.match(live,/✓ codemode · 1 script …[\s\S]*✗ read/);
   for (const screen of [final,replay]) {
-    assert.match(screen,/✓ codemode · 1 script …[\s\S]*✗ codemode · Read failed: missing\.txt … .*\n\s*✓ codemode · 8 reads · Ran sleep 2 … +max /);
+    assert.match(screen,/✓ codemode · 1 script …[\s\S]*✗ read  missing\.txt\n +… 9 other successes/);
     assert.doesNotMatch(screen,/Earlier:/);
   }
 });

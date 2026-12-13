@@ -58,44 +58,66 @@ function successes(calls: Call[], theme: Theme) {
   return [parts.join(sep), compact.join(sep), title(`${calls.length} action${calls.length === 1 ? "" : "s"}`)];
 }
 
-function failures(errors: Call[], scriptFailed: boolean, theme: Theme) {
+function failure(first: Call | undefined, theme: Theme) {
   const title = (text: string) => theme.fg("error", theme.bold(text));
-  if (!errors.length) return [title("Script failed")];
-  const first = errors[0];
+  if (!first) return [title("Script failed")];
   const tool = first.name === "bash" ? "Command" : verbs.has(first.name) ? first.name[0].toUpperCase() + first.name.slice(1) : first.name;
-  const label = errors.length > 1 ? `${errors.length} calls failed` : `${tool} failed`;
+  const label = `${tool} failed`;
   const value = verbs.has(first.name) && target(first);
-  const prefix = scriptFailed ? title("Script failed") + theme.fg("dim", " · ") : "";
-  const lines = [prefix + title(label)];
-  if (value) lines.unshift(prefix + title(label + ": ") + theme.fg("toolTitle", value));
-  if (scriptFailed) lines.push(title("Script failed"));
+  const lines = [title(label)];
+  if (value) lines.unshift(title(label + ": ") + theme.fg("toolTitle", value));
   return lines;
 }
 
-function preview(calls: Call[], scriptFailed: boolean, theme: Theme, scriptMs?: number) {
-  const ok = calls.filter(c => c.status === "ok");
-  const errors = calls.filter(c => c.status === "error");
-  if (!ok.length || (!errors.length && !scriptFailed)) {
-    const line = block(calls, scriptFailed, theme, scriptMs);
-    return (width: number) => [line(width)];
+function timeline(calls: Call[], scriptFailed: boolean, theme: Theme, scriptMs?: number) {
+  const rows: {full: string; short: string}[] = [];
+  const failedTargets = new Set<string>();
+  let failed = 0, passed = 0;
+  for (const call of calls) {
+    const error = call.status === "error";
+    if (rows.length === 8) {
+      if (error) failed++;
+      else passed++;
+      continue;
+    }
+    const value = verbs.has(call.name) && target(call);
+    const key = value && `${call.name}:${value}`;
+    if (!error && (!key || !failedTargets.has(key))) {
+      passed++;
+      continue;
+    }
+    if (error && key) failedTargets.add(key);
+    const mark = error ? theme.fg("error", "✗ ") : theme.fg("success", "✓ ");
+    const short = "  " + mark + theme.fg("muted", call.name);
+    rows.push({short, full: value ? short + "  " + theme.fg("toolTitle", value) : short});
   }
-
-  // Keep one native expansion target, with the first observed outcome on top.
-  const success = block(ok, false, theme);
-  const failure = block(errors, scriptFailed, theme, scriptMs);
+  if (scriptFailed) rows.push({full: theme.fg("error", "  ✗ Script failed"), short: theme.fg("error", "  ✗ script")});
+  if (failed || passed) {
+    const counts = [failed && `${failed} more failure${failed === 1 ? "" : "s"}`, passed && `${passed} other success${passed === 1 ? "" : "es"}`];
+    const compact = [failed && `✗ ${failed}`, passed && `✓ ${passed}`];
+    const color = failed ? "error" : "muted";
+    rows.push({
+      full: theme.fg(color, "  … " + counts.filter(Boolean).join(", ")),
+      short: theme.fg(color, "  … " + compact.filter(Boolean).join("  ")),
+    });
+  }
+  const title = theme.fg("toolTitle", theme.bold("codemode"));
+  const time = timing([], scriptMs);
   return (width: number) => {
-    const good = theme.bg("toolSuccessBg", success(width));
-    const bad = theme.bg("toolErrorBg", failure(width));
-    return calls[0].status === "ok" ? [good, "", bad] : [bad, "", good];
+    const room = width - visibleWidth(title);
+    const header = time && room >= time.length ? title + theme.fg("muted", time.padStart(room)) : title;
+    return [truncateToWidth(header, width), ...rows.map(({full, short}) =>
+      visibleWidth(full) <= width ? full : truncateToWidth(short, width))];
   };
 }
 
-function block(calls: Call[], scriptFailed: boolean, theme: Theme, scriptMs?: number) {
-  const failed = scriptFailed || calls[0]?.status === "error";
+function preview(calls: Call[], scriptFailed: boolean, theme: Theme, scriptMs?: number) {
+  const failed = scriptFailed || calls.some(call => call.status === "error");
+  if (failed && calls.length + Number(scriptFailed) > 1) return timeline(calls, scriptFailed, theme, scriptMs);
   const time = timing(calls, scriptMs);
   const mark = failed ? theme.fg("error", "✗ ") : theme.fg("success", "✓ ");
   const label = theme.fg("muted", "codemode") + theme.fg("dim", " · ");
-  const lines = failed ? failures(calls, scriptFailed, theme) : successes(calls, theme);
+  const lines = failed ? failure(calls[0], theme) : successes(calls, theme);
   const end = theme.fg("dim", " …");
   return (width: number) => {
     // Prefer a complete failed target to a timestamp or a generic count.
@@ -105,12 +127,12 @@ function block(calls: Call[], scriptFailed: boolean, theme: Theme, scriptMs?: nu
         const line = mark + prefix + text + end;
         const room = width - visibleWidth(line);
         if (room < 0) continue;
-        if (time && room >= time.length) return line + theme.fg("muted", time.padStart(room));
-        if (!time || failed || prefix) return line;
+        if (time && room >= time.length) return [line + theme.fg("muted", time.padStart(room))];
+        if (!time || failed || prefix) return [line];
         fallback ??= line;
       }
     }
-    return fallback ?? truncateToWidth(mark + lines.at(-1) + end, width);
+    return [fallback ?? truncateToWidth(mark + lines.at(-1) + end, width)];
   };
 }
 

@@ -66,3 +66,15 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 ## Development
 
 Run `npm test` from the repository root for offline tests. See [Subagents tests](pi/test/subagents/README.md) for optional checks and [Web development](pi/docs/web/README.md#development) for type checks and live requests.
+
+### Amp orbs
+
+Amp runs `.agents/setup` for fresh orbs to install the locked npm workspace
+dependencies and tmux if missing. The orb's built-in Node.js, Git, uv, and GitHub
+CLI provide the remaining tools. No secrets or background services are needed
+for offline development. Run `npm test` and `npm run check:web` to validate changes.
+
+Amp snapshots the prepared environment. New orbs using a matching snapshot skip
+setup and reuse the installed dependencies. When a snapshot is stale, Amp updates
+the checkout and reruns setup; npm reuses its download cache. Waking a paused orb
+does not reinstall dependencies, so no `.agents/resume` script is needed.

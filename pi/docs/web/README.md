@@ -11,7 +11,7 @@ Remote free access is best effort, not an unlimited-service guarantee.
 
 ## Install
 
-Pi Web is part of the [repository package](../../../README.md#install). To install only Web, run these commands from the repository root instead:
+Pi Web is part of the [Pi package](../../README.md#install). You can [enable just Web from GitHub](../../README.md#enable-just-one-extension) or install it from a local checkout by running these commands from the repository root:
 
 ```sh
 npm ci --ignore-scripts

@@ -10,7 +10,8 @@
     "skills": ["./pi/skills"]
   },
   "scripts": {
-    "test": "npm test --workspace pi",
+    "test": "npm test --workspaces --if-present",
+    "test:install": "npm run test:install --workspace pi",
     "check:web": "npm run check:web --workspace pi",
     "test:live": "npm run test:live --workspace pi --"
   }

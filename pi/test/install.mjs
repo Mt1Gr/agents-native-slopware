@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { pathToFileURL } from "node:url";
+import { DefaultResourceLoader } from "@earendil-works/pi-coding-agent";
+
+test("Pi installs the Git package and loads its extensions and skills", async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-install-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const agentDir = join(cwd, "agent");
+  const repo = pathToFileURL(resolve(import.meta.dirname, "../.."));
+  const source = "github.com/Mt1Gr/agents-native-slopware";
+
+  // Exercise Pi's Git installer without requiring a public remote or GitHub credentials.
+  execFileSync("pi", ["install", `git:${source}`], {
+    cwd,
+    env: {
+      ...process.env,
+      PI_CODING_AGENT_DIR: agentDir,
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: `url.${repo}.insteadOf`,
+      GIT_CONFIG_VALUE_0: `https://${source}`,
+    },
+  });
+
+  // Pi also discovers ~/.agents/skills outside the configured agent directory.
+  const home = process.env.HOME;
+  t.after(() => {
+    if (home === undefined) delete process.env.HOME;
+    else process.env.HOME = home;
+  });
+  process.env.HOME = cwd;
+  const loader = new DefaultResourceLoader({ cwd, agentDir });
+  await loader.reload();
+  const { extensions, errors } = loader.getExtensions();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(extensions.map((e) => basename(dirname(e.path))).sort(), [
+    "notify", "subagents", "thinking-arrows", "tool-preview", "uv", "web",
+  ]);
+  assert.deepEqual(loader.getSkills().skills.map((s) => s.name).sort(), ["commit", "github", "uv"]);
+});

@@ -1,33 +1,65 @@
 # Agents Native Slopware
 
-One Pi package provides five [extensions](pi/extensions) and three [skills](pi/skills). Use `pi config` to enable or disable individual resources, then run `/reload`.
+My Pi extensions and skills, bundled so I can reinstall them in one go.
+
+## Prerequisites
+
+You need **Pi 1.10+**, **Node.js 22.19+**, and **Git** for the GitHub install.
+
+For the features you use:
+
+- `tmux` for subagents
+- `uv` on your `PATH` for Python shortcuts and the `uv` skill
+- GitHub CLI (`gh`) for the GitHub skill
+- A terminal that supports OSC 777 for desktop notifications
 
 ## Install
-
-With Pi 1.10+ and Node 22.19+, install from GitHub:
 
 ```sh
 pi install git:github.com/Mt1Gr/agents-native-slopware
 ```
 
-Alternatively, install from a checkout so `/reload` picks up your edits:
+All five extensions start enabled. Run `pi config` to disable any extensions or skills you don't want, then run `/reload` in Pi.
+
+**Reply previews may appear on your lock screen.** Disable Notify to keep them private.
+
+<details>
+<summary>Switching from the old packages?</summary>
+
+Before installing, use `pi remove` to remove the old `pi/workflows` and `pi/web` entries.
+
+</details>
+
+<details>
+<summary>Install from a local checkout instead</summary>
+
+From the repository root, run:
 
 ```sh
 npm ci --ignore-scripts
 pi install "$PWD"
 ```
 
-Choose one install method. Remove any previous `pi/workflows` and `pi/web` package entries with `pi remove` before switching. The package enables all five extensions by default, including the Python shortcuts and notification previews. To try just one extension from a checkout, run `pi -e ./pi/extensions/subagents/index.ts` without installing the package.
+Run `/reload` in Pi to pick up edits. To try one extension without installing the package, replace the `pi install` command with `pi -e ./pi/extensions/subagents/index.ts`.
 
-## Extensions and skills
+</details>
 
-- [Subagents](pi/docs/subagents/README.md) delegates work to up to four agents in separate tmux sessions. Install `tmux` and open `/tasks` to inspect, steer or resume them. They share your files and permissions.
-- [Pi Web](pi/docs/web/README.md) provides `web_search` and `web_fetch` without API keys. Use `/web` to see provider status.
-- Thinking Arrows moves through the current model's supported effort levels with Shift+↑ and Shift+↓. It stops at the limits. Use Pi's Ctrl+S to save the level as your default.
-- Interactive Pi sessions send an OSC 777 notification with up to 200 characters of the final reply after retries and follow-ups finish. Aborted runs and Subagents children stay silent. Previews may appear on your lock screen.
-- Install `uv` on PATH. In Pi's Bash tool, including calls from codemode, bare `python` and `python3` use `uv run python`. Bare `pip`, `pip3`, `poetry` and direct `python -m pip`, `venv` and `py_compile` calls suggest alternatives. These are shell conveniences, not enforcement: explicit paths, child scripts and manual shell commands keep their normal behavior.
-- Use `/skill:commit`, `/skill:github` or `/skill:uv` for scoped commits, GitHub checks and Python project or script workflows.
+## Extensions
+
+| Extension | What it does |
+| --- | --- |
+| [Subagents](pi/docs/subagents/README.md) | Run up to four agents that share your files and permissions. Use `/tasks` to inspect, steer, or resume them. |
+| [Pi Web](pi/docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
+| Thinking Arrows | Change thinking effort with Shift+↑ or Shift+↓. Save the default with Ctrl+S. |
+| Notify | Show up to 200 characters of the final reply in a desktop notification. |
+| [Python shortcuts](pi/docs/uv/README.md) | Run `python` and `python3` through `uv` in Pi’s Bash tool. |
+
+## Skills
+
+- `/skill:commit` creates a Git commit scoped to the changes you choose.
+- `/skill:github` checks issues, pull requests, reviews, and CI runs.
+- `/skill:uv` manages Python projects, dependencies, and scripts.
 
 ## Development
 
-Each extension has an `index.ts` under `pi/extensions/<name>` and tests under `pi/test/<name>`. The Web workspace declares its own parsing dependencies. Run `npm test` from the root for the offline suites. See [Subagents tests](pi/test/subagents/README.md) for optional timers and Intercom checks, and [Web development](pi/docs/web/README.md#development) for type checks and live requests.
+Run `npm test` from the repository root for offline tests. See [Subagents tests](pi/test/subagents/README.md) for optional checks and [Web development](pi/docs/web/README.md#development) for type checks and live requests.

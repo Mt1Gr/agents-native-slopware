@@ -1,13 +1,17 @@
 {
   "name": "agents-native-slopware",
   "private": true,
-  "workspaces": ["pi"],
+  "workspaces": ["pi", "pi/extensions/web"],
+  "overrides": {
+    "@earendil-works/pi-coding-agent@1.10.0": { "minimatch": "11.0.13" }
+  },
   "pi": {
-    "extensions": [
-      "./pi/extensions/subagents/index.ts"
-    ]
+    "extensions": ["./pi/extensions"],
+    "skills": ["./pi/skills"]
   },
   "scripts": {
-    "test": "npm test --workspaces"
+    "test": "npm test --workspace pi",
+    "check:web": "npm run check:web --workspace pi",
+    "test:live": "npm run test:live --workspace pi --"
   }
 }

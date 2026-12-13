@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { createProviders, parseProvider, type Provider } from "../src/providers.ts"
-import { SearchService } from "../src/search.ts"
-import { WebError } from "../src/http.ts"
+import { createProviders, parseProvider, type Provider } from "../../extensions/web/providers.ts"
+import { SearchService } from "../../extensions/web/search.ts"
+import { WebError } from "../../extensions/web/http.ts"
 
 const row = { url: "https://example.com/docs", title: "Documentation", snippet: "reference" }
 const rpc = (result: unknown) => JSON.stringify({ jsonrpc: "2.0", id: 1, result })

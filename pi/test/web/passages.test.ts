@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { selectContent } from "../src/extract.ts"
+import { selectContent } from "../../extensions/web/extract.ts"
 
 test("query finds a match at the end of a giant single paragraph", () => {
   const text = "# Big paragraph\n\n" + "unrelated words ".repeat(3000) + "NeedleIdentifier returns the requested answer."

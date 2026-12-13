@@ -7,9 +7,9 @@ import {
 } from "@earendil-works/pi-coding-agent"
 import { encode } from "gpt-tokenizer/encoding/cl100k_base"
 import { Value } from "typebox/value"
-import { requestText } from "../src/http.ts"
-import { createProviders } from "../src/providers.ts"
-import type { FetchResponse } from "../src/fetch.ts"
+import { requestText } from "../../extensions/web/http.ts"
+import { createProviders } from "../../extensions/web/providers.ts"
+import type { FetchResponse } from "../../extensions/web/fetch.ts"
 
 const destination = resolve(process.argv[2] ?? "/tmp/pi-web-live-results.json")
 const report: { testedAt: string; tokenizer: string; providers: unknown[]; pages: unknown[] } = {
@@ -36,7 +36,7 @@ const settings = SettingsManager.inMemory()
 const loader = new DefaultResourceLoader({
   cwd: directory, agentDir: directory, settingsManager: settings,
   noExtensions: true, noSkills: true, noContextFiles: true, noThemes: true, noPromptTemplates: true,
-  additionalExtensionPaths: [resolve("src/index.ts")],
+  additionalExtensionPaths: [resolve(import.meta.dirname, "../../extensions/web/index.ts")],
 })
 await loader.reload()
 assert.deepEqual(loader.getExtensions().errors, [])

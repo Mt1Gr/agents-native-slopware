@@ -26,7 +26,7 @@ test("Pi loads the real extension; codemode receives structured data through nes
   const loader = new DefaultResourceLoader({
     cwd: directory, agentDir: directory, settingsManager: settings,
     noExtensions: true, noSkills: true, noContextFiles: true, noThemes: true, noPromptTemplates: true,
-    additionalExtensionPaths: [resolve("src/index.ts")],
+    additionalExtensionPaths: [resolve(import.meta.dirname, "../../extensions/web/index.ts")],
     extensionFactories: [createCodemodeExtension({ mode: "on" })],
   })
   let session: Awaited<ReturnType<typeof createAgentSession>>["session"] | undefined

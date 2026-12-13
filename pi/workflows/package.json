@@ -1,9 +1,0 @@
-{
-  "name": "@agents-native-slopware/workflows",
-  "private": true,
-  "type": "module",
-  "pi": {
-    "extensions": ["./notify.ts", "./uv.ts", "./thinking-arrows.ts"],
-    "skills": ["./skills"]
-  }
-}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { Cache } from "../src/cache.ts"
-import { httpUrl, mcpResult, mcpText, requestText, retryAfter, WebError, type Fetch } from "../src/http.ts"
+import { Cache } from "../../extensions/web/cache.ts"
+import { httpUrl, mcpResult, mcpText, requestText, retryAfter, WebError, type Fetch } from "../../extensions/web/http.ts"
 
 test("MCP decodes JSON, CRLF SSE, multiline data, and notifications", () => {
   const response = { jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: "hello" }] } }

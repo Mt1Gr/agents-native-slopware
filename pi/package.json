@@ -5,10 +5,24 @@
   "description": "Pi extensions for Agents Native Slopware",
   "type": "module",
   "pi": {
-    "extensions": ["./extensions/subagents/index.ts"]
+    "extensions": ["./extensions"],
+    "skills": ["./skills"]
   },
   "scripts": {
-    "test": "node --test test/*/*.mjs"
+    "test": "node --test test/*/*.mjs && tsx --test test/web/*.test.ts",
+    "check:web": "tsc -p extensions/web",
+    "test:live": "tsx test/web/live.ts"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-tui": "1.10.0",
+    "@types/node": "^24.0.0",
+    "@types/turndown": "^5.0.5",
+    "gpt-tokenizer": "^4.1.0",
+    "tsx": "^4.20.0",
+    "typebox": "^1.0.0",
+    "typescript": "^5.9.0"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",

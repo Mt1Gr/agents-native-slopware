@@ -11,34 +11,33 @@ Remote free access is best effort, not an unlimited-service guarantee.
 
 ## Install
 
-Requires Pi **1.10.0+** and Node **22.19+**. From the repository root:
+Pi Web is part of the [repository package](../../../README.md#install). To install only Web, run these commands from the repository root instead:
 
 ```sh
-cd pi/web
 npm ci --ignore-scripts
-pi install "$PWD"
+pi install ./pi/extensions/web
 ```
 
 Restart Pi or run `/reload`. Alternatively, try it for one invocation:
 
 ```sh
-pi -e ./src/index.ts
+pi -e ./pi/extensions/web/index.ts
 ```
 
 An isolated test with only these extensions:
 
 ```sh
-pi --no-extensions -e ./src/index.ts -e builtin:codemode --no-mcp
+pi --no-extensions -e ./pi/extensions/web/index.ts -e builtin:codemode --no-mcp
 ```
 
 Loading the extension itself performs **no requests**. Search/page requests happen only
 when an agent invokes a tool. No permission dialog is added; Pi permission extensions
 can inspect the tools' read-only/open-world annotations.
 
-Remove the personal installation with:
+Remove a Web-only installation with:
 
 ```sh
-pi remove "$PWD"
+pi remove ./pi/extensions/web
 ```
 
 ## Agent usage
@@ -193,8 +192,8 @@ Run `npm run test:live` to repeat these measurements with current pages.
 
 ```sh
 npm ci --ignore-scripts
-npm run check
-npm test
+npm run check:web
+npx tsx --test pi/test/web/*.test.ts
 npm run test:live -- /tmp/pi-web-live-results.json
 npm audit --omit=dev
 ```

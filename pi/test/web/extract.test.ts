@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { readFile, stat } from "node:fs/promises"
 import { test } from "node:test"
-import { extractPage, selectContent } from "../src/extract.ts"
-import { FetchService } from "../src/fetch.ts"
+import { extractPage, selectContent } from "../../extensions/web/extract.ts"
+import { FetchService } from "../../extensions/web/fetch.ts"
 
 const html = `<!doctype html><html><head><title>Example docs</title><script>secretScript()</script></head><body>
 <header>unwanted header</header><nav>unwanted navigation</nav><aside class="sidebar">unwanted sidebar</aside>

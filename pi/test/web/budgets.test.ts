@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { parseProvider } from "../src/providers.ts"
-import { extractPage, selectContent } from "../src/extract.ts"
+import { parseProvider } from "../../extensions/web/providers.ts"
+import { extractPage, selectContent } from "../../extensions/web/extract.ts"
 
 test("even unusually long result URLs cannot overwhelm search output", () => {
   const results = Array.from({ length: 8 }, (_, i) => ({

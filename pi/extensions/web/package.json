@@ -1,0 +1,25 @@
+{
+  "name": "@agents-native-slopware/web",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Keyless web search and token-efficient page reading for Pi agents.",
+  "type": "module",
+  "license": "MIT",
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "linkedom": "^0.18.13",
+    "turndown": "^7.2.4",
+    "turndown-plugin-gfm": "^1.0.2"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=1.10.0",
+    "@earendil-works/pi-tui": ">=1.10.0",
+    "typebox": "*"
+  }
+}

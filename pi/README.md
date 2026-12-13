@@ -1,6 +1,6 @@
 # Pi extensions and skills
 
-Install six Pi extensions and three skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
+Install five Pi extensions and four skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
 
 ## Prerequisites
 
@@ -9,7 +9,7 @@ You need **Pi 1.10+**, **Node.js 22.19+**, and **Git** for the GitHub install.
 For the features you use:
 
 - `tmux` for subagents
-- `uv` on your `PATH` for Python shortcuts and the `uv` skill
+- [mise](https://mise.jdx.dev/) for project tools and tasks, [uv](https://docs.astral.sh/uv/) for Python
 - GitHub CLI (`gh`) for the GitHub skill
 - A terminal that supports OSC 777 for desktop notifications
 
@@ -19,7 +19,7 @@ For the features you use:
 pi install git:github.com/Mt1Gr/agents-native-slopware
 ```
 
-All six extensions and three skills start enabled. Run `pi config` to disable any you don't want, then run `/reload` in an open Pi session.
+All extensions and skills start enabled. Run `pi config` to disable any you don't want, then run `/reload` in an open Pi session.
 
 Tool Preview replaces `pi-codemode-compact`. If you installed Compact separately, run `pi remove npm:pi-codemode-compact` before reloading. Enable only one Code Mode preview renderer at a time.
 
@@ -37,7 +37,7 @@ To load only Pi Web from the first launch, add this entry to the `packages` arra
 }
 ```
 
-Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `notify`, `subagents`, `thinking-arrows`, `tool-preview`, or `uv`.
+Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `notify`, `subagents`, `thinking-arrows`, or `tool-preview`.
 
 ### Update or remove
 
@@ -78,13 +78,15 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
 | Thinking Arrows | Change thinking effort with Shift+↑ or Shift+↓. Save the default with Ctrl+S. |
 | Notify | Show up to 200 characters of the final reply in a desktop notification. |
-| [Python shortcuts](docs/uv/README.md) | Run `python` and `python3` through `uv` in Pi’s Bash tool. |
 
 ## Skills
 
 - `/skill:commit` creates a Git commit scoped to the changes you choose.
 - `/skill:github` checks issues, pull requests, reviews, and CI runs.
-- `/skill:uv` manages Python projects, dependencies, and scripts.
+- [`/skill:mise`](skills/mise/SKILL.md) uses project tools, environments and tasks across languages.
+- [`/skill:uv`](skills/uv/SKILL.md) prefers uv for Python while respecting the project's existing package manager.
+
+The skills guide the agent. Pi no longer redirects Python commands or blocks pip and Poetry.
 
 ## Development
 

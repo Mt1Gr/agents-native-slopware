@@ -19,7 +19,9 @@ For the features you use:
 pi install git:github.com/Mt1Gr/agents-native-slopware
 ```
 
-All five extensions start enabled. Run `pi config` to disable any extensions or skills you don't want, then run `/reload` in Pi.
+All six extensions start enabled. Run `pi config` to disable any extensions or skills you don't want, then run `/reload` in Pi.
+
+Activity replaces `pi-codemode-compact`. If you installed Compact separately, run `pi remove npm:pi-codemode-compact` before reloading. Enable only one Code Mode preview renderer at a time.
 
 **Reply previews may appear on your lock screen.** Disable Notify to keep them private.
 
@@ -48,6 +50,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 
 | Extension | What it does |
 | --- | --- |
+| Activity | Summarize each successful Code Mode script in place. Press Ctrl+O for full output, including text-only warnings, or click a preview to expand it. |
 | [Subagents](pi/docs/subagents/README.md) | Run up to four agents that share your files and permissions. Use `/tasks` to inspect, steer, or resume them. |
 | [Pi Web](pi/docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
 | Thinking Arrows | Change thinking effort with Shift+↑ or Shift+↓. Save the default with Ctrl+S. |

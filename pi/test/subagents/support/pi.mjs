@@ -28,7 +28,7 @@ export async function sandbox(t, options = {}) {
   const dir = mkdtempSync(join(tmpdir(), "pi-proof-"));
   const id = randomUUID();
   const env = {
-    PATH: process.env.PATH, HOME: dir, TERM: "xterm-256color", LANG: "C.UTF-8",
+    PATH: process.env.PATH, HOME: dir, TMPDIR: dir, TERM: "xterm-256color", LANG: "C.UTF-8",
     PI_OFFLINE: "1", TMUX_TMPDIR: dir, PI_CODING_AGENT_DIR: dir,
     PI_INTERCOM_SCOPE_ID: id
   };
@@ -64,6 +64,11 @@ export async function sandbox(t, options = {}) {
     }
     queue.push({
       input, names, model, messages, role:last.role,
+      think(reasoning_content) { chunk({role:"assistant",reasoning_content}); },
+      toolDelta(tool_calls, last = false) {
+        if (last) reply({tool_calls}, "tool_calls");
+        else chunk({role:"assistant", tool_calls});
+      },
       stream(content) { chunk({role:"assistant",content}); },
       say(content) { reply({role:"assistant",content},"stop"); },
       fail() {
@@ -93,7 +98,7 @@ export async function sandbox(t, options = {}) {
     }
     server.closeAllConnections();
     server.close();
-    rmSync(dir,{recursive:true,force:true});
+    rmSync(dir,{recursive:true,force:true,maxRetries:3});
     if (process.env.PI_TASK_EVIDENCE) {
       writeFileSync(join(process.env.PI_TASK_EVIDENCE,id+".json"),
         JSON.stringify({test:t.name,passed:t.passed,parent:id,events},null,2)+"\n");
@@ -105,15 +110,16 @@ export async function sandbox(t, options = {}) {
     api:"openai-completions",apiKey:"fixture",models:[{id:"fake"},{id:"alternate",contextWindow:64000}]
   }}}));
   writeFileSync(join(dir,"settings.json"),JSON.stringify({
-    retry:{enabled:false},extensions:options.extensions ?? []
+    retry:{enabled:false},extensions:options.extensions ?? [], ...options.settings
   }));
   function parent(prompt) {
     tm("parent","new-session","-d","-s","main","-c",dir,
-      "pi","-e",resolve(import.meta.dirname,"../../../extensions/subagents/index.ts"),"--session-id",id,"--model","fixture/fake",
+      "pi",...(options.subagents === false ? [] : ["-e",resolve(import.meta.dirname,"../../../extensions/subagents/index.ts")]),"--session-id",id,"--model","fixture/fake",
       "--tools","+codemode",...(prompt ? [prompt] : []));
     record("parent-start",{prompt});
   }
-  parent("PARENT_TEST_"+id);
+  const prompt = options.prompt ?? "PARENT_TEST_"+id;
+  parent(prompt);
   function next(description, match, timeout) {
     return until(description, () => {
       const i = queue.findIndex(match);
@@ -148,7 +154,7 @@ export async function sandbox(t, options = {}) {
     record("child-signal",{pid,signal,id:run.id});
   }
   return {dir,id,tm,queue,parent,signal,input,tool,next,wake,receipt,record,
-    start:await input("PARENT_TEST_"),
+    start:await input(prompt),
     ack: run=>until("ack",()=>existsSync(file(run,"acked-done"))),
     result: run=>until("result",()=>existsSync(file(run,"result")) &&
       JSON.parse(readFileSync(file(run,"result"),"utf8"))),

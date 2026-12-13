@@ -23,7 +23,7 @@ and summarize the public API. Don't edit files. Compare their findings.”
 
 The task strip appears below the editor after the first launch. It shows
 active tasks and their current tool or state, then collapses to a recent-task
-count. Each row shows the name, status and model. The nearly full-screen
+count. Each row shows the name and status, plus the model when space permits. The full-screen
 inspector leaves the parent running and does not attach or resize the child.
 
 | Where | Keys | Action |
@@ -51,8 +51,8 @@ drafts, completion menus and other overlays. Use Ctrl+O to expand compact
 tool results with Pi's default keybindings.
 
 Live and saved views show the conversation, short tool calls and failure
-markers without the child editor, footer or raw tool output. The header
-shows the child's estimated context usage and window, e.g. `12.0%/128k`.
+markers without raw tool output. The inspector replaces the parent footer
+with the child's model and estimated context usage, e.g. `12.0%/128k`.
 `?` means Pi can't estimate usage yet. Older runs may have no reading.
 Streaming text updates with the child heartbeat. The preview reads the
 last 512 KiB of session records. The full session remains on disk.

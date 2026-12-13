@@ -1,5 +1,5 @@
 import { CustomEditor, type ContextUsage, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
-import { Input, type Markdown, type Text, isKeyRelease, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { CURSOR_MARKER, Input, type Markdown, type Text, isKeyRelease, matchesKey, renderFakeCursor, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { line, type Run } from "./format.ts";
 import { preview } from "./preview.ts";
 
@@ -19,8 +19,27 @@ function status(r: Run, theme: Theme) {
   const state = r.result?.state ?? (r.pulse ? "running" : "starting");
   if (r.attention) return theme.fg("warning", "! " + r.attention);
   if (!r.result) return theme.fg("accent", "● " + (r.pulse?.tool ? line(r.pulse.tool) : state));
-  if (state === "completed") return theme.fg("success", "✓ done");
-  return theme.fg("warning", "! " + state);
+  if (state === "completed") return theme.fg("success", "✓") + theme.fg("muted", " done");
+  return theme.fg(state === "failed" ? "error" : "warning", "! " + state);
+}
+
+function cell(text: string, width: number, right = false) {
+  const content = truncateToWidth(text, width, "…");
+  const pad = " ".repeat(width - visibleWidth(content));
+  return right ? pad + content : content + pad;
+}
+
+function split(left: string, right: string, width: number) {
+  const room = width - visibleWidth(right);
+  return room < Math.min(visibleWidth(left), 12) + 2 ? truncateToWidth(left, width) : cell(left, room) + right;
+}
+
+function highlight(row: string, theme: Theme) {
+  // Pi's system theme leaves panels transparent without a terminal palette.
+  const bg = theme.getBgAnsi("selectedBg");
+  if (bg === "\x1b[49m") return theme.inverse(stripTerminalSequences(row));
+  // Truncated cells can reset the background before the next column.
+  return theme.bg("selectedBg",row.replaceAll("\x1b[0m", "\x1b[0m" + bg));
 }
 
 export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: string) => Promise<string>) {
@@ -29,12 +48,16 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
   let redraw = () => {};
   let viewing = false;
   let close: (() => void) | undefined;
+  let restoreCursor: (() => void) | undefined;
 
   function update(items: Run[]) {
     // Keep active tasks first. Pin selection by ID when completions reorder the list.
     if (!items.length && !runs.length) return;
     runs = [...items.filter(r => !r.result), ...items.filter(r => r.result).reverse()];
-    if (selected && !runs.some(r => r.id === selected)) selected = undefined;
+    if (selected && !runs.some(r => r.id === selected)) {
+      selected = undefined;
+      restoreCursor?.();
+    }
     redraw();
   }
 
@@ -147,15 +170,26 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
             const i = runs.findIndex(r => r.id === selected);
             const r = runs[i];
             if (!r || width < 6) return [];
-            const w = width - 4;
-            const edge = (s: string) => theme.fg("accent",s);
-            const row = (s: string) => {
-              const content = truncateToWidth(s,w);
-              return edge("│ ") + content + " ".repeat(Math.max(0,w-visibleWidth(content))) + edge(" │");
-            };
-            // Fill the viewport even for a short transcript. Keep one row of
-            // parent context above and below, and reserve room for the editor.
-            height = Math.max(1, tui.terminal.rows - 9);
+            const w = width - 2;
+            const rows = tui.terminal.rows;
+            const action = r.result ? "Resume" : "Steer";
+            const rule = "─".repeat(width);
+            const editing = !!input.getValue();
+            const controls = editing ? "← → edit" : "← → task · ↑↓ scroll";
+            const enter = editing || rows < 5 ? action.toLowerCase() : "send";
+            const keys = `Enter ${enter} · Esc ${editing ? "clear" : "back"}`;
+            const hint = width < visibleWidth(controls + keys) + 2 ? keys : split(controls,keys,width);
+            const title = theme.bold(`Tasks ${i+1}/${runs.length} · ${line(r.name)}`);
+            const header = [];
+            const footer = [];
+            if (rows >= 4) header.push(split(title,status(r,theme),width));
+            if (rows >= 9) header.push(theme.fg("dim",rule));
+            if (rows >= 5) footer.push(theme.fg("accent",(rule + ` ${action} ─`).slice(-width)));
+            footer.push(input.render(width)[0]);
+            if (rows >= 8) footer.push(theme.fg("accent",rule));
+            if (rows >= 3) footer.push(theme.fg(failed ? "error" : "muted",truncateToWidth(notice || hint,width)));
+            if (rows >= 10) footer.push(theme.fg("muted",split(contextLabel(r.pulse?.usage),modelLabel(r),width)));
+            height = rows - header.length - footer.length;
             const lines: string[] = [];
             for (const entry of transcript) {
               if (lines.length) lines.push("");
@@ -165,27 +199,9 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
             limit = Math.max(0, lines.length - height);
             offset = Math.min(offset,limit);
             const end = lines.length - offset;
-            const body = lines.slice(Math.max(0,end-height),end).map(row);
-            while (body.length < height) body.push(row(""));
-            const prompt = theme.fg("accent",r.result ? "Resume › " : "Steer › ");
-            const hint = input.getValue() ? (r.result ? "Enter resume" : "Enter steer") + " · Esc clear · ← → edit" :
-              (r.result ? "Saved" : "Live") + " · Esc back · ← → task · ↑ ↓ scroll · Enter send";
-            const title = theme.fg("accent", theme.bold(`Task ${i+1}/${runs.length} · ${line(r.name)}`)) +
-              "  " + status(r,theme) + theme.fg("muted", "  ·  " + modelLabel(r));
-            const usage = contextLabel(r.pulse?.usage);
-            const space = w - usage.length;
-            const header = usage && space >= 12 ? truncateToWidth(title,space-1) +
-              " ".repeat(Math.max(1,space-visibleWidth(title))) + theme.fg("muted",usage) : title;
-            return [
-              edge("╭"+"─".repeat(width-2)+"╮"),
-              row(header),
-              row(theme.fg("dim","─".repeat(w))),
-              ...body,
-              row(theme.fg("dim","─".repeat(w))),
-              row(prompt + input.render(Math.max(1,w-visibleWidth(prompt)))[0]),
-              row(theme.fg(failed ? "warning" : "muted", notice || hint)),
-              edge("╰"+"─".repeat(width-2)+"╯"),
-            ];
+            const body = lines.slice(Math.max(0,end-height),end).map(s => " " + truncateToWidth(s,w));
+            while (body.length < height) body.push("");
+            return [...header,...body,...footer];
           }
         };
       }, {overlay:true, overlayOptions:{width:"100%",maxHeight:"100%",anchor:"center"}});
@@ -194,14 +210,39 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
 
   ctx.ui.setWidget("pi-tasks", (tui, theme) => {
     redraw = () => tui.requestRender();
+    const minWidth = 8;
+    // Resizes and programmatic drafts can take focus without a keystroke.
+    function yieldToEditor() {
+      if (tui.terminal.columns >= minWidth && !ctx.ui.getEditorText()) return false;
+      if (!viewing) {
+        selected = undefined;
+        restoreCursor?.();
+      }
+      return true;
+    }
     const unsubscribe = ctx.ui.onTerminalInput(data => {
       if (!runs.length || viewing || isKeyRelease(data)) return;
       const focus = tui.getFocusedComponent();
-      if (tui.hasOverlay() || !(focus instanceof CustomEditor) ||
-          focus.isShowingAutocomplete() || ctx.ui.getEditorText() !== "") return;
+      if (yieldToEditor() || tui.hasOverlay() || !(focus instanceof CustomEditor) || focus.isShowingAutocomplete()) return;
       const index = runs.findIndex(r => r.id === selected);
-      if (matchesKey(data,"down")) selected = runs[Math.min(index + 1,runs.length-1)].id;
-      else if (!selected) return;
+      if (matchesKey(data,"down")) {
+        if (!selected) {
+          // Pi draws a reverse-video space even on unfocused editors. Suppress
+          // only the empty prompt's cursor while the list owns navigation.
+          const render = focus.render;
+          const withoutCursor = (width: number) => {
+            const lines = render.call(focus,width);
+            if (yieldToEditor()) return lines;
+            return lines.map(row => row.replace(CURSOR_MARKER + renderFakeCursor(" "), " "));
+          };
+          focus.render = withoutCursor;
+          restoreCursor = () => {
+            if (focus.render === withoutCursor) focus.render = render;
+            restoreCursor = undefined;
+          };
+        }
+        selected = runs[Math.min(index + 1,runs.length-1)].id;
+      } else if (!selected) return;
       else if (matchesKey(data,"up")) selected = runs[index-1]?.id;
       else if (matchesKey(data,"escape")) selected = undefined;
       else if (matchesKey(data,"return")) {
@@ -209,34 +250,41 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
       } else {
         // Typing goes straight back to the editor, including the first character.
         selected = undefined;
+        restoreCursor?.();
         redraw();
         return;
       }
+      if (!selected) restoreCursor?.();
       redraw();
       return {consume:true};
     });
     return {
       invalidate() {},
-      dispose() { unsubscribe(); redraw = () => {}; },
+      dispose() { restoreCursor?.(); unsubscribe(); redraw = () => {}; },
       render(width: number) {
-        if (!runs.length || width < 8) return [];
+        if (!runs.length || width < minWidth) return [];
         const active = runs.filter(r => !r.result).length;
         const index = runs.findIndex(r => r.id === selected);
         const count = index < 0 ? (active ? active + " active" : runs.length + " recent") : (index+1)+"/"+runs.length;
         const hint = index < 0 ? "↓ inspect" : "↑↓ select · Enter view · Esc back";
-        const rows = [truncateToWidth(theme.fg("accent", " Tasks "+count) + theme.fg("muted", "  "+hint),width)];
+        const label = "Tasks " + count;
+        const rows = [split(active || selected ? label : theme.fg("muted",label),theme.fg("muted",hint),width)];
         const max = Math.min(4,Math.max(1,Math.floor(tui.terminal.rows/6)));
         const start = Math.max(0,index-max+1);
-        for (const r of runs.slice(start,index < 0 ? Math.min(active,max) : start+max)) {
+        const visible = runs.slice(start,index < 0 ? Math.min(active,max) : start+max);
+        if (!visible.length) return rows;
+        const states = visible.map(r => status(r,theme));
+        const models = visible.map(modelLabel);
+        const modelWidth = width < 32 ? 0 : Math.min(Math.floor(width / 3),Math.max(...models.map(s => visibleWidth(s))));
+        const stateWidth = Math.min(Math.floor(width / 3),Math.max(modelWidth ? 10 : 0,...states.map(s => visibleWidth(s))));
+        const nameWidth = width - 4 - stateWidth - (modelWidth ? modelWidth + 2 : 0);
+        for (const [i,r] of visible.entries()) {
           const current = r.id === selected;
-          const prefix = current ? theme.fg("accent"," › ") : "   ";
-          const state = status(r,theme);
-          const model = modelLabel(r);
-          const available = width - visibleWidth(state) - 8;
-          const nameWidth = Math.max(6,available - Math.min(visibleWidth(model),Math.floor(available / 2)));
-          const name = theme.bold(truncateToWidth(line(r.name),nameWidth));
-          const row = truncateToWidth(prefix + name + "  " + state + theme.fg("muted"," · " + model), width);
-          rows.push(current ? theme.bg("selectedBg",row) : row);
+          const prefix = current ? theme.fg("accent","› ") : "  ";
+          const name = cell(theme.bold(line(r.name)),nameWidth);
+          const model = modelWidth ? "  " + theme.fg("muted",cell(models[i],modelWidth,true)) : "";
+          const row = prefix + name + "  " + cell(states[i],stateWidth) + model;
+          rows.push(current ? highlight(row,theme) : row);
         }
         return rows;
       }

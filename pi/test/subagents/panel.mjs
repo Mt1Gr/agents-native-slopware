@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { sandbox, until } from "./support/pi.mjs";
 
@@ -23,6 +24,11 @@ test("below-editor tasks: navigate live children, inspect and return, read saved
   const beta = await pi.input("BETA_SESSION");
   await see("Tasks 2 active");
   await see("↓ inspect");
+  await until("both children running",()=>pane().match(/● running/g)?.length === 2);
+  const rows = pane().split("\n").filter(row=>row.includes("● running"));
+  assert.equal(rows[0].indexOf("●"),rows[1].indexOf("●"));
+  assert.ok(rows.every(row=>row.endsWith("fake") && row.length === 80));
+  assert.match(pane(),/^Tasks 2 active +↓ inspect$/m);
   two.say("Available for another message.");
   await see("Available for another message.");
   press("draft","Down");
@@ -32,18 +38,37 @@ test("below-editor tasks: navigate live children, inspect and return, read saved
   await see("› alpha");
   press("Down");
   await see("› beta");
+  const editorLine = () => {
+    const lines = pi.tm("parent","capture-pane","-pe","-t","main").split("\n");
+    return lines[lines.findLastIndex(row=>row.includes("Tasks "))-2];
+  };
+  const cursor = /\x1b\[(?:0;)?7m/;
+  assert.doesNotMatch(editorLine(),cursor);
+  pi.tm("parent","resize-window","-t","main","-x","28","-y","16");
+  await until("compact list keeps status without model",()=>/^› beta +● running$/m.test(pane()));
+  pi.tm("parent","resize-window","-t","main","-x","80","-y","24");
+  await until("model restored",()=>/^› beta +● running +fake$/m.test(pane()));
   press("Enter");
-  await see("Task 2/2 · beta");
-  await see("Live · Esc back");
+  await see("Tasks 2/2 · beta");
+  await see("─ Steer ─");
   await see("parent › BETA_SESSION");
-  assert.doesNotMatch(pane().split("╭").at(-1).split("╰")[0], /Working|\(auto\)|~ · beta/);
+  assert.doesNotMatch(pane(), /Working|\(auto\)|~ · beta|╭|╰/);
   press("Left");
-  await see("Task 1/2 · alpha");
+  await see("Tasks 1/2 · alpha");
   press("Escape");
-  await until("live inspector closed",()=>!pane().includes("Live · Esc back"));
   await see("› alpha");
   press("Escape");
   await see("↓ inspect");
+  assert.match(editorLine(),cursor);
+  press("Down");
+  await see("› alpha");
+  pi.tm("parent","resize-window","-t","main","-x","7","-y","16");
+  await until("hidden strip releases cursor",()=>cursor.test(pi.tm("parent","capture-pane","-pe","-t","main")));
+  press("Down");
+  await sleep(150);
+  pi.tm("parent","resize-window","-t","main","-x","80","-y","24");
+  await see("↓ inspect");
+  assert.match(editorLine(),cursor);
   alpha.say("alpha finished");
   beta.say("beta finished");
   const completion = await pi.wake(a,"completed");
@@ -51,19 +76,47 @@ test("below-editor tasks: navigate live children, inspect and return, read saved
   await pi.ack(a);
   await see("Tasks 2 recent");
   press("Down","Enter");
-  await see("Saved · Esc back");
+  await see("─ Resume ─");
   await see("beta finished");
   press("Escape");
-  await until("saved inspector closed",()=>!pane().includes("Saved · Esc back"));
   await see("› beta");
   press("hello","Enter");
   (await pi.input("hello")).say("Editor restored.");
   await see("Editor restored.");
   press("/tasks","Enter");
-  await see("Saved · Esc back");
+  await see("─ Resume ─");
   press("Escape");
-  await until("command inspector closed",()=>!pane().includes("Saved · Esc back"));
+  await see("↓ inspect");
   assert.equal((await pi.result(b)).state,"completed");
+});
+
+test("selection spans truncated rows and yields to an extension draft", async t => {
+  const pi = await sandbox(t,{extensions:[resolve(import.meta.dirname,"support/draft.ts")]});
+  const lines = () => pi.tm("parent","capture-pane","-pe","-t","main").split("\n");
+  pi.tm("parent","resize-window","-t","main","-x","36","-y","16");
+  pi.start.call("task",{name:"check-timeout-handling",prompt:"CHECK_TIMEOUT"});
+  const response = await pi.tool();
+  await pi.input("CHECK_TIMEOUT");
+  await until("running task",()=>lines().some(row=>row.includes("● running")));
+  pi.tm("parent","send-keys","-t","main","Down");
+  const row = await until("selected task",()=>lines().find(row=>row.includes("› ")));
+  // tmux can reset all styles between cells. Each visible span must still
+  // have the same background, including the ellipsis and rightmost model.
+  const bg = row.match(/\x1b\[48;[\d;]+m/)?.[0];
+  assert.ok(bg,row);
+  const plain = row.replace(/\x1b\[[\d;]*m/g,"");
+  assert.match(plain,/^› check-.*… +● running +fake$/);
+  assert.equal(plain.length,36);
+  let background;
+  for (const token of row.match(/\x1b\[[\d;]*m|[^\x1b]+/g)) {
+    if (token.startsWith("\x1b[48;")) background = token;
+    else if (/^\x1b\[(?:0|49)m$/.test(token)) background = undefined;
+    else if (!token.startsWith("\x1b")) assert.equal(background,bg,row);
+  }
+  response.say("Ready.");
+  const draft = await until("extension draft",()=>lines().find(row=>row.includes("Follow up")));
+  assert.match(draft,/Follow up\x1b\[(?:0;)?7m/);
+  assert.ok(lines().some(row=>row.includes("↓ inspect")));
 });
 
 test("inspecting a live child does not block completion or steal editor keys", async t => {
@@ -77,7 +130,7 @@ test("inspecting a live child does not block completion or steal editor keys", a
   response.say("Run in background.");
   await until("active strip",()=>pane().includes("Tasks 1 active"));
   press("Down","Enter");
-  await until("live view",()=>pane().includes("Live · Esc back"));
+  await until("live view",()=>pane().includes("─ Steer ─"));
   writeFileSync(pi.dir + "/notes.txt", "TOOL_OUTPUT_ONLY");
   child.call("read", {path:"notes.txt"});
   const next = await pi.tool();
@@ -90,11 +143,22 @@ test("inspecting a live child does not block completion or steal editor keys", a
   const wake = await pi.wake(run,"completed");
   wake.q.say("Parent continued without closing the inspector.");
   await pi.ack(run);
-  await until("live view became saved",()=>pane().includes("Saved · Esc back") && pane().includes("Saved while looking"));
+  await until("live view became saved",()=>pane().includes("─ Resume ─") && pane().includes("Saved while looking"));
   assert.doesNotMatch(pane(),/TOOL_OUTPUT_ONLY/);
   assert.equal(pane().match(/Saved while/g).length,1);
+  pi.tm("parent","resize-window","-t","main","-x","80","-y","7");
+  await until("short inspector",()=>/^Tasks .*\n(?:.*\n){5}.*Esc back$/.test(pane()));
+  assert.match(pane(),/Saved while looking/);
+  press("Home");
+  await until("scroll to assignment",()=>pane().includes("READ_ONLY_AUDIT"));
+  press("End","draft");
+  await until("draft and tail",()=>pane().includes("draft") && pane().includes("Saved while looking"));
+  pi.tm("parent","resize-window","-t","main","-x","80","-y","24");
+  await until("restored height",()=>pane().split("\n").length === 24);
   press("Escape");
-  await until("back in list",()=>!pane().includes("Saved · Esc back"));
+  await until("draft cleared",()=>!pane().includes("draft"));
+  press("Escape");
+  await until("back in list",()=>pane().includes("› audit"));
   press("Up");
   await until("back in editor",()=>pane().includes("↓ inspect"));
   assert.match(pane(),/Parent continued without closing/);
@@ -106,7 +170,7 @@ test("inspecting a live child does not block completion or steal editor keys", a
   assert.equal(pi.queue.length,0);
 });
 
-test("near-full inspector steers the selected child and resumes its saved session", async t => {
+test("full-screen inspector steers the selected child and resumes its saved session", async t => {
   const pi = await sandbox(t);
   const pane = () => pi.tm("parent","capture-pane","-p","-t","main");
   const press = (...keys) => pi.tm("parent","send-keys","-t","main",...keys);
@@ -117,16 +181,16 @@ test("near-full inspector steers the selected child and resumes its saved sessio
   const run = JSON.parse(response.input);
   response.say("Available.");
   const child = await pi.input("LONG_INITIAL_ASSIGNMENT");
-  await see("● running · alternate");
+  await see("● running");
   const list = pane().split("↓ inspect").at(-1);
-  assert.match(list,/audit +● running · alternate/);
+  assert.match(list,/audit +● running +alternate/);
   assert.doesNotMatch(list,/LONG_INITIAL_ASSIGNMENT/);
   press("Down","Enter");
-  await see("Steer ›");
+  await see("─ Steer ─");
   await see("%/64k");
-  assert.match(pane(),/Task 1\/1 · audit.*alternate +[\d.]+%\/64k/);
-  const height = () => pane().split("\n").filter(l=>l.startsWith("│")).length;
-  assert.ok(height() >= 31);
+  assert.match(pane(),/^Tasks 1\/1 · audit +● running/);
+  assert.match(pane(),/\n[\d.]+%\/64k +alternate$/);
+  assert.equal(pane().split("\n").length,36);
   press("queue a second check","Enter");
   await see("Steering queued");
   child.say("First pass.");
@@ -138,9 +202,9 @@ test("near-full inspector steers the selected child and resumes its saved sessio
   assert.equal(result.row.text,"Steering applied.");
   result.q.say("Parent received revised result.");
   await pi.ack(run);
-  await see("Resume ›");
-  assert.match(pane(),/✓ done.*alternate +[\d.]+%\/64k/);
-  assert.ok(height() >= 31);
+  await see("─ Resume ─");
+  assert.match(pane(),/^Tasks 1\/1 · audit +✓ done/);
+  assert.match(pane(),/\n[\d.]+%\/64k +alternate$/);
   assert.equal(pi.runIds().length,1);
   press("Continue from the revised result","Enter");
   const resumed = await pi.input("Continue from the revised result");
@@ -159,7 +223,8 @@ test("near-full inspector steers the selected child and resumes its saved sessio
   assert.match(pane(), /queue a second check/);
   assert.match(pane(), /Continue from the revised result/);
   press("Escape");
-  await see("› audit  ✓ done · alternate");
+  await see("› audit");
+  assert.match(pane(),/› audit +✓ done +alternate/);
 });
 
 test("a draft cannot switch targets or silently resume a newly finished task", async t => {
@@ -172,19 +237,19 @@ test("a draft cannot switch targets or silently resume a newly finished task", a
   const run = JSON.parse(response.input);
   response.say("Available.");
   const child = await pi.input("RACE_CASE");
-  await see("● running · fake");
+  await see("● running");
   press("Down","Enter");
-  await see("Steer ›");
+  await see("─ Steer ─");
   press("recheck","Left","!");
   await see("Enter steer");
   child.say("Finished during typing.");
   const done = await pi.wake(run,"completed");
   done.q.say("Ready.");
-  await see("Resume ›");
+  await see("─ Resume ─");
   press("Enter");
   await see("Enter again to resume");
   assert.equal(pi.runIds().length,1);
   press("Escape");
-  await see("Saved · Esc back");
+  await see("Enter send · Esc back");
   assert.equal(pi.runIds().length,1);
 });

@@ -11,3 +11,8 @@ fi
 
 echo "Installing npm workspace dependencies ($(node --version))"
 time npm ci --ignore-scripts --no-audit --no-fund
+
+echo "Registering this checkout with the workspace Pi CLI"
+mkdir -p "$HOME/.local/bin"
+ln -sfn "$PWD/node_modules/.bin/pi" "$HOME/.local/bin/pi"
+time PI_OFFLINE=1 "$HOME/.local/bin/pi" install "$PWD" --no-approve

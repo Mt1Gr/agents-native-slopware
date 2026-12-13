@@ -69,10 +69,15 @@ Run `npm test` from the repository root for offline tests. See [Subagents tests]
 
 ### Amp orbs
 
-Amp runs `.agents/setup` for fresh orbs to install the locked npm workspace
-dependencies and tmux if missing. The orb's built-in Node.js, Git, uv, and GitHub
-CLI provide the remaining tools. No secrets or background services are needed
-for offline development. Run `npm test` and `npm run check:web` to validate changes.
+Amp runs `.agents/setup` for fresh orbs to install the locked npm dependencies
+and tmux if missing. It puts the workspace's `pi` on `PATH` and registers this
+checkout as a Pi package for the orb user. Start `pi` and use `/reload` after
+editing extensions or skills.
+
+Run `pi --no-session` for a fresh conversation without saving its history.
+It still shares settings and workspace files. Setup leaves authentication to
+you. For scripted scenarios without a model account, run `npm test` or see
+the [subagent tests](pi/test/subagents/README.md).
 
 Amp snapshots the prepared environment. New orbs using a matching snapshot skip
 setup and reuse the installed dependencies. When a snapshot is stale, Amp updates

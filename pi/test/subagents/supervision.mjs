@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { inventory, save, finish, pending } from "../tasks.mjs";
+import { inventory, pending } from "../../extensions/subagents/runtime/runs.mjs";
+import { save, finish } from "../../extensions/subagents/runtime/store.mjs";
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "supervision-"));

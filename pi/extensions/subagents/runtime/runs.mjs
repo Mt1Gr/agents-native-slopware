@@ -1,0 +1,64 @@
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { read, save, finish } from "./store.mjs";
+import { liveSessions } from "./tmux.mjs";
+
+export function inventory(root, live, now = Date.now()) {
+  if (!existsSync(root)) return [];
+  let sessions = live;
+  const runs = [];
+  for (const id of readdirSync(root)) {
+    if (!/^[a-f0-9-]{36}$/.test(id)) continue;
+    const dir = join(root, id);
+    const job = read(dir, "job");
+    if (!job) continue;
+    const pulse = read(dir, "pulse");
+    let result = read(dir, "result");
+    let attention;
+    if (!result) {
+      sessions ??= liveSessions();
+      if (!sessions.has(job.session) && now - job.started > 5000) {
+        finish(dir, "interrupted", "tmux session disappeared without a result. Inspect partial changes before resuming.");
+        result = read(dir, "result");
+      } else if (now - (pulse?.heartbeat ?? job.started) > 30_000) {
+        attention = "missing heartbeat";
+      } else if (now - pulse?.progress > 180_000) {
+        attention = "no progress for 3 minutes";
+      }
+    }
+    runs.push({ ...job, dir, pulse, result, attention });
+  }
+  return runs.sort((a,b) => a.started - b.started);
+}
+
+export function summary(run) {
+  const { id, name, model, session, pulse, result, attention } = run;
+  return { id, name, model: pulse?.model ?? model, session, childId: pulse?.childId,
+    state: result?.state ?? (pulse ? "running" : "starting"),
+    tool: pulse?.tool, attention, text: result?.text?.slice(-6000) };
+}
+
+// Send only after the parent settles. A successful send is not an acknowledgement:
+// verify that the notice actually entered a model turn before retiring it.
+export function pending(runs, branch) {
+  const seen = new Set();
+  let answered = false;
+  for (let i = branch.length - 1; i >= 0; --i) {
+    const e = branch[i];
+    // Pi also persists a provider error as an assistant message. That isn't
+    // a response. An explicit abort, however, must not restart a cancelled turn.
+    if (e.type === "message" && e.message.role === "assistant" &&
+        e.message.stopReason !== "error") answered = true;
+    if (answered && e.type === "custom_message" && e.customType === "pi-tasks")
+      for (const key of e.details.keys) seen.add(key);
+  }
+  const notices = [];
+  for (const run of runs) {
+    const kind = run.result ? "done" : run.attention;
+    if (!kind || read(run.dir, "acked-" + kind)) continue;
+    const key = run.id + ":" + kind;
+    if (seen.has(key)) save(run.dir, "acked-" + kind, true);
+    else notices.push({ key, item: summary(run) });
+  }
+  return notices;
+}

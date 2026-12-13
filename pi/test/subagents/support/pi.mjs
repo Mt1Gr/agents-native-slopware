@@ -1,4 +1,4 @@
-// Black-box Pi driver. Nothing here imports pi-tasks or writes its registry.
+// Black-box Pi driver. Nothing here imports Subagents or writes its registry.
 // Only the model endpoint is scripted. Each request waits for the test to
 // supply a response; a missing tool invocation or wake fails by timeout.
 import assert from "node:assert/strict";
@@ -109,7 +109,7 @@ export async function sandbox(t, options = {}) {
   }));
   function parent(prompt) {
     tm("parent","new-session","-d","-s","main","-c",dir,
-      "pi","-e",resolve("index.ts"),"--session-id",id,"--model","fixture/fake",
+      "pi","-e",resolve(import.meta.dirname,"../../../extensions/subagents/index.ts"),"--session-id",id,"--model","fixture/fake",
       "--tools","+codemode",...(prompt ? [prompt] : []));
     record("parent-start",{prompt});
   }

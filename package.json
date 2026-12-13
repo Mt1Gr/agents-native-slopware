@@ -1,21 +1,13 @@
 {
   "name": "agents-native-slopware",
-  "version": "0.1.0",
   "private": true,
-  "description": "Persistent tmux-backed tasks and session inspector for Pi",
-  "type": "module",
+  "workspaces": ["pi"],
   "pi": {
     "extensions": [
-      "./index.ts"
+      "./pi/extensions/subagents/index.ts"
     ]
   },
   "scripts": {
-    "test": "node --test test/*.mjs"
-  },
-  "peerDependencies": {
-    "@earendil-works/pi-ai": "*",
-    "@earendil-works/pi-coding-agent": "*",
-    "@earendil-works/pi-tui": "*",
-    "typebox": "*"
+    "test": "npm test --workspaces"
   }
 }

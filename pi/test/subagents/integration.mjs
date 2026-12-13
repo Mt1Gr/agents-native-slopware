@@ -7,7 +7,9 @@ import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
-import { launch, inventory, read } from "../tasks.mjs";
+import { launch } from "../../extensions/subagents/runtime/tmux.mjs";
+import { inventory } from "../../extensions/subagents/runtime/runs.mjs";
+import { read } from "../../extensions/subagents/runtime/store.mjs";
 
 async function until(fn) {
   for (let i=0; i<100; i++) {
@@ -56,9 +58,9 @@ test("real Pi parent wakes for a result and a killed tmux child", async t => {
     baseUrl:"http://127.0.0.1:"+server.address().port+"/v1", api:"openai-completions",
     apiKey:"fixture", models:[{id:"fake", name:"Fake"}] }}}));
   const spec = {agentDir, cwd:agentDir, name:"test", model:"fixture/fake", thinking:"off"};
-  const bridge = resolve("bridge.ts");
+  const bridge = resolve(import.meta.dirname,"../../extensions/subagents/bridge.ts");
   const parent = () => tm("-f","/dev/null","new-session","-d","-s","parent","-c",agentDir,
-    "pi","-e",resolve("index.ts"),"--session-id",id,"--model",spec.model);
+    "pi","-e",resolve(import.meta.dirname,"../../extensions/subagents/index.ts"),"--session-id",id,"--model",spec.model);
   const a = launch(root,{...spec,prompt:"CHILD_TEST"},bridge);
   const first = await until(()=>read(join(root,a),"result"));
   assert.equal(first.text,"FIXTURE_OK");

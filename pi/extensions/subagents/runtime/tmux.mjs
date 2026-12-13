@@ -1,0 +1,47 @@
+import { mkdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { save, finish } from "./store.mjs";
+
+function tmux(...args) {
+  const p = spawnSync("tmux", ["-L", "pi-tasks", "-f", "/dev/null", ...args],
+    { encoding: "utf8", timeout: 2000 });
+  if (p.error) throw p.error;
+  return p;
+}
+
+export function launch(root, spec, bridge) {
+  const id = randomUUID();
+  const dir = join(root, id);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const session = "task-" + id;
+  const args = ["pi", "-e", bridge, "--name", spec.name,
+    "--model", spec.model, "--thinking", spec.thinking];
+  if (spec.resume) args.push("--session", spec.resume);
+  else {
+    args.push("--session-dir", dir);
+    if (spec.fork) args.push("--fork", spec.fork);
+  }
+  save(dir, "job", { ...spec, id, session, started: Date.now() });
+  try {
+    // Multiple argv elements: tmux execs directly. No shell interpolation of prompts.
+    const p = tmux("new-session", "-d", "-s", session, "-c", spec.cwd,
+      "-e", "PI_TASK_RUN=" + dir, "-e", "PI_CODING_AGENT_DIR=" + spec.agentDir, ...args);
+    if (p.status !== 0) throw Error(p.stderr || "tmux startup failed");
+  } catch (e) { finish(dir, "failed", String(e)); }
+  return id;
+}
+
+export function liveSessions() {
+  const p = tmux("list-sessions", "-F", "#{session_name}");
+  if (p.status !== 0 && !/no server running|No such file or directory/.test(p.stderr))
+    throw Error(p.stderr || "Cannot verify tmux status");
+  return new Set(p.stdout.trim().split("\n"));
+}
+
+export function stop(run) {
+  const p = tmux("kill-session", "-t", "=" + run.session);
+  if (p.status !== 0) throw Error(p.stderr || "Cannot confirm stop");
+  finish(run.dir, "stopped", "Stopped by parent.");
+}

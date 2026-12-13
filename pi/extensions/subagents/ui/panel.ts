@@ -1,31 +1,7 @@
-import { open } from "node:fs/promises";
-import { CustomEditor, getMarkdownTheme, parseSessionEntries, type ContextUsage, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
-import { Input, Markdown, Text, isKeyRelease, matchesKey, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import type { inventory, summary } from "./tasks.mjs";
-
-type Run = ReturnType<typeof inventory>[number];
-const clean = (s: string) => stripTerminalSequences(s).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, " ");
-const line = (s: string) => clean(s).replace(/\s+/gu, " ").trim();
-
-type Item = ReturnType<typeof summary>;
-
-// Keep the full tool payload for the model and expanded view, not every chat row.
-export function compact(items: Item[]) {
-  return items.map(r => [r.name, r.attention ?? r.state,
-    truncateToWidth(line(r.text ?? r.tool ?? r.model), 90)].join(" · ")).join("\n");
-}
-
-export function taskResult(result: { details?: Item | Item[]; content: {type:string; text?:string}[] },
-  {expanded}: {expanded:boolean}, theme: Theme) {
-  const data = result.details;
-  const items = Array.isArray(data) ? data : data?.id ? [data] : undefined;
-  if (!items || expanded) {
-    return new Text(clean(result.content.map(c => c.text ?? "").join("\n")),0,0);
-  }
-  const visible = items.slice(-4);
-  const extra = items.length > visible.length ? " · +" + (items.length - visible.length) + " more" : "";
-  return new Text(theme.fg("muted",compact(visible) || "No tasks") + extra,0,0);
-}
+import { CustomEditor, type ContextUsage, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
+import { Input, type Markdown, type Text, isKeyRelease, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { line, type Run } from "./format.ts";
+import { preview } from "./preview.ts";
 
 function modelLabel(r: Run) {
   const full = line(r.pulse?.model ?? r.model);
@@ -45,75 +21,6 @@ function status(r: Run, theme: Theme) {
   if (!r.result) return theme.fg("accent", "● " + (r.pulse?.tool ? line(r.pulse.tool) : state));
   if (state === "completed") return theme.fg("success", "✓ done");
   return theme.fg("warning", "! " + state);
-}
-
-// Read only a bounded tail, never open the child's session for writing. Resuming
-// a task appends to the same file, so don't include later turns in old runs.
-async function history(file: string) {
-  const handle = await open(file, "r");
-  try {
-    const {size} = await handle.stat();
-    const length = Math.min(size, 512 * 1024);
-    const buffer = Buffer.alloc(length);
-    const {bytesRead} = await handle.read(buffer, 0, length, size - length);
-    const entries = parseSessionEntries(buffer.toString("utf8", 0, bytesRead));
-    return {entries, truncated: size > length};
-  } finally { await handle.close(); }
-}
-
-// Older jobs didn't record authors. Their initial assignment came from the parent.
-function fromParent(run: Run) {
-  return run.author ? run.author === "parent" : !run.resume;
-}
-
-async function preview(r: Run, runs: Run[], theme: Theme) {
-  const file = r.pulse?.file ?? r.resume;
-  const tail = file ? await history(file).catch(() => undefined) : undefined;
-  const markdown = getMarkdownTheme();
-  const muted = (text: string) => new Text(theme.fg("muted", clean(text)), 0, 0);
-  const reply = (text: string) => new Markdown(clean(text), 0, 0, markdown);
-  const lines: (Text | Markdown)[] = tail?.truncated ? [muted("… earlier history omitted")] : [];
-  const assignments = runs.filter(job => fromParent(job) && file && job.pulse?.file === file);
-  const prompt = (text: string, parent: boolean) => parent ? muted("parent › " + text) :
-    new Markdown(clean(text), 1, 1, markdown, {
-      color: content => theme.fg("userMessageText", content),
-      bgColor: content => theme.bg("userMessageBg", content),
-    }, {preserveOrderedListMarkers: true, preserveBackslashEscapes: true});
-  let streaming = r.result ? undefined : r.pulse?.streaming;
-  let lastAnswer = "";
-  for (const e of tail?.entries ?? []) {
-    if (e.type !== "message" || (r.result && Date.parse(e.timestamp) > r.result.ended)) continue;
-    const m = e.message;
-    if (m.role === "toolResult" && m.isError) lines.push(new Text(theme.fg("warning", `! ${line(m.toolName)} failed`), 0, 0));
-    if (m.role !== "user" && m.role !== "assistant") continue;
-    if (m.role === "assistant") {
-      // The session file can be newer than the last heartbeat.
-      if (m.timestamp === r.pulse?.timestamp) streaming = undefined;
-      lastAnswer = m.content.filter(c => c.type === "text").map(c => c.text).join("\n");
-    }
-    // Pi stores both delegated prompts and human steering as user messages.
-    // Match once within the originating run, even when later runs reuse its file.
-    const time = Date.parse(e.timestamp);
-    const assignment = m.role === "user" ? assignments.findIndex(job =>
-      time >= job.started && (!job.result || time <= job.result.ended) &&
-      (typeof m.content === "string" ? m.content : m.content.find(c => c.type === "text")?.text) === job.prompt) : -1;
-    if (assignment >= 0) assignments.splice(assignment, 1);
-    if (typeof m.content === "string") lines.push(prompt(m.content.slice(0,5000), assignment >= 0));
-    else for (const part of m.content) {
-      if (part.type === "text" && part.text) {
-        const text = part.text.slice(0,5000);
-        lines.push(m.role === "user" ? prompt(text, assignment >= 0) : reply(text));
-      }
-      if (part.type === "toolCall") {
-        const path = part.arguments.path;
-        lines.push(muted("→ " + part.name + (typeof path === "string" ? " " + truncateToWidth(line(path),80) : "")));
-      }
-    }
-  }
-  if (!lines.length) lines.push(prompt(r.prompt, fromParent(r)));
-  if (streaming) lines.push(reply(streaming));
-  if (r.result?.text && r.result.text !== lastAnswer) lines.push(reply(r.result.text.slice(-6000)));
-  return lines;
 }
 
 export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: string) => Promise<string>) {

@@ -52,7 +52,7 @@ test("SIGKILL without child cleanup → parent detects loss and writes recovery 
 });
 
 test("blocked child event loop → heartbeat warning → same child recovers", async t => {
-  const pi = await sandbox(t,{extensions:[resolve("test/support/freeze.ts")]});
+  const pi = await sandbox(t,{extensions:[resolve(import.meta.dirname, "support/freeze.ts")]});
   const {run,response} = await delegate(pi,pi.start,{prompt:"WAIT_FOR_CONTINUE"});
   response.say("Yielding.");
   const child = await pi.input("WAIT_FOR_CONTINUE");

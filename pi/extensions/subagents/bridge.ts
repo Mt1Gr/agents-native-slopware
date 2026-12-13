@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { read, save, finish, receiveSteering } from "./tasks.mjs";
+import { read, save, finish } from "./runtime/store.mjs";
+import { receiveSteering } from "./runtime/steering.mjs";
 
 export default function bridge(pi: ExtensionAPI) {
   const dir = process.env.PI_TASK_RUN;

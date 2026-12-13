@@ -75,9 +75,10 @@ checkout as a Pi package for the orb user. Start `pi` and use `/reload` after
 editing extensions or skills.
 
 Run `pi --no-session` for a fresh conversation without saving its history.
-It still shares settings and workspace files. Setup leaves authentication to
-you. For scripted scenarios without a model account, run `npm test` or see
-the [subagent tests](pi/test/subagents/README.md).
+It still shares settings and workspace files. Use regular `pi` to debug
+subagents because they require a persistent parent session. Setup leaves
+authentication to you. For scripted scenarios without a model account, run
+`npm test` or see the [subagent tests](pi/test/subagents/README.md).
 
 Amp snapshots the prepared environment. New orbs using a matching snapshot skip
 setup and reuse the installed dependencies. When a snapshot is stale, Amp updates

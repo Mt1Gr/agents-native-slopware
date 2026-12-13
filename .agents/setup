@@ -14,5 +14,18 @@ time npm ci --ignore-scripts --no-audit --no-fund
 
 echo "Registering this checkout with the workspace Pi CLI"
 mkdir -p "$HOME/.local/bin"
-ln -sfn "$PWD/node_modules/.bin/pi" "$HOME/.local/bin/pi"
-time PI_OFFLINE=1 "$HOME/.local/bin/pi" install "$PWD" --no-approve
+cli="$HOME/.local/bin/pi"
+target="$PWD/node_modules/.bin/pi"
+if [[ ! -e "$cli" && ! -L "$cli" ]]; then
+  ln -sT "$target" "$cli"
+elif [[ ! -L "$cli" || ! "$cli" -ef "$target" ]]; then
+  echo "Refusing to replace $cli. Move it aside and rerun .agents/setup." >&2
+  exit 1
+fi
+
+export PI_OFFLINE=1
+time "$cli" install "$PWD" --no-approve
+if ! NO_COLOR=1 "$cli" list --no-approve | grep -Fx "    $PWD" >/dev/null; then
+  echo "Pi did not register $PWD. Check your Pi user settings and rerun .agents/setup." >&2
+  exit 1
+fi

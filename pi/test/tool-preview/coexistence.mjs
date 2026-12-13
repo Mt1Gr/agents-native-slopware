@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { test } from "node:test";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 
-const activity = resolve(import.meta.dirname, "../../extensions/activity/index.ts");
+const toolPreview = resolve(import.meta.dirname, "../../extensions/tool-preview/index.ts");
 const subagents = resolve(import.meta.dirname, "../../extensions/subagents/index.ts");
 
 async function capture(pi, label, marker, socket = "parent") {
@@ -24,7 +24,7 @@ async function capture(pi, label, marker, socket = "parent") {
 
 test("Subagents wakes the parent between previews and the child keeps its own previews", async t => {
   const pi = await sandbox(t, {
-    subagents:false, extensions:[activity, subagents],
+    subagents:false, extensions:[toolPreview, subagents],
     settings:{defaultTools:["+codemode"], codemode:{mode:"only"}},
   });
   pi.tm("parent", "resize-window", "-x", "110", "-y", "150");
@@ -48,7 +48,7 @@ test("Subagents wakes the parent between previews and the child keeps its own pr
   const check = await script(data, 'return await tools.bash({command:"cat challenge"})');
   assert.ok(check.input.includes(nonce));
   const childScreen = await capture(pi, "child", "Ran cat challenge", "pi-tasks");
-  assert.match(childScreen,/✓ Read challenge …[\s\S]*✓ Ran cat challenge …/);
+  assert.match(childScreen,/✓ codemode · Read challenge …[\s\S]*✓ codemode · Ran cat challenge …/);
   check.say(nonce);
 
   const {q, row} = await pi.wake(run, "completed");
@@ -65,7 +65,7 @@ test("Subagents wakes the parent between previews and the child keeps its own pr
   const expanded = await capture(pi, "expanded", "Tool output: expanded");
   assert.match(expanded, /tools\.task\([\s\S]*Task updates[\s\S]*tools\.task_status[\s\S]*tools\.task_status[\s\S]*tools\.write/);
   pi.tm("parent", "send-keys", "C-o");
-  const collapsed = await capture(pi, "collapsed", "✓ Wrote receipt …");
+  const collapsed = await capture(pi, "collapsed", "✓ codemode · Wrote receipt …");
   pi.tm("parent", "send-keys", "/reload", "Enter");
   const reloaded = await capture(pi, "reload", "Reloaded keybindings");
   assert.deepEqual(pi.runIds(), [run.id]);
@@ -73,14 +73,14 @@ test("Subagents wakes the parent between previews and the child keeps its own pr
     const notice = `reader · completed · ${nonce}`;
     const [before, after, duplicate] = screen.split(notice);
     assert.ok(after && duplicate === undefined, "expected one child completion notice");
-    assert.match(before, /✓ 1 script …[\s\S]*✓ task …/);
-    assert.match(after, /✓ task_status × 2 …[\s\S]*✓ Wrote receipt …/);
+    assert.match(before, /✓ codemode · 1 script …[\s\S]*✓ codemode · task …/);
+    assert.match(after, /✓ codemode · task_status × 2 …[\s\S]*✓ codemode · Wrote receipt …/);
   }
 });
 
 test("direct Bash updates with a reused ID leave a completed Code Mode write unchanged", async t => {
   const pi = await sandbox(t, {
-    subagents:false, extensions:[activity], settings:{codemode:{mode:"on"}},
+    subagents:false, extensions:[toolPreview], settings:{codemode:{mode:"on"}},
   });
   pi.tm("parent", "resize-window", "-x", "110", "-y", "60");
   function call(request, name, args) {
@@ -91,7 +91,7 @@ test("direct Bash updates with a reused ID leave a completed Code Mode write unc
   call(pi.start, "codemode", {code:'await tools.write({path:"proof",content:"saved"})'});
   const next = await pi.tool();
   assert.equal(readFileSync(resolve(pi.dir, "proof"), "utf8"), "saved");
-  const before = await capture(pi, "write", "✓ Wrote proof");
+  const before = await capture(pi, "write", "✓ codemode · Wrote proof");
   // Only Bash output (not the command line) contains the contiguous marker.
   call(next, "bash", {command:"echo BASH_'RUNNING'; while [ ! -f release ]; do sleep 0.1; done; echo done", timeout:20});
   const running = await capture(pi, "bash-running", "BASH_RUNNING");
@@ -100,6 +100,6 @@ test("direct Bash updates with a reused ID leave a completed Code Mode write unc
   assert.match(result.input, /BASH_RUNNING\s+done/);
   result.say("Bash finished.");
   const finished = await capture(pi, "bash-finished", "Bash finished.");
-  const summaries = screen => screen.split("\n").filter(line => line.includes("✓ Wrote proof"));
+  const summaries = screen => screen.split("\n").filter(line => line.includes("✓ codemode · Wrote proof"));
   for (const screen of [running, finished]) assert.deepEqual(summaries(screen), summaries(before));
 });

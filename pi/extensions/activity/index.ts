@@ -26,6 +26,18 @@ function target(call: Call) {
   return value;
 }
 
+function timing(calls: Call[]) {
+  if (!calls.length) return "";
+  // Calls can overlap, so their sum isn't elapsed script time.
+  let longest = 0;
+  for (const {durationMs} of calls) {
+    if (durationMs === undefined || !Number.isFinite(durationMs) || durationMs < 0) return "";
+    longest = Math.max(longest, durationMs);
+  }
+  const seconds = longest < 50 ? "<0.1" : (longest / 1000).toFixed(1);
+  return `${calls.length > 1 ? " max " : " "}${seconds}s`;
+}
+
 function summary(calls: Call[], width: number, theme: Theme) {
   const title = (text: string) => theme.fg("toolTitle", theme.bold(text));
   if (!calls.length) return title("1 script");
@@ -75,11 +87,14 @@ export default function activity(pi: ExtensionAPI) {
         const calls = ctx.expanded || ctx.isPartial || ctx.isError ? undefined : eligible(result);
         state.activityCollapsed = !!calls;
         if (!calls) return detail;
+        const time = timing(calls);
         return {
           invalidate() {},
           render(width) {
-            const line = theme.fg("success", "✓ ") + summary(calls, width - 4, theme) + theme.fg("dim", " …");
-            return [truncateToWidth(line, width)];
+            const line = (suffix: string) => theme.fg("success", "✓ ") + summary(calls, width - 4 - suffix.length, theme)
+              + theme.fg("dim", " …") + theme.fg("muted", suffix);
+            const timed = line(time);
+            return [visibleWidth(timed) <= width ? timed : truncateToWidth(line(""), width)];
           },
         };
       },

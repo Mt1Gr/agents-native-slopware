@@ -1,15 +1,19 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { read, save, finish } from "./tasks.mjs";
+import { read, save, finish, receiveSteering } from "./tasks.mjs";
 
 export default function bridge(pi: ExtensionAPI) {
   const dir = process.env.PI_TASK_RUN;
   if (!dir) return;
   const job = read(dir, "job");
-  let timer, start, last, active = false;
-  const pulse = { progress: Date.now(), tool: undefined, childId: "", file: "" };
-  const beat = () => save(dir, "pulse", { ...pulse, heartbeat: Date.now() });
+  let timer, inbox, start, last, active = false;
+  const pulse = { progress: Date.now(), tool: undefined, childId: "", file: "", model: job.model };
+  let streaming = "", timestamp = 0;
+  let beat: () => void;
 
   pi.on("session_start", (_, ctx) => {
+    beat = () => save(dir, "pulse", { ...pulse, heartbeat: Date.now(),
+      usage: ctx.getContextUsage(), streaming, timestamp });
+    if (ctx.model) pulse.model = ctx.model.provider + "/" + ctx.model.id;
     pulse.childId = ctx.sessionManager.getSessionId();
     pulse.file = ctx.sessionManager.getSessionFile();
     beat();
@@ -20,14 +24,30 @@ export default function bridge(pi: ExtensionAPI) {
       return;
     }
     start = setTimeout(() => pi.sendUserMessage(job.prompt), 100);
+    inbox = setInterval(() => {
+      if (!active) return;
+      receiveSteering(dir, message => pi.sendUserMessage(message, { deliverAs: "steer" }));
+    }, 200);
+  });
+  pi.on("model_select", ({model}) => {
+    pulse.model = model.provider + "/" + model.id;
   });
   pi.on("agent_start", () => { active = true; pulse.progress = Date.now(); });
-  pi.on("message_update", () => { pulse.progress = Date.now(); });
+  pi.on("message_update", ({message, assistantMessageEvent: event}) => {
+    pulse.progress = Date.now();
+    if (event.type === "text_delta") {
+      timestamp = message.timestamp;
+      streaming = (streaming + event.delta).slice(-5000);
+    }
+  });
   pi.on("tool_execution_start", e => { pulse.tool = e.toolName; pulse.progress = Date.now(); beat(); });
   pi.on("tool_execution_update", () => { pulse.progress = Date.now(); });
   pi.on("tool_execution_end", () => { pulse.tool = undefined; pulse.progress = Date.now(); beat(); });
   pi.on("message_end", e => {
-    if (e.message.role === "assistant") last = e.message;
+    if (e.message.role === "assistant") {
+      last = e.message;
+      streaming = "";
+    }
   });
   pi.on("agent_settled", (event, ctx) => {
     if (!active) return;
@@ -41,6 +61,7 @@ export default function bridge(pi: ExtensionAPI) {
   pi.on("session_shutdown", () => {
     clearTimeout(start);
     clearInterval(timer);
+    clearInterval(inbox);
     finish(dir, "interrupted", "Child shut down before settling.");
   });
 }

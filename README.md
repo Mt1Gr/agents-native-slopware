@@ -36,30 +36,43 @@ and summarize the public API. Don't edit files. Compare their findings.”
   Detach with Ctrl-b d. If pi-intercom is loaded in both sessions, use the
   live childId from status for messaging; task names aren't routing addresses.
 
-## Inspect children from the keyboard
+## Inspect and steer children from the keyboard
 
 The task strip appears below the editor after the first launch. It shows
 active tasks and their current tool or state, then collapses to a recent-task
-count. The inspector is read-only and does not attach or resize the child.
+count. Each row shows the name, status and model. The nearly full-screen
+inspector leaves the parent running and does not attach or resize the child.
 
 | Where | Keys | Action |
 | --- | --- | --- |
 | Empty prompt | ↓ | Select the first task. ↑ still recalls prompt history. |
 | Task list | ↑ / ↓ | Move between tasks. ↑ above the first row returns to the editor. |
 | Task list | Enter | Open the selected session. |
-| Inspector | ← / → | Switch sessions. |
-| Inspector | ↑ / ↓, PgUp / PgDn, Home / End | Scroll the preview or return to its tail. |
+| Live inspector | Type, Enter | Steer this child at the next turn boundary. |
+| Saved inspector | Type, Enter | Resume the saved session with a follow-up. |
+| Inspector | ← / → | Switch sessions when the input is empty, otherwise edit your message. |
+| Inspector | ↑ / ↓, PgUp / PgDn | Scroll the preview. With no draft, Home / End jump to the beginning / tail. |
+| Message draft | Esc | Clear the draft without sending. |
 | Inspector or list | Esc | Back one level. Typing in the list also returns to the prompt. |
+
+Live steering uses Pi’s native steering queue through the task bridge, not
+shell keystrokes. “Steering queued” means the child bridge accepted the
+message, not that a running tool was interrupted. If the task finishes
+during typing, confirm with Enter again to resume. A follow-up launches a
+new run against the same saved session, including any later turns. It is
+not a fork. A second active writer to the same session is rejected.
 
 Use `/tasks` to open the inspector directly, including with another editor.
 The arrow shortcut requires Pi's CustomEditor or a subclass and stays out of
 drafts, completion menus and other overlays. Use Ctrl+O to expand compact
 tool results with Pi's default keybindings.
 
-The live view samples the tmux pane and up to 200 lines of scrollback.
-After exit it switches to a bounded transcript preview (last 512 KiB of
-session records, user and assistant text and tool output, up to 5,000
-characters per entry) and result. The full session remains on disk.
+Live and saved views show the conversation, short tool calls and failure
+markers without the child editor, footer or raw tool output. The header
+shows the child's estimated context usage and window, e.g. `12.0%/128k`.
+`?` means Pi can't estimate usage yet. Older runs may have no reading.
+Streaming text updates with the child heartbeat. The preview reads the
+last 512 KiB of session records. The full session remains on disk.
 
 ![Selecting a task below the Pi editor](docs/select.png)
 
@@ -118,6 +131,6 @@ The optional intercom test uses a separate broker directory and routing scope.
   Don't install it. A separate test withholds a model response for three
   minutes while heartbeats continue.
 - `test/panel.mjs` sends real terminal keystrokes to the parent and checks
-  navigation, editor input, and live-to-saved transitions.
+  navigation, editor input, steering, resumption and live-to-saved transitions.
 - `test/integration.mjs` exercises the lower-level launch helper.
   `test/supervision.mjs` checks state handling with simulated time.

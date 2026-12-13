@@ -52,16 +52,19 @@ export async function sandbox(t, options = {}) {
     const input = asText(last.content);
     const names = tools?.map(tool => tool.function?.name) ?? [];
     record("model-request",{model,role:last.role,input:input.slice(0,2000)});
+    function chunk(delta, finish_reason = null) {
+      if (!res.headersSent) res.writeHead(200, {"Content-Type":"text/event-stream"});
+      const packet = {id:"fixture",model,choices:[{index:0,delta,finish_reason}]};
+      res.write("data: "+JSON.stringify(packet)+"\n\n");
+    }
     function reply(delta, reason) {
-      res.writeHead(200, {"Content-Type":"text/event-stream"});
-      for (const [part,finish_reason] of [[delta,null],[{},reason]]) {
-        const packet = {id:"fixture",model,choices:[{index:0,delta:part,finish_reason}]};
-        res.write("data: "+JSON.stringify(packet)+"\n\n");
-      }
+      chunk(delta);
+      chunk({},reason);
       res.end("data: [DONE]\n\n");
     }
     queue.push({
       input, names, model, messages, role:last.role,
+      stream(content) { chunk({role:"assistant",content}); },
       say(content) { reply({role:"assistant",content},"stop"); },
       fail() {
         res.writeHead(400,{"Content-Type":"application/json"});
@@ -99,7 +102,7 @@ export async function sandbox(t, options = {}) {
   await new Promise(resolve => server.listen(0,"127.0.0.1",resolve));
   writeFileSync(join(dir,"models.json"),JSON.stringify({providers:{fixture:{
     baseUrl:"http://127.0.0.1:"+server.address().port+"/v1",
-    api:"openai-completions",apiKey:"fixture",models:[{id:"fake"},{id:"alternate"}]
+    api:"openai-completions",apiKey:"fixture",models:[{id:"fake"},{id:"alternate",contextWindow:64000}]
   }}}));
   writeFileSync(join(dir,"settings.json"),JSON.stringify({
     retry:{enabled:false},extensions:options.extensions ?? []

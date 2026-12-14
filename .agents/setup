@@ -3,6 +3,28 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+bin="$HOME/.local/bin"
+refuse_replace() {
+  echo "Refusing to replace $1. Move it aside and rerun .agents/setup." >&2
+  exit 1
+}
+
+# Check all destinations before installing either binary. Never execute an
+# unknown local program to decide whether it belongs to this setup.
+check_binary() {
+  local path=$1 digest=$2
+  if [[ -e "$path" || -L "$path" ]]; then
+    [[ -f "$path" && -x "$path" ]] || refuse_replace "$path"
+    echo "$digest  $path" | sha256sum --status -c - || refuse_replace "$path"
+  fi
+}
+herdr_sha=14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
+check_binary "$bin/herdr" "$herdr_sha"
+check_binary "$bin/herdr-core" 10efdba04b80f46be9c13a68fc28f9293084456f778f60c49f1ed0e4e6eedbee
+if [[ -e "$bin/hc" || -L "$bin/hc" ]]; then
+  [[ -L "$bin/hc" && "$bin/hc" -ef "$bin/herdr-core" ]] || refuse_replace "$bin/hc"
+fi
+
 if ! command -v tmux >/dev/null 2>&1; then
   echo "Installing tmux for subagent tests"
   sudo apt-get update
@@ -12,28 +34,26 @@ fi
 echo "Installing npm workspace dependencies ($(node --version))"
 time npm ci --ignore-scripts --no-audit --no-fund
 
-bin="$HOME/.local/bin"
 mkdir -p "$bin"
 link_cli() {
   local target=$1 cli=$2
   if [[ ! -e "$cli" && ! -L "$cli" ]]; then
     ln -sT "$target" "$cli"
   elif [[ ! -L "$cli" || ! "$cli" -ef "$target" ]]; then
-    echo "Refusing to replace $cli. Move it aside and rerun .agents/setup." >&2
-    exit 1
+    refuse_replace "$cli"
   fi
 }
 
 echo "Installing Herdr TUI and Core for Linux x86_64"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-if [[ $("$bin/herdr" --version 2>/dev/null) != "herdr 0.9.5" ]]; then
+if [[ ! -e "$bin/herdr" ]]; then
   time curl --compressed -fsSL --retry 3 -o "$tmp/herdr" \
     https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-linux-x86_64
-  echo "14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d  $tmp/herdr" | sha256sum -c -
+  echo "$herdr_sha  $tmp/herdr" | sha256sum -c -
   install -m 755 "$tmp/herdr" "$bin/herdr"
 fi
-if [[ $("$bin/herdr-core" --version 2>/dev/null) != "hc 0.1.23" ]]; then
+if [[ ! -e "$bin/herdr-core" ]]; then
   time curl --compressed -fsSL --retry 3 -o "$tmp/core.tar.gz" \
     https://releases.herdr.dev/core/0.1.23/herdr-core-linux-x86_64.tar.gz
   echo "c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d  $tmp/core.tar.gz" | sha256sum -c -

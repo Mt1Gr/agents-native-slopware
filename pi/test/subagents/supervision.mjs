@@ -33,6 +33,37 @@ test("a responsive but stalled child wakes the parent without being killed", t =
   assert.equal(pending(inspect(250000),[])[0].item.text,"done");
 });
 
+test("only an answered, successful task_status result acknowledges the exact outcome", t => {
+  const {dir,inspect} = fixture(t);
+  finish(dir,"interrupted","lost");
+  const runs = inspect(1000);
+  const [notice] = pending(runs,[]);
+  const {id,state} = notice.item;
+  const status = {role:"toolResult",toolName:"task_status",isError:false,details:[{id,state}]};
+  const entry = message => ({type:"message",message});
+  const answer = entry({role:"assistant",stopReason:"stop"});
+  assert.deepEqual(pending(runs,[answer,entry(status)]),[notice]);
+  assert.deepEqual(pending(runs,[entry(status),entry({role:"assistant",stopReason:"error"})]),[notice]);
+  for (const override of [
+    {isError:true}, {toolName:"task"}, {details:undefined,content:[{type:"text",text:JSON.stringify(status.details)}]},
+    {details:[{id:id.slice(0,8),state}]}, {details:[{id,state:"running",attention:"missing heartbeat"}]},
+    {details:[{id,state:"starting"}]}
+  ]) assert.deepEqual(pending(runs,[entry({...status,...override}),answer]),[notice]);
+  assert.deepEqual(pending(runs,[entry(status),answer]),[]);
+  assert.deepEqual(pending(runs,[]),[]);
+});
+
+test("explicit abort does not restart a cancelled turn after task_status", t => {
+  const {dir,inspect} = fixture(t);
+  finish(dir,"completed","done");
+  const runs = inspect(1000);
+  const [notice] = pending(runs,[]);
+  assert.deepEqual(pending(runs,[
+    {type:"message",message:{role:"toolResult",toolName:"task_status",isError:false,details:[notice.item]}},
+    {type:"message",message:{role:"assistant",stopReason:"aborted"}}
+  ]),[]);
+});
+
 test("late child shutdown does not overwrite success", t => {
   const {dir,inspect} = fixture(t);
   assert.equal(finish(dir,"completed","first"),true);

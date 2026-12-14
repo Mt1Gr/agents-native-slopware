@@ -45,6 +45,7 @@ export function summary(run: Run) {
 // verify that the notice actually entered a model turn before retiring it.
 export function pending(runs: Run[], branch: SessionEntry[]) {
   const seen = new Set<string>();
+  const outcomes = new Map(runs.map(run => [run.id, run.result?.state]));
   let answered = false;
   for (let i = branch.length - 1; i >= 0; --i) {
     const e = branch[i];
@@ -52,9 +53,18 @@ export function pending(runs: Run[], branch: SessionEntry[]) {
     // a response. An explicit abort, however, must not restart a cancelled turn.
     if (e.type === "message" && e.message.role === "assistant" &&
         e.message.stopReason !== "error") answered = true;
-    if (answered && e.type === "custom_message" && e.customType === "pi-tasks" &&
+    if (!answered) continue;
+    if (e.type === "custom_message" && e.customType === "pi-tasks" &&
         e.details && typeof e.details === "object" && "keys" in e.details && Array.isArray(e.details.keys))
       for (const key of e.details.keys) seen.add(key);
+    if (e.type === "message" && e.message.role === "toolResult" &&
+        e.message.toolName === "task_status" && !e.message.isError) {
+      const { details } = e.message;
+      // A wait can return a mix of terminal and still-running rows.
+      for (const row of Array.isArray(details) ? details : [details]) {
+        if (row?.state && outcomes.get(row.id) === row.state) seen.add(row.id + ":done");
+      }
+    }
   }
   const notices = [];
   for (const run of runs) {

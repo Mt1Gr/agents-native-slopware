@@ -138,7 +138,7 @@ test("codemode calls both tools; fork inherits parent; resume retains model, ses
   await pi.receipt(status,"Fork and resume verified: "+second.row.childId);
 });
 
-test("four concurrent children; cap, wait-any, stop, wait-all, and batched wake while parent busy", async t => {
+test("four concurrent children; cap, wait-any, stop and answered wait-all stay quiet across restart", async t => {
   const pi = await sandbox(t);
   let request = pi.start;
   const runs = [];
@@ -180,11 +180,54 @@ test("four concurrent children; cap, wait-any, stop, wait-all, and batched wake 
   assert.equal(final.find(r=>r.state==="stopped").id,ids[3]);
   await sleep(2200);
   assert.equal(pi.queue.length,0,"parent should not be interrupted while busy");
-  all.say("Yielding.");
-  const {q,rows} = await pi.wake(runs[0],"completed");
-  assert.deepEqual(rows.map(r=>r.id).sort(),ids.sort());
+  all.say("Three completed, one stopped.");
+  await sleep(4500);
+  assert.equal(pi.queue.length,0);
+  await Promise.all(runs.map(pi.ack));
+  pi.tm("parent","kill-session","-t","main");
+  pi.parent();
+  await sleep(4500);
+  assert.equal(pi.queue.length,0);
+});
+
+test("unseen outcomes wake the parent in one batch and stay acknowledged", async t => {
+  const pi = await sandbox(t);
+  const a = await delegate(pi,pi.start,{prompt:"BATCH_A"});
+  const b = await delegate(pi,a.response,{prompt:"BATCH_B"});
+  const runs = [a.run,b.run];
+  (await pi.input("BATCH_A")).say("A");
+  (await pi.input("BATCH_B")).fail();
+  await Promise.all(runs.map(pi.result));
+  b.response.say("Yielding.");
+  const {q,rows} = await pi.wake(a.run,"completed");
+  assert.deepEqual(rows.map(r=>[r.id,r.state]).sort(),[[a.run.id,"completed"],[b.run.id,"failed"]].sort());
   await pi.receipt(q,"Received "+rows.length+" outcomes in one turn");
   await Promise.all(runs.map(pi.ack));
+  await sleep(4500);
+  assert.equal(pi.queue.length,0);
+});
+
+test("wait-any and stop acknowledge only the returned terminal rows", async t => {
+  const pi = await sandbox(t);
+  const a = await delegate(pi,pi.start,{prompt:"EARLY_FAILURE"});
+  const b = await delegate(pi,a.response,{prompt:"STOP_ME"});
+  const c = await delegate(pi,b.response,{prompt:"LATE_RESULT"});
+  const late = await pi.input("LATE_RESULT");
+  await pi.input("STOP_ME");
+  (await pi.input("EARLY_FAILURE")).fail();
+  c.response.call("task_status",{action:"wait-any",ids:[a.run.id,c.run.id]});
+  const any = await pi.tool();
+  assert.deepEqual(JSON.parse(any.input).map(r=>r.state),["failed","running"]);
+  any.call("task_status",{action:"stop",ids:[b.run.id]});
+  const stopped = await pi.tool();
+  assert.equal(JSON.parse(stopped.input).state,"stopped");
+  late.say("Finished later.");
+  await pi.result(c.run);
+  stopped.say("One failed, one stopped.");
+  const {q,rows} = await pi.wake(c.run,"completed");
+  assert.equal(rows.length,1);
+  await pi.receipt(q,"Received the last result.");
+  await Promise.all([a.run,b.run,c.run].map(pi.ack));
 });
 
 test("reject invalid model, resume id, and stop-all without starting any process", async t => {

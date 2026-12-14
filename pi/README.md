@@ -1,6 +1,6 @@
 # Pi extensions and skills
 
-Install five Pi extensions and four skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
+Install six Pi extensions and four skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
 
 ## Prerequisites
 
@@ -37,7 +37,7 @@ To load only Pi Web from the first launch, add this entry to the `packages` arra
 }
 ```
 
-Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `notify`, `subagents`, `thinking-arrows`, or `tool-preview`.
+Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `notify`, `skill-picker`, `subagents`, `thinking-arrows`, or `tool-preview`.
 
 ### Update or remove
 
@@ -76,15 +76,20 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | Tool Preview | Keep live progress, then collapse successful reads, writes, edits, commands and Code Mode results. Adjacent reads in one assistant message share a row. Click a row in fullscreen or use Pi’s expand shortcut (Ctrl+O by default) for all output, including text-only warnings. Caught Code Mode failures stay visible. Disable and `/reload` to return to Pi’s normal view in the same session. |
 | [Subagents](docs/subagents/README.md) | Run up to four agents that share your files and permissions. Use `/tasks` to inspect, steer, or resume them. |
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
+| Skill Picker | Type `$` to browse loaded skills. Keeps skills out of `/` suggestions without changing Pi settings. |
 | Thinking Arrows | Change thinking effort with Shift+↑ or Shift+↓. Save the default with Ctrl+S. |
 | Notify | Show up to 200 characters of the final reply in a desktop notification. |
 
 ## Skills
 
-- `/skill:commit` creates a Git commit scoped to the changes you choose.
-- `/skill:github` checks issues, pull requests, reviews, and CI runs.
-- [`/skill:mise`](skills/mise/SKILL.md) uses project tools, environments and tasks across languages.
-- [`/skill:uv`](skills/uv/SKILL.md) prefers uv for Python while respecting the project's existing package manager.
+In Pi’s interactive editor, type `$gh` and press Tab or Enter to insert `$github`. Try `$github check CI` or `check CI with $github`. Use one distinct skill per prompt. To write a literal name, escape it (`\$github`) or put it in backticks.
+
+Pi still chooses skills from ordinary requests. You can also type `/skill:github` in full, even with Skill Picker disabled.
+
+- `$commit` creates a Git commit scoped to the changes you choose.
+- `$github` checks issues, pull requests, reviews, and CI runs.
+- [`$mise`](skills/mise/SKILL.md) uses project tools, environments and tasks across languages.
+- [`$uv`](skills/uv/SKILL.md) prefers uv for Python while respecting the project's existing package manager.
 
 The skills guide the agent. Pi no longer redirects Python commands or blocks pip and Poetry.
 

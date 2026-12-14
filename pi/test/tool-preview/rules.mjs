@@ -4,10 +4,12 @@ import toolPreview, {eligible} from "../../extensions/tool-preview/index.ts";
 
 function render(calls, isError = false, durationMs) {
   let resolve;
-  toolPreview({registerToolRenderer(renderer) { resolve = renderer; }});
+  toolPreview({on() {}, registerToolRenderer(renderer) { resolve = renderer; }});
   const renderer = resolve("codemode", () => ({renderCall() {}, renderResult() {}}));
   const theme = {fg: (_, text) => text, bold: text => text};
-  return renderer.renderResult({details:{calls},content:[]}, {}, theme, {state:{},isError,durationMs});
+  const ctx = {state:{},args:{},isPartial:false,expanded:false,outputPad:0,isError,durationMs};
+  renderer.renderCall(ctx.args,theme,ctx);
+  return renderer.renderResult({details:{calls},content:[]}, {}, theme, ctx);
 }
 
 test("collapsed timing shows the longest call, never a sum or a guess", () => {
@@ -87,10 +89,10 @@ test("only known completed calls with ordinary output qualify", () => {
 
 test("unrelated tools and self-framed renderers retain ownership", () => {
   let resolve;
-  toolPreview({registerToolRenderer(renderer) { resolve = renderer; }});
+  toolPreview({on() {}, registerToolRenderer(renderer) { resolve = renderer; }});
   const base = {renderCall() {}, renderResult() {}};
-  assert.equal(resolve("bash", () => base),base);
+  assert.equal(resolve("grep", () => base),base);
   const custom = {...base,renderShell:"self"};
-  assert.equal(resolve("codemode", () => custom),custom);
+  for (const name of ["codemode","read","write","edit","bash"]) assert.equal(resolve(name, () => custom),custom);
   assert.equal(resolve("codemode", () => undefined),undefined);
 });

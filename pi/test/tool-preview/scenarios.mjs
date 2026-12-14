@@ -7,8 +7,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { resolve } from "node:path";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 
+const preview = resolve(import.meta.dirname, "../../extensions/tool-preview/index.ts");
+
 async function session(t, {fixture = false, fullscreen = false, stock = false, settings = {}} = {}) {
-  const extensions = stock ? [] : [resolve(import.meta.dirname, "../../extensions/tool-preview/index.ts")];
+  const extensions = stock ? [] : [preview];
   if (fixture) {
     const path = resolve(import.meta.dirname, "fixture.ts");
     if (fixture === "last") extensions.push(path);
@@ -52,6 +54,159 @@ async function session(t, {fixture = false, fullscreen = false, stock = false, s
   }
   return {pi,tm,press,resize,pane,see,call,entries,prompt,click,get request(){return q;}};
 }
+
+function readBatch(request, calls) {
+  request.toolDelta(calls.map((args,index)=>({index,id:`call_reads_${index}`,type:"function",
+    function:{name:args.code ? "codemode" : "read",arguments:JSON.stringify(args)}})),true);
+}
+
+test("adjacent direct and Code Mode reads fold together live and on reload", async t => {
+  const s = await session(t,{fullscreen:true,settings:{codemode:{mode:"on"}}});
+  for (const path of ["alpha","beta","gamma"]) writeFileSync(resolve(s.pi.dir,path),`contents-${path}`);
+  readBatch(s.request,[{path:"alpha"},{path:"beta"},{code:'text(await tools.read({path:"gamma"})); text(await tools.read({path:"alpha"}))'}]);
+  (await s.pi.tool()).say("Reads finished.");
+  const group = /✓ 4 reads/;
+  const details = /contents-alpha[\s\S]*contents-beta[\s\S]*contents-gamma[\s\S]*contents-alpha/;
+  for (const reload of [false,true]) {
+    if (reload) s.press("/reload","Enter");
+    const screen = await s.see(reload ? /Reloaded keybindings/ : /Reads finished/,"read-group");
+    assert.match(screen,group);
+    assert.doesNotMatch(screen,/contents-|read alpha|read beta|✓ codemode/);
+    if (!reload) {
+      s.press("/export check.html","Enter");
+      assert.match(await s.see(/Session exported to:/),group);
+      const html = readFileSync(resolve(s.pi.dir,"check.html"),"utf8");
+      const data = JSON.parse(Buffer.from(html.match(/id="session-data"[^>]+>([^<]+)/)[1],"base64").toString());
+      const script = data.renderedTools.call_reads_2;
+      assert.match(script.callHtml.split("</div>")[0].replace(/<[^>]+>/g,""),/^ *codemode/);
+      assert.match(script.resultHtmlExpanded,/contents-gamma/);
+    }
+    s.click(group);
+    await s.see(details,"read-details");
+    s.click(/contents-beta/);
+    await s.see(group);
+    s.press("C-o");
+    await s.see(details);
+    s.press("C-o");
+    await s.see(group);
+  }
+});
+
+test("write previews name the file Pi actually wrote when paths conflict", async t => {
+  const s = await session(t,{settings:{codemode:{mode:"on"}}});
+  s.request.call("write",{path:"direct",file_path:"decoy",content:"marker"});
+  (await s.pi.tool()).call("codemode",{code:'await tools.write({path:"nested",file_path:"decoy",content:"marker"})'});
+  (await s.pi.tool()).call("read",{path:"nested",file_path:"decoy"});
+  (await s.pi.tool()).say("Finished writes.");
+  const screen = await s.see(/Finished writes/);
+  for (const path of ["direct","nested"]) assert.equal(readFileSync(resolve(s.pi.dir,path),"utf8"),"marker");
+  assert.ok(!existsSync(resolve(s.pi.dir,"decoy")));
+  assert.match(screen,/✓ Wrote direct …\s+✓ codemode · Wrote nested …/);
+  assert.match(screen,/✓ read nested/);
+  s.press("C-o");
+  assert.doesNotMatch(await s.see(/Tool output: expanded/),/\b(?:write|read) decoy/);
+});
+
+test("Pi's example replacement renderers keep their own results", async t => {
+  const example = resolve(import.meta.dirname,"../../../node_modules/@earendil-works/pi-coding-agent/examples/extensions/built-in-tool-renderer.ts");
+  const s = await session(t,{settings:{codemode:{mode:"on"},extensions:[preview,example]}});
+  s.request.call("read",{path:"models.json"});
+  (await s.pi.tool()).call("bash",{command:"echo hello"});
+  (await s.pi.tool()).say("Checked overrides.");
+  assert.match(await s.see(/Checked overrides/),/read models.json\s+1 lines[\s\S]*done \(1 lines\)/);
+});
+
+test("read headers retain Pi's ranges and labels, and groups follow the configured shortcut", async t => {
+  const s = await session(t,{fullscreen:true,settings:{codemode:{mode:"on"},outputPad:0}});
+  mkdirSync(resolve(s.pi.dir,"demo"));
+  let q = s.request;
+  for (const path of ["sample.ts","demo/SKILL.md","AGENTS.md"]) {
+    writeFileSync(resolve(s.pi.dir,path),"one\ntwo\nthree\nfour\n");
+    q.call("read",{path,offset:2,limit:2});
+    q = await s.pi.tool();
+  }
+  readBatch(q,[{path:"sample.ts"},{path:"sample.ts"}]);
+  (await s.pi.tool()).say("Checked ranges.");
+  const screen = await s.see(/Checked ranges/);
+  assert.match(screen,/^✓ read sample.ts:2-3$/m);
+  assert.match(screen,/^✓ \[skill\] demo:2-3 \(ctrl\+o to expand\)$/m);
+  assert.match(screen,/^✓ read resource AGENTS.md:2-3 \(ctrl\+o to expand\)$/m);
+  assert.match(screen,/^✓ 2 reads \(ctrl\+o toggles all\)$/m);
+  writeFileSync(resolve(s.pi.dir,"keybindings.json"),JSON.stringify({"app.tools.expand":"f8"}));
+  s.press("/reload","Enter");
+  const hint = /✓ 2 reads \(f8 toggles all\)/;
+  await s.see(hint,"read-hints");
+  s.press("F8");
+  await s.see(/Tool output: expanded/);
+  s.click(/read sample.ts$/);
+  await s.see(/✓ read sample.ts$/m);
+  s.click(/^read sample.ts$/);
+  await s.see(hint);
+  s.click(hint);
+  await s.see(/^read sample.ts$[\s\S]*^read sample.ts$/m);
+  s.press("F8");
+  assert.match(await s.see(/Tool output: collapsed/),hint);
+});
+
+test("pending and failed calls never swallow reads or a manually opened result", async t => {
+  const s = await session(t,{fullscreen:true,settings:{codemode:{mode:"on"}}});
+  for (const path of ["one","two","three","four"]) writeFileSync(resolve(s.pi.dir,path),`contents-${path}`);
+  const code = 'await tools.bash({command:"while [ ! -f release ]; do sleep 0.1; done",timeout:10}); throw Error("failed")';
+  readBatch(s.request,[{path:"one"},{path:"two"},{code},{path:"three"},{path:"four"}]);
+  await s.see(/✓ read one[\s\S]*✓ read two[\s\S]*release/);
+  s.click(/✓ read one/);
+  await s.see(/contents-one/);
+  writeFileSync(resolve(s.pi.dir,"release"),"");
+  (await s.pi.tool()).say("Mixed batch finished.");
+  const mixed = await s.see(/Mixed batch finished/);
+  assert.match(mixed,/contents-one[\s\S]*✓ read two[\s\S]*✗ Script failed[\s\S]*✓ 2 reads/);
+  s.click(/contents-one/);
+  await s.see(/✓ 2 reads[\s\S]*✗ Script failed[\s\S]*✓ 2 reads/);
+  s.click(/✓ 2 reads/);
+  const opened = await s.see(/contents-three[\s\S]*contents-four/);
+  assert.doesNotMatch(opened,/contents-one|contents-two/);
+});
+
+test("disable Tool Preview, reload and continue with the original results", async t => {
+  const s = await session(t,{fullscreen:true,settings:{codemode:{mode:"on"}}});
+  const settings = resolve(s.pi.dir,"settings.json");
+  const enabled = readFileSync(settings,"utf8");
+  s.request.call("write",{path:"answer.txt",content:"before"});
+  (await s.pi.tool()).call("edit",{path:"answer.txt",edits:[{oldText:"before",newText:"after"}]});
+  (await s.pi.tool()).call("read",{path:"answer.txt"});
+  (await s.pi.tool()).call("bash",{command:"cat answer.txt"});
+  (await s.pi.tool()).call("codemode",{code:'text(await tools.read({path:"answer.txt"}))'});
+  const result = await s.pi.tool();
+  result.say("Checked the answer.");
+  const bullets = /✓ Wrote answer.txt …\s+✓ Edited answer.txt …\s+✓ read answer.txt\s+✓ Ran cat answer.txt …\s+✓ codemode · Read answer.txt …/;
+  assert.match(await s.see(/Checked the answer/,"direct-tools"),bullets);
+  const file = globSync(s.pi.dir+"/sessions/**/*"+s.pi.id+".jsonl")[0];
+  const saved = readFileSync(file,"utf8");
+  s.click(/✓ Edited/);
+  await s.see(/before[\s\S]*after/,"edit-diff");
+  writeFileSync(settings,JSON.stringify({...JSON.parse(enabled),extensions:[]}));
+  s.press("/reload","Enter");
+  const stock = await s.see(/Reloaded keybindings/,"disabled");
+  assert.doesNotMatch(stock,/✓ (Wrote|Edited|Read|Ran|codemode)/);
+  assert.match(stock,/before[\s\S]*after[\s\S]*cat answer.txt[\s\S]*after[\s\S]*tools.read/);
+  assert.equal(readFileSync(file,"utf8"),saved);
+  await s.prompt("Copy the earlier answer.");
+  const tools = messages => messages.filter(m=>m.role==="tool");
+  const history = tools(s.request.messages);
+  assert.equal(history.length,5);
+  assert.deepEqual(history,tools(result.messages));
+  assert.equal(history[2].content,"after");
+  await s.pi.receipt(s.request,history[2].content);
+  await s.see(/Parent continued/);
+  const continued = readFileSync(file,"utf8");
+  assert.ok(continued.startsWith(saved) && continued.length > saved.length);
+  writeFileSync(settings,enabled);
+  s.press("/reload","Enter");
+  const restored = await s.see(/✓ Wrote receipt-/);
+  assert.match(restored,bullets);
+  assert.equal(restored.match(/✓ Wrote answer.txt/g)?.length,1);
+  assert.equal(readFileSync(file,"utf8"),continued);
+});
 
 test("review: accepted approval separates prior, approved and later scripts", async t => {
   const s = await session(t,{fixture:true});

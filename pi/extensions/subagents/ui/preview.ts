@@ -26,7 +26,7 @@ export async function preview(r: Run, runs: Run[], theme: Theme) {
   const file = r.pulse?.file ?? r.resume;
   const tail = file ? await history(file).catch(() => undefined) : undefined;
   const markdown = getMarkdownTheme();
-  const muted = (text: string) => new Text(theme.fg("muted", clean(text)), 0, 0);
+  const muted = (text: string) => new Text(clean(text), 0, 0, content => theme.fg("muted",content));
   const reply = (text: string) => new Markdown(clean(text), 0, 0, markdown);
   const lines: (Text | Markdown)[] = tail?.truncated ? [muted("… earlier history omitted")] : [];
   const assignments = runs.filter(job => fromParent(job) && file && job.pulse?.file === file);
@@ -40,7 +40,7 @@ export async function preview(r: Run, runs: Run[], theme: Theme) {
   for (const e of tail?.entries ?? []) {
     if (e.type !== "message" || (r.result && Date.parse(e.timestamp) > r.result.ended)) continue;
     const m = e.message;
-    if (m.role === "toolResult" && m.isError) lines.push(new Text(theme.fg("warning", `! ${line(m.toolName)} failed`), 0, 0));
+    if (m.role === "toolResult" && m.isError) lines.push(new Text(`! ${line(m.toolName)} failed`, 0, 0, content => theme.fg("warning",content)));
     if (m.role !== "user" && m.role !== "assistant") continue;
     if (m.role === "assistant") {
       // The session file can be newer than the last heartbeat.

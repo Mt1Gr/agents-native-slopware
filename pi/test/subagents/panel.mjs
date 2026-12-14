@@ -18,7 +18,7 @@ test("narrow task views preserve steering targets and attention warnings", async
   for (let i=0; i<10; i++) {
     const id = randomUUID();
     const dir = resolve(pi.dir,"tasks",pi.id,id);
-    const name = names[i] ?? `saved-${i}`;
+    const name = names[i] ?? (i === 9 ? "check-timeout-handling-and-retry-policy" : `saved-${i}`);
     mkdirSync(dir,{recursive:true});
     save(dir,"job",{id,name,session:name,started:now-200000+i,model:"fixture/alternate",prompt:`Run ${name}`});
     if (i >= names.length) finish(dir,"completed","Done");
@@ -48,9 +48,14 @@ test("narrow task views preserve steering targets and attention warnings", async
   await until("second long tool",()=>pane().includes("Run inspect-web"));
   assert.match(pane(),/^Tasks 4\/10 · inspect-web/);
   resize(80);
-  await until("full tool restored",()=>pane().includes("● inspect_project_dependencies"));
+  await until("full tool restored",()=>/╭─ inspect-web 4\/10 ─+ ● inspect_project_dependencies ─╮/.test(pane()));
+  resize(48);
+  press("Right");
+  await until("long saved task keeps its position and status",()=>/╭─ check-timeout-.*… 5\/10 ─+ ✓ done ─╮/.test(pane()));
+  resize(80);
+  press("Left");
   press("Left","Left");
-  await until("full warning restored",()=>pane().includes("! no progress for 3 minutes"));
+  await until("full warning restored",()=>/╭─ logs 2\/10 ─+ ! no progress for 3 minutes ─╮/.test(pane()));
 });
 
 test("below-editor tasks: navigate live children, inspect and return, read saved history", async t => {
@@ -97,14 +102,16 @@ test("below-editor tasks: navigate live children, inspect and return, read saved
   pi.tm("parent","resize-window","-t","main","-x","80","-y","24");
   await until("model restored",()=>/^› beta +● running +fake$/m.test(pane()));
   press("Enter");
-  await see("Tasks 2/2 · beta");
-  await see("─ Steer ─");
+  await see("╭─ beta 2/2");
+  await see("Steer  │");
   await see("parent › BETA_SESSION");
-  assert.doesNotMatch(pane(), /Working|\(auto\)|~ · beta|╭|╰/);
+  assert.match(pane(), /╭─ beta 2\/2 ─+ ● running ─╮/);
+  assert.doesNotMatch(pane(),/select · .* view/);
+  assert.doesNotMatch(editorLine(),cursor);
   press("Left");
-  await see("Tasks 1/2 · alpha");
+  await see("╭─ alpha 1/2");
   press("Escape");
-  await see("› alpha");
+  await until("popup closed",()=>!pane().includes("╭─ alpha") && pane().includes("› alpha"));
   press("Escape");
   await see("↓ inspect");
   assert.match(editorLine(),cursor);
@@ -124,17 +131,19 @@ test("below-editor tasks: navigate live children, inspect and return, read saved
   await pi.ack(a);
   await see("Tasks 2 recent");
   press("Down","Enter");
-  await see("─ Resume ─");
+  await see("Resume  │");
   await see("beta finished");
   press("Escape");
-  await see("› beta");
+  await until("saved preview closed",()=>!pane().includes("╭─ beta") && pane().includes("› beta"));
   press("hello","Enter");
   (await pi.input("hello")).say("Editor restored.");
   await see("Editor restored.");
   press("/tasks","Enter");
-  await see("─ Resume ─");
+  await see("Resume  │");
+  assert.doesNotMatch(editorLine(),cursor);
   press("Escape");
   await see("↓ inspect");
+  assert.match(editorLine(),cursor);
   assert.equal((await pi.result(b)).state,"completed");
 });
 
@@ -167,6 +176,30 @@ test("selection spans truncated rows and yields to an extension draft", async t 
   assert.ok(lines().some(row=>row.includes("↓ inspect")));
 });
 
+test("a parent draft arriving during preview gets its cursor only after close", async t => {
+  const pi = await sandbox(t,{extensions:[resolve(import.meta.dirname,"support/draft.ts")]});
+  const pane = () => pi.tm("parent","capture-pane","-pe","-t","main");
+  const press = (...keys) => pi.tm("parent","send-keys","-t","main",...keys);
+  pi.tm("parent","resize-window","-t","main","-x","108","-y","36");
+  pi.start.call("task",{name:"audit",prompt:"CHECK_DRAFT"});
+  const response = await pi.tool();
+  await pi.input("CHECK_DRAFT");
+  await until("running task",()=>pane().includes("● running"));
+  press("Down","Enter");
+  await until("preview",()=>pane().includes("Steer"));
+  response.say("Ready.");
+  await until("parent draft",()=>pane().includes("Follow up"));
+  press("review");
+  const open = await until("preview draft",()=>pane().split("\n").find(row=>/review\x1b\[(?:0;)?7m/.test(row)));
+  assert.match(open,/Steer/);
+  assert.doesNotMatch(pane(),/Follow up\x1b\[(?:0;)?7m/);
+  press("Escape");
+  await until("preview draft cleared",()=>!pane().includes("review\x1b"));
+  press("Escape");
+  await until("parent restored",()=>!pane().includes("Steer") && /Follow up\x1b\[(?:0;)?7m/.test(pane()));
+  assert.match(pane(),/↓ inspect/);
+});
+
 test("inspecting a live child does not block completion or steal editor keys", async t => {
   const pi = await sandbox(t);
   const pane = () => pi.tm("parent","capture-pane","-p","-t","main");
@@ -178,7 +211,7 @@ test("inspecting a live child does not block completion or steal editor keys", a
   response.say("Run in background.");
   await until("active strip",()=>pane().includes("Tasks 1 active"));
   press("Down","Enter");
-  await until("live view",()=>pane().includes("─ Steer ─"));
+  await until("live view",()=>pane().includes("Steer  │"));
   writeFileSync(pi.dir + "/notes.txt", "TOOL_OUTPUT_ONLY");
   child.call("read", {path:"notes.txt"});
   const next = await pi.tool();
@@ -191,22 +224,24 @@ test("inspecting a live child does not block completion or steal editor keys", a
   const wake = await pi.wake(run,"completed");
   wake.q.say("Parent continued without closing the inspector.");
   await pi.ack(run);
-  await until("live view became saved",()=>pane().includes("─ Resume ─") && pane().includes("Saved while looking"));
+  await until("live view became saved",()=>pane().includes("Resume  │") && pane().includes("Saved while looking"));
   assert.doesNotMatch(pane(),/TOOL_OUTPUT_ONLY/);
   assert.equal(pane().match(/Saved while/g).length,1);
   pi.tm("parent","resize-window","-t","main","-x","80","-y","7");
-  await until("short inspector",()=>/^Tasks .*\n(?:.*\n){5}.*Esc back$/.test(pane()));
+  await until("short inspector",()=>pane().includes("─ Resume ─"));
+  assert.match(pane(),/^Tasks .*\n(?:.*\n){5}.*escape\/ctrl\+c back$/);
+  assert.match(pane(),/^─{71} Resume ─$/m);
   assert.match(pane(),/Saved while looking/);
   press("Home");
   await until("scroll to assignment",()=>pane().includes("READ_ONLY_AUDIT"));
   press("End","draft");
   await until("draft and tail",()=>pane().includes("draft") && pane().includes("Saved while looking"));
   pi.tm("parent","resize-window","-t","main","-x","80","-y","24");
-  await until("restored height",()=>pane().split("\n").length === 24);
+  await until("restored popup",()=>/^.{11}╭─ audit 1\/1 ─+ ✓ done ─╮/m.test(pane()) && pane().split("\n").length === 24);
   press("Escape");
   await until("draft cleared",()=>!pane().includes("draft"));
   press("Escape");
-  await until("back in list",()=>pane().includes("› audit"));
+  await until("back in list",()=>!pane().includes("╭─ audit") && pane().includes("› audit"));
   press("Up");
   await until("back in editor",()=>pane().includes("↓ inspect"));
   assert.match(pane(),/Parent continued without closing/);
@@ -218,7 +253,7 @@ test("inspecting a live child does not block completion or steal editor keys", a
   assert.equal(pi.queue.length,0);
 });
 
-test("full-screen inspector steers the selected child and resumes its saved session", async t => {
+test("centered preview steers the selected child and resumes its saved session", async t => {
   const pi = await sandbox(t);
   const pane = () => pi.tm("parent","capture-pane","-p","-t","main");
   const press = (...keys) => pi.tm("parent","send-keys","-t","main",...keys);
@@ -234,11 +269,17 @@ test("full-screen inspector steers the selected child and resumes its saved sess
   assert.match(list,/audit +● running +alternate/);
   assert.doesNotMatch(list,/LONG_INITIAL_ASSIGNMENT/);
   press("Down","Enter");
-  await see("─ Steer ─");
+  await see("Steer  │");
   await see("%/64k");
-  assert.match(pane(),/^Tasks 1\/1 · audit +● running/);
-  assert.match(pane(),/\n[\d.]+%\/64k +alternate$/);
-  assert.equal(pane().split("\n").length,36);
+  assert.match(pane(),/╭─ audit 1\/1 ─+ ● running ─╮/);
+  assert.match(pane(),/│  [\d.]+%\/64k +alternate  │/);
+  const screen = pane().split("\n");
+  const top = screen.findIndex(row=>row.includes("╭─ audit "));
+  // capture-pane trims blank lines above the session, so count from the footer.
+  assert.equal(screen.length - top,30);
+  assert.match(screen[top],/^.{14}╭.{78}╮/);
+  assert.match(screen[top+22],/^.{14}╰─{78}╯/);
+  assert.match(pane(),/› audit +● running +alternate/);
   press("queue a second check","Enter");
   await see("Steering queued");
   child.say("First pass.");
@@ -250,9 +291,9 @@ test("full-screen inspector steers the selected child and resumes its saved sess
   assert.equal(result.row.text,"Steering applied.");
   result.q.say("Parent received revised result.");
   await pi.ack(run);
-  await see("─ Resume ─");
-  assert.match(pane(),/^Tasks 1\/1 · audit +✓ done/);
-  assert.match(pane(),/\n[\d.]+%\/64k +alternate$/);
+  await see("Resume  │");
+  assert.match(pane(),/╭─ audit 1\/1 ─+ ✓ done ─╮/);
+  assert.match(pane(),/│  [\d.]+%\/64k +alternate  │/);
   assert.equal(pi.runIds().length,1);
   press("Continue from the revised result","Enter");
   const resumed = await pi.input("Continue from the revised result");
@@ -266,17 +307,18 @@ test("full-screen inspector steers the selected child and resumes its saved sess
   assert.equal(done.row.text,"Follow-up complete.");
   done.q.say("All done.");
   await see("Follow-up complete.");
-  assert.match(pane(), /parent › LONG_INITIAL_ASSIGNMENT/);
+  press("Home");
+  await see("parent › LONG_INITIAL_ASSIGNMENT");
   assert.doesNotMatch(pane(), /(?:user|assistant) ›/);
   assert.match(pane(), /queue a second check/);
   assert.match(pane(), /Continue from the revised result/);
   press("Escape");
-  await see("› audit");
+  await until("preview closed",()=>!pane().includes("╭─ audit"));
   assert.match(pane(),/› audit +✓ done +alternate/);
 });
 
 test("a draft cannot switch targets or silently resume a newly finished task", async t => {
-  const pi = await sandbox(t);
+  const pi = await sandbox(t,{keybindings:{"tui.select.confirm":"f5","tui.select.cancel":"f6","tui.input.submit":"f7"}});
   const pane = () => pi.tm("parent","capture-pane","-p","-t","main");
   const press = (...keys) => pi.tm("parent","send-keys","-t","main",...keys);
   const see = text => until(text,()=>pane().includes(text),6000);
@@ -286,18 +328,20 @@ test("a draft cannot switch targets or silently resume a newly finished task", a
   response.say("Available.");
   const child = await pi.input("RACE_CASE");
   await see("● running");
-  press("Down","Enter");
-  await see("─ Steer ─");
+  press("Down");
+  await see("f5 view · f6 back");
+  press("F5");
+  await see("Steer  │");
   press("recheck","Left","!");
-  await see("Enter steer");
+  await see("f7 steer · f6 clear");
   child.say("Finished during typing.");
   const done = await pi.wake(run,"completed");
   done.q.say("Ready.");
-  await see("─ Resume ─");
-  press("Enter");
-  await see("Enter again to resume");
+  await see("Resume  │");
+  press("F7");
+  await see("Press f7 again to resume");
   assert.equal(pi.runIds().length,1);
-  press("Escape");
-  await see("Enter send · Esc back");
+  press("F6");
+  await see("f7 send · f6 back");
   assert.equal(pi.runIds().length,1);
 });

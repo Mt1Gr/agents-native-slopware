@@ -1,7 +1,11 @@
-import { CustomEditor, type ContextUsage, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
-import { CURSOR_MARKER, Input, type Markdown, type Text, isKeyRelease, matchesKey, renderFakeCursor, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { CustomEditor, type ContextUsage, type ExtensionContext, type Theme, keyHint, keyText, rawKeyHint } from "@earendil-works/pi-coding-agent";
+import { CURSOR_MARKER, Input, type Markdown, type Terminal, type Text, getKeybindings, isKeyRelease, matchesKey, renderFakeCursor, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { line, type Run } from "./format.ts";
 import { preview } from "./preview.ts";
+
+const minFrameRows = 14;
+// Strip only Pi's cursor delimiters, leaving the grapheme between them intact.
+const [cursorStart, cursorEnd] = renderFakeCursor("\0").split("\0");
 
 function modelLabel(r: Run) {
   const full = line(r.pulse?.model ?? r.model);
@@ -26,7 +30,7 @@ function status(r: Run, theme: Theme, width: number) {
     return theme.fg("warning", "! " + label);
   }
   if (!r.result) return theme.fg("accent", "● " + (r.pulse?.tool ? line(r.pulse.tool) : state));
-  if (state === "completed") return theme.fg("success", "✓") + theme.fg("muted", " done");
+  if (state === "completed") return theme.fg("success", "✓ done");
   return theme.fg(state === "failed" ? "error" : "warning", "! " + state);
 }
 
@@ -41,7 +45,24 @@ function split(left: string, right: string, width: number) {
   return room < Math.min(visibleWidth(left), 12) + 2 ? truncateToWidth(left, width) : cell(left, room) + right;
 }
 
-function inspectorTitle(r: Run, position: string, theme: Theme, width: number) {
+function selectionKeys() {
+  const up = keyText("tui.select.up"), down = keyText("tui.select.down");
+  return up === "up" && down === "down" ? "↑↓" : [up,down].filter(Boolean).join("/");
+}
+
+function frameTitle(r: Run, position: string, theme: Theme, width: number) {
+  // Reserve both corners, the separator and the task position before clipping either label.
+  const room = width - 12 - visibleWidth(position);
+  const name = line(r.name);
+  const stateWidth = room - Math.min(8,visibleWidth(name));
+  const state = truncateToWidth(status(r,theme,stateWidth),stateWidth,"…");
+  const label = truncateToWidth(name,room - visibleWidth(state),"…");
+  const rule = "─".repeat(room - visibleWidth(label) - visibleWidth(state) + 1);
+  return theme.fg("border"," ╭─ ") + theme.fg("accent",theme.bold(label)) + theme.fg("muted"," " + position) +
+    theme.fg("border",` ${rule} `) + state + theme.fg("border"," ─╮ ");
+}
+
+function compactTitle(r: Run, position: string, theme: Theme, width: number) {
   const name = line(r.name);
   const compact = `${position} · `;
   const prefix = `Tasks ${compact}`;
@@ -71,6 +92,7 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
   let redraw = () => {};
   let viewing = false;
   let close: (() => void) | undefined;
+  let hideCursor = () => {};
   let restoreCursor: (() => void) | undefined;
 
   function update(items: Run[]) {
@@ -88,8 +110,11 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
     if (viewing || !runs.length) return;
     selected ??= runs[0].id;
     viewing = true;
+    hideCursor();
     try {
+      let terminal: Terminal;
       await ctx.ui.custom<void>((tui, theme, keys, done) => {
+        terminal = tui.terminal;
         let transcript: (Text | Markdown)[] = [];
         let offset = 0, limit = 0, height = 1;
         let disposed = false, loading = false, loaded = "";
@@ -104,7 +129,7 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
           if (!run || sending || !message) return;
           if (run.result && draftStartedLive) {
             draftStartedLive = false;
-            notice = "Task finished. Enter again to resume with this message.";
+            notice = `Task finished. Press ${keyText("tui.input.submit")} again to resume.`;
             tui.requestRender();
             return;
           }
@@ -154,11 +179,14 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
         return {
           get focused() { return input.focused; },
           set focused(value: boolean) { input.focused = value; },
-          invalidate() { input.invalidate(); },
+          invalidate() {
+            input.invalidate();
+            for (const entry of transcript) entry.invalidate();
+          },
           dispose() { disposed = true; clearInterval(timer); close = undefined; },
           handleInput(data: string) {
             if (isKeyRelease(data)) return;
-            if (keys.matches(data, "tui.select.cancel") || matchesKey(data,"ctrl+c")) {
+            if (keys.matches(data, "tui.select.cancel")) {
               if (!sending && input.getValue()) {
                 input.setValue(""); notice = ""; failed = false;
                 tui.requestRender();
@@ -189,27 +217,40 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
             offset = Math.max(0, Math.min(offset,limit));
             tui.requestRender();
           },
-          render(width: number) {
+          render(outerWidth: number) {
             const i = runs.findIndex(r => r.id === selected);
             const r = runs[i];
-            if (!r || width < 6) return [];
-            const w = width - 2;
-            const rows = tui.terminal.rows;
+            if (!r || outerWidth < 6) return [];
+            const terminalRows = terminal.rows;
+            const framed = outerWidth >= 48 && terminalRows >= minFrameRows;
+            // Leave a blank cell outside each border so parent text can't touch it.
+            const width = framed ? outerWidth - 8 : outerWidth;
+            const rows = framed ? Math.max(minFrameRows, Math.round(terminalRows * 0.63)) - 2 : terminalRows;
+            const w = framed ? width : width - 2;
             const action = r.result ? "Resume" : "Steer";
             const rule = "─".repeat(width);
             const editing = !!input.getValue();
-            const controls = editing ? "← → edit" : "← → task · ↑↓ scroll";
+            const separator = theme.fg("muted"," · ");
+            const left = keys.getKeys("tui.editor.cursorLeft")[0], right = keys.getKeys("tui.editor.cursorRight")[0];
+            const edit = left === "left" && right === "right" ? "← →" : [left,right].filter(Boolean).join("/");
+            const controls = editing ? rawKeyHint(edit,"edit") : rawKeyHint("← →","task") + separator + rawKeyHint(selectionKeys(),"scroll");
             const enter = editing || rows < 5 ? action.toLowerCase() : "send";
-            const keys = `Enter ${enter} · Esc ${editing ? "clear" : "back"}`;
-            const hint = width < visibleWidth(controls + keys) + 2 ? keys : split(controls,keys,width);
+            const actions = keyHint("tui.input.submit",enter) + separator + keyHint("tui.select.cancel",editing ? "clear" : "back");
+            const hint = width < visibleWidth(controls + actions) + 2 ? actions : split(controls,actions,width);
+            const position = `${i+1}/${runs.length}`;
             const header = [];
             const footer = [];
-            if (rows >= 4) header.push(inspectorTitle(r,`${i+1}/${runs.length}`,theme,width));
-            if (rows >= 9) header.push(theme.fg("dim",rule));
-            if (rows >= 5) footer.push(theme.fg("accent",(rule + ` ${action} ─`).slice(-width)));
-            footer.push(input.render(width)[0]);
-            if (rows >= 8) footer.push(theme.fg("accent",rule));
-            if (rows >= 3) footer.push(theme.fg(failed ? "error" : "muted",truncateToWidth(notice || hint,width)));
+            if (!framed && rows >= 4) header.push(compactTitle(r,position,theme,width));
+            if (rows >= 9) header.push(framed ? "" : theme.fg("dim",rule));
+            if (framed) {
+              footer.push(theme.fg("border",rule));
+              footer.push(theme.fg("accent","› ") + input.render(width - action.length - 3)[0] + theme.fg("accent"," " + action));
+            } else {
+              if (rows >= 5) footer.push(theme.fg("accent",(rule + ` ${action} ─`).slice(-width)));
+              footer.push(input.render(width)[0]);
+            }
+            if (rows >= 8) footer.push(theme.fg(framed ? "border" : "accent",rule));
+            if (rows >= 3) footer.push(truncateToWidth(notice ? theme.fg(failed ? "error" : "muted",notice) : hint,width));
             if (rows >= 10) footer.push(theme.fg("muted",split(contextLabel(r.pulse?.usage),modelLabel(r),width)));
             height = rows - header.length - footer.length;
             const lines: string[] = [];
@@ -221,12 +262,23 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
             limit = Math.max(0, lines.length - height);
             offset = Math.min(offset,limit);
             const end = lines.length - offset;
-            const body = lines.slice(Math.max(0,end-height),end).map(s => " " + truncateToWidth(s,w));
+            const body = lines.slice(Math.max(0,end-height),end).map(s => (framed ? "" : " ") + truncateToWidth(s,w));
             while (body.length < height) body.push("");
-            return [...header,...body,...footer];
+            const content = [...header,...body,...footer];
+            if (!framed) return content;
+            const side = theme.fg("border","│");
+            return [
+              frameTitle(r,position,theme,outerWidth),
+              ...content.map(row => " " + side + "  " + cell(row,width) + "  " + side + " "),
+              theme.fg("border"," ╰" + "─".repeat(outerWidth - 4) + "╯ "),
+            ];
           }
         };
-      }, {overlay:true, overlayOptions:{width:"100%",maxHeight:"100%",anchor:"center"}});
+      }, {overlay:true, overlayOptions:{
+        // Pi re-reads width on resize. A borderless view must cover the parent.
+        get width() { return terminal.rows < minFrameRows ? "100%" as const : "76%" as const; },
+        minWidth:60, anchor:"center",
+      }});
     } finally { viewing = false; redraw(); }
   }
 
@@ -235,40 +287,46 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
     const minWidth = 8;
     // Resizes and programmatic drafts can take focus without a keystroke.
     function yieldToEditor() {
-      if (tui.terminal.columns >= minWidth && !ctx.ui.getEditorText()) return false;
-      if (!viewing) {
-        selected = undefined;
-        restoreCursor?.();
-      }
+      if (viewing || (tui.terminal.columns >= minWidth && !ctx.ui.getEditorText())) return false;
+      selected = undefined;
+      restoreCursor?.();
       return true;
     }
-    const unsubscribe = ctx.ui.onTerminalInput(data => {
-      if (!runs.length || viewing || isKeyRelease(data)) return;
+    function focusedEditor() {
       if (!("getFocusedComponent" in tui) || typeof tui.getFocusedComponent !== "function") return;
       const focus: unknown = tui.getFocusedComponent();
-      if (yieldToEditor() || tui.hasOverlay() || !(focus instanceof CustomEditor) || focus.isShowingAutocomplete()) return;
+      return focus instanceof CustomEditor ? focus : undefined;
+    }
+    hideCursor = () => {
+      if (restoreCursor) return;
+      const focus = focusedEditor();
+      if (!focus) return;
+      // Pi omits the marker when the popup takes focus, but still draws a fake cursor.
+      const render = focus.render;
+      const withoutCursor = (width: number) => {
+        const lines = render.call(focus,width);
+        if (yieldToEditor()) return lines;
+        return lines.map(row => row.replace(CURSOR_MARKER, "").replace(cursorStart, "").replace(cursorEnd, ""));
+      };
+      focus.render = withoutCursor;
+      restoreCursor = () => {
+        if (focus.render === withoutCursor) focus.render = render;
+        restoreCursor = undefined;
+      };
+    };
+    const unsubscribe = ctx.ui.onTerminalInput(data => {
+      if (!runs.length || viewing || isKeyRelease(data)) return;
+      const focus = focusedEditor();
+      if (yieldToEditor() || tui.hasOverlay() || !focus || focus.isShowingAutocomplete()) return;
       const index = runs.findIndex(r => r.id === selected);
-      if (matchesKey(data,"down")) {
-        if (!selected) {
-          // Pi draws a reverse-video space even on unfocused editors. Suppress
-          // only the empty prompt's cursor while the list owns navigation.
-          const render = focus.render;
-          const withoutCursor = (width: number) => {
-            const lines = render.call(focus,width);
-            if (yieldToEditor()) return lines;
-            return lines.map(row => row.replace(CURSOR_MARKER + renderFakeCursor(" "), " "));
-          };
-          focus.render = withoutCursor;
-          restoreCursor = () => {
-            if (focus.render === withoutCursor) focus.render = render;
-            restoreCursor = undefined;
-          };
-        }
+      const bindings = getKeybindings();
+      if (selected ? bindings.matches(data,"tui.select.down") : matchesKey(data,"down")) {
+        if (!selected) hideCursor();
         selected = runs[Math.min(index + 1,runs.length-1)].id;
       } else if (!selected) return;
-      else if (matchesKey(data,"up")) selected = runs[index-1]?.id;
-      else if (matchesKey(data,"escape")) selected = undefined;
-      else if (matchesKey(data,"return")) {
+      else if (bindings.matches(data,"tui.select.up")) selected = runs[index-1]?.id;
+      else if (bindings.matches(data,"tui.select.cancel")) selected = undefined;
+      else if (bindings.matches(data,"tui.select.confirm")) {
         void inspect().catch(err => ctx.ui.notify(String(err),"error"));
       } else {
         // Typing goes straight back to the editor, including the first character.
@@ -289,7 +347,7 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
         const active = runs.filter(r => !r.result).length;
         const index = runs.findIndex(r => r.id === selected);
         const count = index < 0 ? (active ? active + " active" : runs.length + " recent") : (index+1)+"/"+runs.length;
-        const hint = index < 0 ? "↓ inspect" : "↑↓ select · Enter view · Esc back";
+        const hint = viewing ? "" : index < 0 ? "↓ inspect" : `${selectionKeys()} select · ${keyText("tui.select.confirm")} view · ${keyText("tui.select.cancel")} back`;
         const label = "Tasks " + count;
         const rows = [split(active || selected ? label : theme.fg("muted",label),theme.fg("muted",hint),width)];
         const max = Math.min(4,Math.max(1,Math.floor(tui.terminal.rows/6)));
@@ -321,9 +379,12 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
     update,
     async open() {
       if (!runs.length) return ctx.ui.notify("No tasks in this session.", "info");
-      await inspect();
-      selected = undefined;
-      redraw();
+      try { await inspect(); }
+      finally {
+        selected = undefined;
+        restoreCursor?.();
+        redraw();
+      }
     },
     dispose() { close?.(); ctx.ui.setWidget("pi-tasks",undefined); }
   };

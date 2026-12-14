@@ -112,6 +112,7 @@ export async function sandbox(t, options = {}) {
   writeFileSync(join(dir,"settings.json"),JSON.stringify({
     retry:{enabled:false},extensions:options.extensions ?? [], ...options.settings
   }));
+  if (options.keybindings) writeFileSync(join(dir,"keybindings.json"),JSON.stringify(options.keybindings));
   function parent(prompt) {
     tm("parent","new-session","-d","-s","main","-c",dir,
       "pi",...(options.subagents === false ? [] : ["-e",resolve(import.meta.dirname,"../../../extensions/subagents/index.ts")]),"--session-id",id,"--model","fixture/fake",

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Pi extensions for Agents Native Slopware",
+  "license": "MIT",
   "type": "module",
   "pi": {
     "extensions": ["./extensions"],

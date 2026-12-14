@@ -27,3 +27,7 @@ From the repository root, run `npm ci --ignore-scripts` once, then `npm test` to
 Create a top-level directory alongside `pi/` and link its README above. Keep its resources, dependencies, and tests together. Add npm packages to the root `workspaces` list explicitly and update the shared lockfile.
 
 Pi installs from the repository root. Its `pi` manifest limits discovery to `pi/extensions` and `pi/skills`, but npm also installs production dependencies from other registered workspaces. Check that impact before adding a workspace and run `npm run test:install` against the committed changes.
+
+## License
+
+[MIT](LICENSE). Existing third-party notices and licenses still apply; see the [web extension's third-party notices](pi/docs/web/THIRD_PARTY_NOTICES.md).

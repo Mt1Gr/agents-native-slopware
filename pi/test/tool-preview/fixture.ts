@@ -36,7 +36,7 @@ export default function fixture(pi: ExtensionAPI) {
   });
   pi.on("tool_call", async (event, ctx) => {
     if (event.toolName !== "codemode" || typeof event.input.code !== "string") return;
-    if (event.input.code === 'text("notify")') ctx.ui.notify("Review only", "warning");
+    if (event.input.code === 'await tools.read({path:"before.txt"})') ctx.ui.notify("Review only", "warning");
     if (event.input.code === 'text("checkpoint")') pi.appendEntry("checkpoint");
     if (event.input.code.includes("unsaved-log")) {
       // Force a real ENOTDIR in this sandbox's output writer.
@@ -55,7 +55,7 @@ export default function fixture(pi: ExtensionAPI) {
   });
   pi.on("session_before_compact", ({branchEntries, preparation}) => {
     const retained = branchEntries.find(e => e.type === "message" && e.message.role === "assistant" &&
-      e.message.content.some(c => c.type === "toolCall" && c.arguments.code === 'text("retained")'));
+      e.message.content.some(c => c.type === "toolCall" && c.arguments.code === 'await tools.read({path:"retained.txt"})'));
     if (retained) return {compaction:{summary:"Earlier scripts summarized.", firstKeptEntryId:retained.id, tokensBefore:preparation.tokensBefore}};
   });
   pi.registerCommand("jump", {

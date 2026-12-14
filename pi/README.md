@@ -73,7 +73,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 
 | Extension | What it does |
 | --- | --- |
-| Tool Preview | Keep live progress, then collapse successful reads, writes, edits, commands and Code Mode results. Adjacent reads in one assistant message share a row. Click a row in fullscreen or use Pi’s expand shortcut (Ctrl+O by default) for all output, including text-only warnings. Caught Code Mode failures stay visible. Disable and `/reload` to return to Pi’s normal view in the same session. |
+| Tool Preview | Show one line from the start of a tool call. Adjacent successful Code Mode actions and reads share a row only within the same assistant message. Failures stay visible. Click a row in fullscreen or use Pi’s expand shortcut (Ctrl+O by default) for scripts, timings and full output. Disable and `/reload` to return to Pi’s normal view. |
 | [Subagents](docs/subagents/README.md) | Run up to four agents that share your files and permissions. Use `/tasks` to inspect, steer, or resume them. |
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
 | Skill Picker | Type `$` to browse loaded skills. Keeps skills out of `/` suggestions without changing Pi settings. |

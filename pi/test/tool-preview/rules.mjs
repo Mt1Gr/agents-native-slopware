@@ -12,31 +12,25 @@ function render(calls, isError = false, durationMs) {
   return renderer.renderResult({details:{calls},content:[]}, {}, theme, ctx);
 }
 
-test("collapsed timing shows the longest call, never a sum or a guess", () => {
+test("collapsed successes fit one line without timing or status noise", () => {
   function preview(...times) {
     const calls = times.map(durationMs => ({name:"bash", args:'{"command":"npm test"}', status:"ok", durationMs}));
     return render(calls);
   }
   const run = preview(13500);
-  assert.deepEqual(run.render(80), ["✓ codemode · Ran npm test …".padEnd(75) + "13.5s"]);
-  assert.deepEqual(run.render(19), ["✓ 1 command … 13.5s"]);
-  assert.deepEqual(run.render(14), ["✓ 1 command …"]);
-  assert.deepEqual(preview(100).render(80), ["✓ codemode · Ran npm test …".padEnd(76) + "0.1s"]);
-  assert.deepEqual(preview(3).render(80), ["✓ codemode · Ran npm test …".padEnd(75) + "<0.1s"]);
-  assert.deepEqual(preview(13500, 12000).render(80), ["✓ codemode · 2 commands …".padEnd(71) + "max 13.5s"]);
-  for (const missing of [undefined, NaN, Infinity, -1]) {
-    assert.deepEqual(preview(missing).render(80), ["✓ codemode · Ran npm test …"]);
-    assert.deepEqual(preview(100, missing).render(80), ["✓ codemode · 2 commands …"]);
-  }
+  assert.deepEqual(run.render(80), ["▸ Ran npm test"]);
+  assert.deepEqual(run.render(14), ["▸ Ran npm test"]);
+  assert.deepEqual(run.render(13), ["▸ 1 command"]);
+  assert.deepEqual(preview(13500, 12000).render(80), ["▸ 2 commands"]);
 });
 
 test("failed calls show only complete targets and keep script errors distinct", () => {
   const bad = {name:"bash", args:'{"command":"npm test"}', status:"error"};
   const other = {...bad, name:"task_status"};
-  assert.deepEqual(render([bad]).render(29), ["✗ Command failed: npm test …"]);
-  assert.deepEqual(render([bad]).render(20), ["✗ Command failed …"]);
+  assert.deepEqual(render([bad]).render(29), ["✗ Command failed: npm test"]);
+  assert.deepEqual(render([bad]).render(20), ["✗ Command failed"]);
   assert.deepEqual(render([bad,other]).render(80), ["codemode", "  ✗ bash  npm test", "  ✗ task_status"]);
-  assert.deepEqual(render([other]).render(80), ["✗ codemode · task_status failed …"]);
+  assert.deepEqual(render([other]).render(80), ["✗ task_status failed"]);
   assert.deepEqual(render([{...bad,args:'{"command":"npm'}],true).render(80), ["codemode", "  ✗ bash", "  ✗ Script failed"]);
 });
 

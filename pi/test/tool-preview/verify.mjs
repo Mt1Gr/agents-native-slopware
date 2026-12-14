@@ -103,8 +103,8 @@ for (const version of ["stock", "tool-preview"]) {
     assert.match(viewport,/Edited expiry\.ts[\s\S]*Ran grep 1000 expiry\.ts/);
     for (const screen of [hidden, visible, again, reload]) {
       assert.doesNotMatch(screen, /<console_output>/);
-      assert.deepEqual(screen.match(/✓ .* …/g), ["✓ codemode · Read expiry.ts …", "✓ codemode · Ran grep exp expiry.ts …",
-        "✓ codemode · Read expiry.ts …", "✓ codemode · Edited expiry.ts …", "✓ codemode · Ran grep 1000 expiry.ts …"]);
+      assert.deepEqual(screen.match(/▸ .*/g), ["▸ Read expiry.ts", "▸ Ran grep exp expiry.ts",
+        "▸ Read expiry.ts", "▸ Edited expiry.ts", "▸ Ran grep 1000 expiry.ts"]);
       assert.match(screen, /Inspect the timestamp units\.[\s\S]*Read expiry\.ts[\s\S]*(Thinking\.\.\.|Compare the stored value)[\s\S]*Ran grep exp[\s\S]*Read expiry\.ts[\s\S]*Expiry is in seconds[\s\S]*Edited expiry\.ts/);
     }
     t.diagnostic("Reasoning remains between summaries across Ctrl+T and /reload.");

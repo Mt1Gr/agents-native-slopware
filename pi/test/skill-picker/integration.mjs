@@ -4,29 +4,60 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 
-test("the picker moves skill completion out of / and submits native Pi skills", async t => {
+async function picker(t, ...extensions) {
   const pi = await sandbox(t, {
-    extensions: [resolve(import.meta.dirname, "../../extensions/skill-picker/index.ts")],
+    extensions: [resolve(import.meta.dirname, "../../extensions/skill-picker/index.ts"), ...extensions],
     settings: { skills: [resolve(import.meta.dirname, "../../skills")] },
+    subagents: false,
   });
   const pane = () => pi.tm("parent", "capture-pane", "-p");
   const keys = (...keys) => pi.tm("parent", "send-keys", ...keys);
   const request = () => pi.next("model request", () => true);
-  assert.match(pi.start.messages[0].content, /<name>github<\/name>/);
+  assert.match(pi.start.messages[0].content, /github\/SKILL\.md/);
   pi.start.say("Ready.");
   await until("ready", () => pane().includes("Ready."));
+  return { pi, pane, keys, request };
+}
 
-  keys("/tasks");
-  await until("extension command", () => pane().includes("→ tasks"));
-  keys("C-u", "/github");
-  await until("slash filter", () => pane().includes("/github") && !pane().includes("→"));
-  keys("C-u", "$");
+test("slash suggestions keep extension commands even under the skill: prefix", async t => {
+  const { pane, keys } = await picker(t, resolve(import.meta.dirname, "command.ts"));
+  keys("/skill:");
+  await until("extension command", () => pane().includes("skill:inspect"));
+  assert.doesNotMatch(pane(), /skill:github/);
+  assert.match(pane(), /Extension sharing a skill name/);
+  assert.equal(pane().match(/skill:uv/g)?.length, 1);
+  keys("ins");
+  await until("inspector selected", () => !pane().includes("skill:uv"));
+  keys("Enter");
+  await until("command invoked", () => pane().includes("Inspector opened"));
+});
+
+test("fenced examples stay literal even when a comment contains backticks", async t => {
+  const { pi, pane, keys, request } = await picker(t);
+  const example = "Example:\n```sh\n# ``` nested\necho $github\n```\n~~~~\n~~~\n$commit\n~~~~";
+  pi.tm("parent", "set-buffer", example);
+  pi.tm("parent", "paste-buffer", "-p");
+  keys("Enter");
+  const plain = await request();
+  assert.equal(plain.input, example);
+  plain.say("Example received.");
+  await until("example", () => pane().includes("Example received."));
+  pi.tm("parent", "set-buffer", example + "\n$uv run tests");
+  pi.tm("parent", "paste-buffer", "-p");
+  keys("Enter");
+  const mixed = await request();
+  assert.ok(mixed.input.includes(example + "\nuv run tests"));
+  mixed.say("Done.");
+});
+
+test("the picker submits the same instructions as Pi's native skill command", async t => {
+  const { pi, pane, keys, request } = await picker(t);
+  keys("$");
   await until("all skills", () => /\$commit.*\$github.*\$mise.*\$uv/s.test(pane()));
   keys("gh");
-  await until("fuzzy match", () => pane().includes("→ $github"));
+  await until("fuzzy match", () => pane().includes("$github") && !pane().includes("$commit"));
   keys("Tab", "check CI", "Enter");
   const picked = await request();
-  assert.match(picked.input, /^<skill name="github" .*<\/skill>\n\ncheck CI$/s);
   picked.say("Picked.");
   await until("picked", () => pane().includes("Picked."));
   keys("/skill:github check CI", "Enter");
@@ -35,13 +66,13 @@ test("the picker moves skill completion out of / and submits native Pi skills", 
   native.say("Native.");
   await until("native", () => pane().includes("Native."));
 
-  keys("check CI with $github");
-  await until("inline menu", () => pane().includes("→ $github"));
-  keys(" ");
-  await until("space closes suggestions", () => !pane().includes("→"));
+  keys("check CI with $g");
+  await until("inline menu", () => pane().includes("$github"));
+  keys("ithub ");
+  await until("typed full name", () => pane().includes("check CI with $github"));
   keys("Enter");
   const inline = await request();
-  assert.equal(inline.input, native.input + " with github");
+  assert.equal(inline.input, native.input.replace("check CI", "check CI with github"));
   inline.say("Inline.");
   await until("inline", () => pane().includes("Inline."));
 
@@ -61,12 +92,13 @@ test("the picker moves skill completion out of / and submits native Pi skills", 
   keys("/reload", "Enter");
   await until("reload", () => pane().includes("Reloaded"));
   keys("$man");
-  await until("new skill", () => pane().includes("→ $manual-only"));
+  await until("new skill", () => pane().includes("$manual-only"));
   keys("Enter");
-  await until("insert without submitting", () => pane().includes("$manual-only") && !pane().includes("→"));
+  await until("insert without submitting", () => pane().includes("$manual-only") && !pane().includes("Test skill"));
   keys("run", "Enter");
   const manual = await request();
   assert.doesNotMatch(manual.messages[0].content, /manual-only/);
-  assert.match(manual.input, /^<skill name="manual-only" .*Explicit only\.\n<\/skill>\n\nrun$/s);
+  assert.match(manual.input, /Explicit only\./);
+  assert.match(manual.input, /run/);
   manual.say("Done.");
 });

@@ -14,6 +14,11 @@ async function delegate(pi, request, params) {
   return {run,response};
 }
 
+async function restoreParent(pi, answer) {
+  pi.parent();
+  await until("restored parent answer",()=>pi.tm("parent","capture-pane","-p","-t","main").includes(answer));
+}
+
 test("task → actual child read → wake → parent write; no duplicate after restart", async t => {
   const pi = await sandbox(t);
   const nonce = randomUUID();
@@ -185,9 +190,44 @@ test("four concurrent children; cap, wait-any, stop and answered wait-all stay q
   assert.equal(pi.queue.length,0);
   await Promise.all(runs.map(pi.ack));
   pi.tm("parent","kill-session","-t","main");
-  pi.parent();
+  await restoreParent(pi,"Three completed, one stopped.");
   await sleep(4500);
   assert.equal(pi.queue.length,0);
+});
+
+test("restart after the answer but before acknowledgement recovers task_status from history", async t => {
+  const pi = await sandbox(t,{extensions:[resolve(import.meta.dirname,"support/crash-before-idle.ts")]});
+  const {run,response} = await delegate(pi,pi.start,{prompt:"CRASH_WINDOW"});
+  (await pi.input("CRASH_WINDOW")).say("Finished.");
+  response.call("task_status",{action:"wait-all",ids:[run.id]});
+  const status = await pi.tool();
+  assert.equal(JSON.parse(status.input)[0].state,"completed");
+  status.say("Answer saved before crash.");
+  await until("parent crashed",()=>{
+    try { pi.tm("parent","has-session","-t","main"); return false; }
+    catch { return true; }
+  });
+  assert.ok(!existsSync(join(pi.dir,"tasks",pi.id,run.id,"acked-done.json")));
+  await restoreParent(pi,"Answer saved before crash.");
+  await pi.ack(run);
+  await sleep(4500);
+  assert.equal(pi.queue.length,0);
+});
+
+test("a task_status result replaced before the model request still wakes the parent", async t => {
+  const pi = await sandbox(t,{extensions:[resolve(import.meta.dirname,"support/replace-status.ts")]});
+  const {run,response} = await delegate(pi,pi.start,{prompt:"EDIT_STATUS"});
+  const nonce = randomUUID();
+  (await pi.input("EDIT_STATUS")).say(nonce);
+  response.call("task_status",{action:"wait-all",ids:[run.id]});
+  const status = await pi.tool();
+  assert.equal(status.input,"Status withheld");
+  assert.ok(!JSON.stringify(status.messages).includes(nonce));
+  status.say("No result available.");
+  const {q,row} = await pi.wake(run,"completed");
+  assert.equal(row.text,nonce);
+  q.say("Result received.");
+  await pi.ack(run);
 });
 
 test("unseen outcomes wake the parent in one batch and stay acknowledged", async t => {

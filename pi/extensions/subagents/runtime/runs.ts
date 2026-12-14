@@ -46,19 +46,25 @@ export function summary(run: Run) {
 export function pending(runs: Run[], branch: SessionEntry[]) {
   const seen = new Set<string>();
   const outcomes = new Map(runs.map(run => [run.id, run.result?.state]));
-  let answered = false;
+  const edited = new Set<string>();
+  let response: "answered" | "aborted" | undefined;
   for (let i = branch.length - 1; i >= 0; --i) {
     const e = branch[i];
     // Pi also persists a provider error as an assistant message. That isn't
     // a response. An explicit abort, however, must not restart a cancelled turn.
-    if (e.type === "message" && e.message.role === "assistant" &&
-        e.message.stopReason !== "error") answered = true;
-    if (!answered) continue;
+    if (e.type === "message" && e.message.role === "assistant" && e.message.stopReason !== "error") {
+      response = e.message.stopReason === "aborted" ? "aborted" : "answered";
+      // Later edits cannot undo delivery to this response. Earlier edits can
+      // hide a result while leaving its original details in the raw branch.
+      edited.clear();
+    }
+    if (!response) continue;
+    if (e.type === "context_edit" && response !== "aborted") edited.add(e.targetId);
     if (e.type === "custom_message" && e.customType === "pi-tasks" &&
         e.details && typeof e.details === "object" && "keys" in e.details && Array.isArray(e.details.keys))
       for (const key of e.details.keys) seen.add(key);
     if (e.type === "message" && e.message.role === "toolResult" &&
-        e.message.toolName === "task_status" && !e.message.isError) {
+        e.message.toolName === "task_status" && !e.message.isError && !edited.has(e.id)) {
       const { details } = e.message;
       // A wait can return a mix of terminal and still-running rows.
       for (const row of Array.isArray(details) ? details : [details]) {

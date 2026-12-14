@@ -47,10 +47,25 @@ test("only an answered, successful task_status result acknowledges the exact out
   for (const override of [
     {isError:true}, {toolName:"task"}, {details:undefined,content:[{type:"text",text:JSON.stringify(status.details)}]},
     {details:[{id:id.slice(0,8),state}]}, {details:[{id,state:"running",attention:"missing heartbeat"}]},
-    {details:[{id,state:"starting"}]}
+    {details:[{id,state:"starting"}]}, {details:[{id,state:"failed"}]}
   ]) assert.deepEqual(pending(runs,[entry({...status,...override}),answer]),[notice]);
   assert.deepEqual(pending(runs,[entry(status),answer]),[]);
   assert.deepEqual(pending(runs,[]),[]);
+});
+
+test("only edits before the first response invalidate task_status delivery", t => {
+  const {dir,inspect} = fixture(t);
+  finish(dir,"completed","done");
+  const runs = inspect(1000);
+  const [notice] = pending(runs,[]);
+  const status = {id:"status",type:"message",message:{role:"toolResult",toolName:"task_status",isError:false,details:[notice.item]}};
+  const answer = {type:"message",message:{role:"assistant",stopReason:"stop"}};
+  const error = {type:"message",message:{role:"assistant",stopReason:"error"}};
+  const omit = {type:"context_edit",targetId:status.id,replacement:null};
+  const replace = {...omit,replacement:{content:[{type:"text",text:"redacted"}]}};
+  assert.deepEqual(pending(runs,[status,omit,answer]),[notice]);
+  assert.deepEqual(pending(runs,[status,replace,error,answer]),[notice]);
+  assert.deepEqual(pending(runs,[status,{...omit,targetId:"other"},answer,replace,answer]),[]);
 });
 
 test("explicit abort does not restart a cancelled turn after task_status", t => {
@@ -59,7 +74,8 @@ test("explicit abort does not restart a cancelled turn after task_status", t => 
   const runs = inspect(1000);
   const [notice] = pending(runs,[]);
   assert.deepEqual(pending(runs,[
-    {type:"message",message:{role:"toolResult",toolName:"task_status",isError:false,details:[notice.item]}},
+    {id:"status",type:"message",message:{role:"toolResult",toolName:"task_status",isError:false,details:[notice.item]}},
+    {type:"context_edit",targetId:"status",replacement:null},
     {type:"message",message:{role:"assistant",stopReason:"aborted"}}
   ]),[]);
 });

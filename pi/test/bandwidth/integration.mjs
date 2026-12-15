@@ -29,6 +29,10 @@ test("Bandwidth previews only the last reply, caches it, and applies the selecte
   assert.deepEqual(request.names, []);
   assert.match(request.messages[0].content, /Brief: Bullet outline.*first bullet/);
   assert.match(request.messages[0].content, /Medium: Short paragraphs.*headings/);
+  const example = JSON.parse(request.messages[0].content.split("\n").find(line => line.startsWith("{")));
+  assert.deepEqual(Object.keys(example).sort(), ["Brief", "Medium", "Minimal"]);
+  assert.match(example.Brief, /^- .+\n  - /);
+  assert.match(example.Medium, /\n\n/);
   await see("Original");
   press("Left");
   await see("Generating previews");

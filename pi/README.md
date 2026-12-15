@@ -1,6 +1,6 @@
 # Pi extensions and skills
 
-Install eight Pi extensions and four skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
+Install nine Pi extensions and four skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
 
 ## Prerequisites
 
@@ -9,6 +9,7 @@ You need **Pi 1.10+**, **Node.js 22.19+**, and **Git** for the GitHub install.
 For the features you use:
 
 - `tmux` for subagents
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) on your `PATH`, signed in with `claude auth login`, only if you want to use a Claude Pro or Max subscription
 - [mise](https://mise.jdx.dev/) for project tools and tasks, [uv](https://docs.astral.sh/uv/) for Python
 - GitHub CLI (`gh`) for the GitHub skill
 - A terminal that supports OSC 777 for desktop notifications
@@ -39,7 +40,7 @@ To load only Pi Web from the first launch, add this entry to the `packages` arra
 }
 ```
 
-Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `intercom`, `notify`, `skill-picker`, `subagents`, `thinking-arrows`, or `tool-preview`.
+Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `claude-code`, `intercom`, `notify`, `skill-picker`, `subagents`, `thinking-arrows`, or `tool-preview`.
 
 ### Update or remove
 
@@ -79,6 +80,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | Tool Preview | Show one line from the start of a tool call. Adjacent successful Code Mode actions and reads share a row only within the same assistant message. Failures stay visible. Click a row in fullscreen or use Pi’s expand shortcut (Ctrl+O by default) for scripts, timings and full output. Disable and `/reload` to return to Pi’s normal view. |
 | [Subagents](docs/subagents/README.md) | Run up to four agents that share your files and permissions. Use `/tasks` to inspect, steer, or resume them. |
 | [Intercom](https://github.com/nicobailon/pi-intercom) | Press Alt+M or run `/intercom` to message another local Pi session. Agents can use the `intercom` tool with a live `childId` from `task_status`. |
+| [Claude Code](https://github.com/earendil-works/pi-claude-code) | Run `/claude-code-status` to check your login, then select a model under **Claude Code Subscription (Experimental)**. Claude Code handles model requests while Pi runs the tools. |
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
 | Skill Picker | Type `$` to browse loaded skills. Keeps skills out of `/` suggestions without changing Pi settings. |
 | Thinking Arrows | Change thinking effort with Shift+↑ or Shift+↓. Save the default with Ctrl+S. |

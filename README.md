@@ -6,7 +6,7 @@ Extensions and skills for coding agents. Each supported agent has its own direct
 
 | Agent | What's included |
 | --- | --- |
-| [Pi](pi/README.md) | [Ten extensions](pi/README.md#extensions) for reply length, session naming, tool previews, subagents, session messaging, Claude Code subscriptions, web access, skill selection, thinking controls, and notifications. [Five skills](pi/README.md#skills) for commits, GitHub, mise, Intercom, and uv. |
+| [Pi](pi/README.md) | [Eleven extensions](pi/README.md#extensions) for reply length, session naming, project paths, tool previews, subagents, session messaging, Claude Code subscriptions, web access, skill selection, thinking controls, and notifications. [Five skills](pi/README.md#skills) for commits, GitHub, mise, Intercom, and uv. |
 
 ## Install
 

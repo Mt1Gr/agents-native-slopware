@@ -104,7 +104,7 @@ Minimal gives the outcome. Brief starts with the answer, gives each blocker or a
 
 If you change modes while Pi is working, the new mode takes effect once Pi finishes the current run, including queued prompts.
 
-Opening `/bandwidth` sends the last completed reply’s text to the selected model in one extra request, even if you cancel. Reopening with the same reply and model reuses the previews in memory. Full shows the original. Without a reply or if generation fails, the picker labels sample text as an example.
+Opening `/bandwidth` sends the last completed reply’s text to the selected model in one extra request. You can read the original or press Esc to cancel while all three previews generate. Once they’re ready, switch between them instantly. Reopening with the same reply and model reuses the previews in memory. Full shows the original. Without a reply or if generation fails, the picker labels sample text as an example.
 
 ## Skills
 

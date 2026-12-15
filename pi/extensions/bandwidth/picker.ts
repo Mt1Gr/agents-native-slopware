@@ -51,6 +51,7 @@ export function pickBandwidth(ctx: ExtensionContext, active: Mode, original: str
       handleInput(data: string) {
         if (isKeyRelease(data)) return;
         if (keys.matches(data, "tui.select.cancel")) return done(undefined);
+        if (loading) return;
         if (keys.matches(data, "tui.select.confirm")) return done(levels[index]);
         if (matchesKey(data, "left") || matchesKey(data, "right")) {
           index = Math.max(0, Math.min(levels.length - 1, index + (matchesKey(data, "left") ? -1 : 1)));
@@ -64,7 +65,7 @@ export function pickBandwidth(ctx: ExtensionContext, active: Mode, original: str
         const rows = tui.terminal.rows;
         const framed = outer >= 42 && rows >= 11;
         const width = Math.max(1, outer - (framed ? 8 : 0));
-        const mode = levels[index];
+        const mode = loading ? "Full" : levels[index];
         const border = (s: string) => theme.fg("border", s);
         const highlight = (s: string) => theme.fg("accent", theme.bold(s));
         const cell = (s: string, size = width) => {
@@ -72,7 +73,9 @@ export function pickBandwidth(ctx: ExtensionContext, active: Mode, original: str
           return line + " ".repeat(size - visibleWidth(line));
         };
         const header: string[] = [];
-        if (width >= 32 && rows >= 6) {
+        if (loading) {
+          header.push(highlight("Generating previews…"));
+        } else if (width >= 32 && rows >= 6) {
           const step = Math.floor(width / levels.length);
           const start = " ".repeat(Math.floor(step / 2));
           header.push(start + levels.map((_, i) => i === index ? highlight("●") : border("○")).join(border("─".repeat(step - 1))));
@@ -82,16 +85,17 @@ export function pickBandwidth(ctx: ExtensionContext, active: Mode, original: str
           }).join(""));
         } else header.push(highlight(`‹ ${mode} ›`));
         if (framed) header.push(border("─".repeat(width)));
-        const example = !original || (mode !== "Full" && !loading && !previews);
+        const example = !original || (mode !== "Full" && !previews);
         const label = example ? (original ? "Example (preview failed)" : "Example") : "Last reply";
         const budget = modes[mode];
         const detail = `${budget} · ${descriptions[mode]}`;
         const target = label.length + detail.length + 2 <= width ? detail : budget;
         if (rows >= 4) header.push(theme.fg("muted", label) + " ".repeat(Math.max(1, width - label.length - target.length)) + highlight(target));
         if (framed && rows >= 16) header.push("");
-        const text = example ? sample[mode] : mode === "Full" ? original : previews?.[mode] ?? "Generating previews…";
+        const text = mode === "Full" ? original || sample.Full : previews?.[mode] ?? sample[mode];
         const clean = stripTerminalSequences(text).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, " ");
-        const height = Math.max(1, Math.min(9, rows - header.length - (framed ? 6 : 1)));
+        const available = framed ? Math.round(rows * 0.8) - 4 : rows - 1;
+        const height = Math.max(1, available - header.length);
         let lines = wrapPreview(clean, width);
         const scrollbar = lines.length > height && width > 3;
         if (scrollbar) lines = wrapPreview(clean, width - 2);
@@ -108,7 +112,7 @@ export function pickBandwidth(ctx: ExtensionContext, active: Mode, original: str
         const actions = keyHint("tui.select.confirm", "apply") + "  " + keyHint("tui.select.cancel", "cancel");
         const move = rawKeyHint("← →", "adjust") + (limit ? "  " + rawKeyHint("↑↓", "scroll") : "");
         const gap = width - visibleWidth(actions + move);
-        const hint = gap > 0 ? move + " ".repeat(gap) + actions : actions;
+        const hint = loading ? keyHint("tui.select.cancel", "cancel") : gap > 0 ? move + " ".repeat(gap) + actions : actions;
         const content = [...header, ...body, ...(framed ? [border("─".repeat(width))] : []), hint];
         if (!framed) return content.slice(0, rows).map(s => cell(s));
         return [

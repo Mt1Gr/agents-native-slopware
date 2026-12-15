@@ -38,7 +38,7 @@ test("Pi installs the Git package and loads its extensions and skills", async (t
   const { extensions, errors } = loader.getExtensions();
   assert.deepEqual(errors, []);
   assert.deepEqual(extensions.map((e) => basename(dirname(e.path))).sort(), [
-    "auto-rename", "notify", "skill-picker", "subagents", "thinking-arrows", "tool-preview", "web",
+    "auto-rename", "intercom", "notify", "skill-picker", "subagents", "thinking-arrows", "tool-preview", "web",
   ]);
   assert.deepEqual(loader.getSkills().skills.map((s) => s.name).sort(), ["commit", "github", "mise", "uv"]);
 });

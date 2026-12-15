@@ -1,6 +1,6 @@
 # Pi extensions and skills
 
-Install seven Pi extensions and four skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
+Install eight Pi extensions and four skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
 
 ## Prerequisites
 
@@ -21,6 +21,8 @@ pi install git:github.com/Mt1Gr/agents-native-slopware
 
 All extensions and skills start enabled. Run `pi config` to disable any you don't want, then run `/reload` in an open Pi session.
 
+Intercom connects local Pi sessions. Incoming messages can start a model turn by default. If you already installed `npm:pi-intercom`, disable one copy in `pi config` before reloading.
+
 Tool Preview replaces `pi-codemode-compact`. If you installed Compact separately, run `pi remove npm:pi-codemode-compact` before reloading. Enable only one Code Mode preview renderer at a time.
 
 **Reply previews may appear on your lock screen.** Disable Notify to keep them private.
@@ -37,7 +39,7 @@ To load only Pi Web from the first launch, add this entry to the `packages` arra
 }
 ```
 
-Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `notify`, `skill-picker`, `subagents`, `thinking-arrows`, or `tool-preview`.
+Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `intercom`, `notify`, `skill-picker`, `subagents`, `thinking-arrows`, or `tool-preview`.
 
 ### Update or remove
 
@@ -76,6 +78,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | Auto Rename | Name a saved interactive session from the first prompt while Pi works. Existing names stay put. Run `/auto-rename` to replace the name using the current conversation. Each title uses one extra request to the selected model. |
 | Tool Preview | Show one line from the start of a tool call. Adjacent successful Code Mode actions and reads share a row only within the same assistant message. Failures stay visible. Click a row in fullscreen or use Pi’s expand shortcut (Ctrl+O by default) for scripts, timings and full output. Disable and `/reload` to return to Pi’s normal view. |
 | [Subagents](docs/subagents/README.md) | Run up to four agents that share your files and permissions. Use `/tasks` to inspect, steer, or resume them. |
+| [Intercom](https://github.com/nicobailon/pi-intercom) | Press Alt+M or run `/intercom` to message another local Pi session. Agents can use the `intercom` tool with a live `childId` from `task_status`. |
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
 | Skill Picker | Type `$` to browse loaded skills. Keeps skills out of `/` suggestions without changing Pi settings. |
 | Thinking Arrows | Change thinking effort with Shift+↑ or Shift+↓. Save the default with Ctrl+S. |

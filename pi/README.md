@@ -85,7 +85,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | [Intercom](https://github.com/nicobailon/pi-intercom) | Press Alt+M or run `/intercom` to message another local Pi session. Agents can use the `intercom` tool with a live `childId` from `task_status`. |
 | [Claude Code](https://github.com/earendil-works/pi-claude-code) | Run `/claude-code-status` to check your login, then select a model under **Claude Code Subscription (Experimental)**. Claude Code handles model requests while Pi runs the tools. |
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
-| Project Path | In fullscreen, click the underlined project name or branch on the prompt border to show the working directory. Click again to collapse it. Long paths wrap below the prompt when needed. |
+| Project Path | In fullscreen, click the underlined project name or branch on the prompt border to show the working directory. Click again to collapse it. Long paths wrap below the prompt when needed. On Omarchy, the label stays on the right and the compact footer stays enabled. |
 | Skill Picker | Type `$` to browse loaded skills. Keeps skills out of `/` suggestions without changing Pi settings. |
 | Thinking Arrows | Change thinking effort with Shift+↑ or Shift+↓. Save the default with Ctrl+S. |
 | Notify | Show up to 200 characters of the final reply in a desktop notification unless terminal status takes over. |

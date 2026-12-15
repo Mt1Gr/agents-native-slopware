@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { basename, dirname, sep } from "node:path";
 import { CustomEditor, FooterComponent, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Container, replaceControlCharacters, truncateToWidth, visibleWidth, wrapTextWithAnsi, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { Container, replaceControlCharacters, truncateToWidth, visibleWidth, wrapTextWithAnsi, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 
 function projectName(cwd: string) {
   // Linked worktrees share the main checkout's Git directory.
@@ -14,20 +14,36 @@ function projectName(cwd: string) {
 }
 
 export default function projectPath(pi: ExtensionAPI) {
-  pi.on("session_start", (_, ctx) => {
-    if (!ctx.hasUI || ctx.ui.getEditorComponent()) return;
-    ctx.ui.setEditorComponent((tui, theme, keys) => {
-      // Reuse Pi's stats and extension statuses, replacing only its first footer row.
-      const footer = tui.children.flatMap(c => c instanceof Container ? c.children : []).find(c => c instanceof FooterComponent);
-      if (!footer || tui.mode !== "fullscreen") return new CustomEditor(tui, theme, keys, { embedWorkingStatus: true });
+  // Wait until all session_start handlers have installed their editors, in either load order.
+  pi.on("resources_discover", (_, ctx) => {
+    if (ctx.mode !== "tui") return;
+    // Inspect the mounted editor without invoking another extension's factory a second time.
+    let terminal: TUI | undefined;
+    ctx.ui.setWidget("project-path", tui => {
+      terminal = tui;
+      return new Container();
+    });
+    ctx.ui.setWidget("project-path", undefined);
+    if (terminal?.mode !== "fullscreen") return;
+    const omarchy = terminal.children.some(c => c instanceof Container &&
+      c.children.some(child => child instanceof CustomEditor && child.constructor.name === "PlaceEditor"));
+    if (!omarchy && ctx.ui.getEditorComponent()) return;
 
+    // Pi mounts the footer last. Omarchy already moved the path out of its stats row.
+    const dock = terminal.children.at(-1);
+    const footer = dock instanceof Container ? dock.children[0] : undefined;
+    if (!footer || (!omarchy && !(footer instanceof FooterComponent))) return;
+
+    ctx.ui.setEditorComponent((tui, theme, keys) => {
       const cwd = ctx.sessionManager.getCwd();
       const home = homedir();
       const path = replaceControlCharacters(cwd === home ? "~" : cwd.startsWith(home + sep) ? "~" + cwd.slice(home.length) : cwd);
       const project = replaceControlCharacters(projectName(cwd));
       let expanded = false;
       let branch: () => string;
-      const fits = (width: number) => visibleWidth(path + branch()) <= width - 5;
+      // Omarchy reserves 20 columns for Pi's spinner and scroll indicator, plus three for padding.
+      const room = (width: number) => omarchy ? Math.max(1, width - 23) : width - 5;
+      const fits = (width: number) => visibleWidth(path + branch()) <= room(width);
       ctx.ui.setFooter((_, theme, data) => {
         branch = () => {
           const ref = data.getGitBranch();
@@ -38,37 +54,41 @@ export default function projectPath(pi: ExtensionAPI) {
           render(width) {
             const lines = footer.render(width);
             if (tui.mode !== "fullscreen") return lines;
+            const stats = omarchy ? lines : lines.slice(1);
             if (expanded && !fits(width)) {
-              return [...wrapTextWithAnsi(theme.fg("dim", path), width), ...lines.slice(1)];
+              return [...wrapTextWithAnsi(theme.fg("dim", path), width), ...stats];
             }
-            return lines.slice(1);
+            return stats;
           },
         };
       });
 
       class ProjectEditor extends CustomEditor {
+        private start = 3;
         private end = 0;
 
         protected renderTopBorder(width: number, hidden: number) {
           this.end = 0;
-          if (tui.mode !== "fullscreen" || width < 6 || hidden) return super.renderTopBorder(width, hidden);
+          if (tui.mode !== "fullscreen" || width < 6 || (hidden && !omarchy)) return super.renderTopBorder(width, hidden);
           const name = expanded && fits(width) ? path : project;
           const title = pi.getSessionName();
           const label = ctx.ui.theme.underline(name) + branch();
-          const text = truncateToWidth(label + (title ? ` • ${replaceControlCharacters(title)}` : ""), width - 5);
-          this.end = 3 + Math.min(visibleWidth(label), visibleWidth(text));
+          const text = truncateToWidth(label + (title ? ` • ${replaceControlCharacters(title)}` : ""), room(width));
+          this.start = omarchy ? width - visibleWidth(text) - 2 : 3;
+          this.end = this.start + Math.min(visibleWidth(label), visibleWidth(text));
+          if (omarchy) return super.renderTopBorder(this.start - 1, hidden) + this.borderColor(` ${text} ─`);
           return this.borderColor("── ") + ctx.ui.theme.fg("dim", text) + this.borderColor(" " + "─".repeat(width - 4 - visibleWidth(text)));
         }
 
         handleMouse(event: TuiMouseEvent) {
-          if (event.type === "click" && event.button === "left" && event.y === 0 && event.x >= 3 && event.x < this.end) {
+          if (event.type === "click" && event.button === "left" && event.y === 0 && event.x >= this.start && event.x < this.end) {
             expanded = !expanded;
             return { handled: true, render: true };
           }
           return super.handleMouse(event);
         }
       }
-      return new ProjectEditor(tui, theme, keys);
+      return new ProjectEditor(tui, theme, keys, { embedWorkingStatus: omarchy });
     });
   });
 }

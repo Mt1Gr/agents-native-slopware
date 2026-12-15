@@ -1,7 +1,9 @@
 import { createEditToolDefinition, createReadToolDefinition, createWriteToolDefinition,
   type BashToolDetails, type CodemodeToolDetails, type ExtensionAPI,
-  type MessageEndEvent, type ReadToolDetails, type Theme, type ToolRenderers } from "@earendil-works/pi-coding-agent";
-import { Box, Container, HStack, MouseRegion, Text, TruncatedText, truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
+  type ReadToolDetails, type Theme, type ToolRenderers } from "@earendil-works/pi-coding-agent";
+import { Box, Container, HStack, MouseRegion, Text, TruncatedText, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type TUI } from "@earendil-works/pi-tui";
+import { homedir } from "node:os";
+import { anchor, mountTranscript, type Action, type Row } from "./transcript.ts";
 
 type Call = CodemodeToolDetails["calls"][number];
 type Result = Parameters<NonNullable<ToolRenderers["renderResult"]>>[0];
@@ -9,15 +11,14 @@ type Context = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
 
 export function eligible(result: Result) {
   const details = result.details as CodemodeToolDetails | undefined;
-  if (!Array.isArray(details?.calls) || details.fullOutputPath !== undefined) return;
+  if (!Array.isArray(details?.calls)) return;
+  if (details.fullOutputPath !== undefined && (!details.calls.length || details.calls.some(c => !verbs.has(c?.name)))) return;
   if (result.content.some(block => block.type !== "text")) return;
   if (details.calls.every(c => (c?.status === "error" || (c?.status === "ok" && c.error === undefined)) && c.cost === undefined &&
     typeof c.name === "string" && c.name && typeof c.args === "string")) return details.calls;
 }
 
 const verbs = new Map([["edit", "Edited"], ["write", "Wrote"], ["read", "Read"], ["bash", "Ran"]]);
-
-type Action = Pick<Call, "name" | "args">;
 
 function target(call: Action) {
   // Pi's argument preview may end in the middle of a JSON string.
@@ -37,8 +38,8 @@ function safeTarget(name: string, args: unknown) {
   return value;
 }
 
-function successes(calls: Action[], theme: Theme) {
-  const title = (text: string) => theme.fg("muted", text);
+function actionLabels(calls: Action[], theme: Theme) {
+  const title = (text: string) => theme.fg("toolTitle", text);
   if (!calls.length) return [title("1 script")];
   const counts = new Map<string, number>();
   for (const {name} of calls) counts.set(name, (counts.get(name) ?? 0) + 1);
@@ -49,11 +50,15 @@ function successes(calls: Action[], theme: Theme) {
     if (!n) continue;
     const verb = verbs.get(name);
     const showTarget = calls.length === 1 || name === "edit" || name === "write";
-    const path = n === 1 && verb && showTarget && target(calls.find(call => call.name === name)!);
+    const single = n === 1 && verb && showTarget && calls.find(call => call.name === name);
+    const path = single && single.status === "ok" && target(single);
     const noun = name === "bash" ? "command" : name;
     const count = title(verb ? `${n} ${noun}${n === 1 ? "" : "s"}` : n === 1 ? name : `${name} × ${n}`);
     compact.push(count);
-    parts.push(path ? title(`${verb} ${name === "bash" ? path : path.split("/").pop() || path}`) : count);
+    if (path && verb) {
+      const value = name === "bash" ? title(path) : theme.fg("accent", path.split("/").pop() || path);
+      parts.push(title(theme.bold(verb)) + " " + value);
+    } else parts.push(count);
   }
   const sep = theme.fg("dim", " · ");
   return [parts.join(sep), compact.join(sep), title(`${calls.length} action${calls.length === 1 ? "" : "s"}`)];
@@ -112,9 +117,10 @@ function timeline(calls: Call[], scriptFailed: boolean, theme: Theme, scriptMs?:
   };
 }
 
-function summaryLine(lines: string[], mark: string) {
+function summaryLine(lines: string[], mark: string, suffix = "") {
+  const choices = suffix ? [...lines.map(line => line + suffix), ...lines] : lines;
   return (width: number) => {
-    const text = lines.find(line => visibleWidth(mark + line) <= width) ?? lines.at(-1)!;
+    const text = choices.find(line => visibleWidth(mark + line) <= width) ?? lines.at(-1)!;
     return [truncateToWidth(mark + text, width)];
   };
 }
@@ -123,14 +129,25 @@ function preview(calls: Call[], scriptFailed: boolean, theme: Theme, scriptMs?: 
   const failed = scriptFailed || calls.some(call => call.status === "error");
   if (failed && calls.length + Number(scriptFailed) > 1) return timeline(calls, scriptFailed, theme, scriptMs);
   return failed ? summaryLine(failure(calls[0], theme), theme.fg("error", "✗ "))
-    : summaryLine(successes(calls, theme), theme.fg("muted", "▸ "));
+    : summaryLine(actionLabels(calls, theme), theme.fg("muted", "▸ "));
 }
 
 function directPreview(name: string, result: Result, theme: Theme, ctx: Context) {
   const details = result.details as (ReadToolDetails & BashToolDetails) | undefined;
-  if (ctx.isError || details?.truncation?.truncated || details?.imageUnsupportedByModel ||
+  if (details?.truncation?.truncated || details?.imageUnsupportedByModel ||
     details?.fullOutputPath || details?.fullOutputError || result.content.some(block => block.type !== "text")) return;
   const mark = theme.fg("muted", "▸ ");
+  if (name === "bash") {
+    const last = result.content.at(-1);
+    const exit = ctx.isError && last?.type === "text" && last.text.match(/Command exited with code (\d+)\s*$/);
+    if (ctx.isError && !exit) return;
+    const status = exit ? theme.fg("error", `✗ exit ${exit[1]} `) : "";
+    const {command} = ctx.args as {command:string};
+    const first = safeTarget(name, {command:command.split("\n",1)[0]});
+    const label = first ? `$ ${first}${first === command ? "" : " …"}` : "1 command";
+    return (width: number) => [truncateToWidth(mark + status + theme.fg("toolTitle", theme.bold(label)), width)];
+  }
+  if (ctx.isError) return;
   if (name === "read") {
     // Pi already knows how to label resources, skills, docs and line ranges.
     const header = new HStack([
@@ -140,11 +157,10 @@ function directPreview(name: string, result: Result, theme: Theme, ctx: Context)
     return (width: number) => header.render(width);
   }
   const value = safeTarget(name, ctx.args);
-  const count = `1 ${name === "bash" ? "command" : name}`;
-  return summaryLine([theme.fg("muted", value ? `${verbs.get(name)} ${value}` : count), theme.fg("muted", count)], mark);
+  const path = value?.startsWith(homedir() + "/") ? "~" + value.slice(homedir().length) : value;
+  const count = theme.fg("muted", `1 ${name}`);
+  return summaryLine([path ? theme.fg("toolTitle", theme.bold(name)) + " " + theme.fg("accent", path) : count, count], mark);
 }
-
-type Row = {actions?: Action[]; group?: Row[]; openGroup?: Row[]; globalExpanded?: boolean; invalidate: () => void};
 
 function pending(name: string, ctx: Context, theme: Theme, calls: Call[] = []) {
   const failed = calls.find(c => c.status === "error");
@@ -158,78 +174,65 @@ function pending(name: string, ctx: Context, theme: Theme, calls: Call[] = []) {
   return new TruncatedText(line, ctx.outputPad);
 }
 
-function actionGroups(pi: ExtensionAPI, restored: WeakSet<object>) {
-  // Provider IDs can repeat. Pi passes each block's argument object to its renderer.
-  // If a host copies the arguments, the row simply stays independent.
-  const runs = new WeakMap<object, object[]>();
-  const rows = new WeakMap<object, WeakRef<Row>>();
-  function join(run: object[]) {
-    // Empty actions separate runs (failure, opaque script or individually expanded row).
-    // Don't fold a run while a sibling is still streaming.
-    let members: Row[] | undefined = [];
-    for (const key of run) {
-      const row = rows.get(key)?.deref();
-      if (row) row.group = undefined;
-      if (row?.actions?.length === 0) {
-        members = [];
-      } else if (!row?.actions) {
-        for (const member of members ?? []) member.group = undefined;
-        members = undefined;
-      } else if (members) {
-        members.push(row);
-        row.group = members;
+function groupView(row: Row, view: Component, theme: Theme, pad: number, refresh: () => TUI | undefined): Component {
+  // Pi inserts a blank line before each nonempty tool. Let the first row own
+  // the list, while each tool still renders its own expanded output.
+  const list = new Container();
+  return {
+    invalidate() { view.invalidate(); },
+    handleMouse(event) { return row.group ? list.handleMouse(event) : view.handleMouse?.(event); },
+    render(width) {
+      const tui = refresh();
+      const members = row.group;
+      if (!members) return view.render(width);
+      if (members[0] !== row) return [];
+      list.clear();
+      const failures = members.reduce((n,r) => n + r.failures, 0);
+      const mark = theme.fg("accent", row.open ? "▾ " : "▸ ") + (failures ? theme.fg("error", theme.bold(`${failures} failed`)) + theme.fg("dim", " · ") : "");
+      const saved = members.some(r => r.saved) ? theme.fg("muted", " · output saved") : "";
+      const labels = actionLabels(members.flatMap(r => r.actions!), theme);
+      const [header] = summaryLine(labels, mark, saved)(Math.max(1,width-2*pad));
+      list.addChild(new MouseRegion(new TruncatedText(header,pad), event => {
+        if (event.type !== "click" || event.button !== "left") return;
+        const open = !row.open;
+        for (const member of members) {
+          member.open = open;
+          if (!open && member.detail) member.host?.setExpanded(false);
+        }
+        if (open) anchor(tui,event.screenY,members.length);
+        return {handled:true};
+      }));
+      if (row.open) for (const member of members) {
+        const item = new Container();
+        const title = member.label!(Math.max(1,width-2*(pad+2)));
+        item.addChild(new TruncatedText(member.detail ? title.replace("▸", "▾") : title, pad+2));
+        if (member.detail) item.addChild(member.detail);
+        list.addChild(new MouseRegion(item, event => {
+          if (event.type !== "click" || event.button !== "left") return;
+          member.host?.setExpanded(!member.detail);
+          if (member.detail) anchor(tui,event.screenY,member.detail.render(width).length);
+          return {handled:true};
+        }));
       }
-    }
-  }
-  function index(message: MessageEndEvent["message"], replay = false) {
-    if (message.role !== "assistant") return;
-    const batches: object[][] = [[]];
-    for (const block of message.content) {
-      if (block.type !== "toolCall" || !block.arguments || typeof block.arguments !== "object") {
-        batches.push([]);
-        continue;
-      }
-      if (replay) restored.add(block.arguments);
-      if (block.name === "read" || block.name === "codemode") batches.at(-1)!.push(block.arguments);
-      else batches.push([]);
-    }
-    for (const run of batches) {
-      if (run.length < 2) continue;
-      for (const args of run) runs.set(args, run);
-      join(run);
-    }
-  }
-  pi.on("message_end", ({message}) => index(message));
-  // /reload can rebuild the components before session_start.
-  pi.on("session_start", (_, ctx) => {
-    for (const entry of ctx.sessionManager.getBranch()) if (entry.type === "message") index(entry.message, true);
-  });
-  return (args: unknown, row: Row, actions: Action[]) => {
-    if (!args || typeof args !== "object" || row.actions === actions) return;
-    row.actions = actions;
-    rows.set(args, new WeakRef(row));
-    const run = runs.get(args);
-    if (run) join(run);
+      return list.render(width);
+    },
   };
-}
-
-function groupClick(component: Component, row: Row) {
-  return new MouseRegion(component, event => {
-    const members = row.openGroup ?? row.group;
-    if (event.type !== "click" || event.button !== "left" || !members || members.length < 2) return;
-    // Keep the click target stable if a neighboring row finishes while this group is open.
-    const open = row.openGroup ? undefined : members;
-    for (const member of members) member.openGroup = open;
-    for (const member of members) member.invalidate();
-    return {handled:true};
-  });
 }
 
 export default function toolPreview(pi: ExtensionAPI) {
   const restored = new WeakSet<object>();
-  const track = actionGroups(pi, restored);
   let toolsExpanded = () => false;
-  pi.on("session_start", (_, {ui}) => { toolsExpanded = () => ui.getToolsExpanded(); });
+  let refresh: () => TUI | undefined = () => undefined;
+  pi.on("session_start", (_, {ui,sessionManager}) => {
+    toolsExpanded = () => ui.getToolsExpanded();
+    refresh = mountTranscript(ui);
+    for (const entry of sessionManager.getBranch()) {
+      if (entry.type !== "message" || entry.message.role !== "assistant") continue;
+      for (const block of entry.message.content) {
+        if (block.type === "toolCall" && block.arguments && typeof block.arguments === "object") restored.add(block.arguments);
+      }
+    }
+  });
   const cwd = process.cwd();
   const files = [createReadToolDefinition(cwd), createWriteToolDefinition(cwd), createEditToolDefinition(cwd)];
   pi.registerToolRenderer((name, next) => {
@@ -252,14 +255,13 @@ export default function toolPreview(pi: ExtensionAPI) {
         // Pi starts terminal rows before execution. Export starts with an
         // already-running call and renders each slot separately, without a box.
         if (!state.toolPreviewRow && ctx.executionStarted && ctx.isPartial) return renderCall(args, theme, ctx);
-        const row: Row = state.toolPreviewRow ??= {invalidate:ctx.invalidate};
-        // A click can close individual rows while Pi still has expand-all on.
+        const row: Row = state.toolPreviewRow ??= {};
         const globalExpanded = toolsExpanded();
-        if (ctx.expanded || row.globalExpanded !== globalExpanded) row.openGroup = undefined;
+        if (row.globalExpanded !== globalExpanded) row.open = false;
         row.globalExpanded = globalExpanded;
-        const call = renderCall(args, theme, {...ctx, expanded:ctx.expanded || !!row.openGroup, lastComponent:state.toolPreviewCall});
+        const call = renderCall(args, theme, {...ctx, lastComponent:state.toolPreviewCall});
         state.toolPreviewCall = call;
-        if (ctx.isPartial && !ctx.expanded && !row.openGroup) {
+        if (ctx.isPartial && !ctx.expanded) {
           const view = ctx.lastComponent instanceof Container ? ctx.lastComponent : new Container();
           view.clear();
           // Pi leaves a restored call partial when no result was saved.
@@ -273,15 +275,15 @@ export default function toolPreview(pi: ExtensionAPI) {
         const view = base.renderShell === "self" ? new Container() : new Box(ctx.outputPad, 1, text => theme.bg(bg, text));
         view.addChild(call);
         state.toolPreviewView = view;
-        return row.openGroup ? groupClick(view, row) : view;
+        return groupView(row,view,theme,ctx.outputPad,refresh);
       },
       renderResult(result, options, theme, ctx) {
         const {state} = ctx;
         const row: Row = state.toolPreviewRow;
         if (!row) return renderResult(result, options, theme, ctx);
-        const expanded = ctx.expanded || !!row.openGroup;
+        const expanded = ctx.expanded;
         // Pi needs the final result to stop its progress timer even when we show a summary.
-        const detail = renderResult(result, {...options, expanded}, theme, {...ctx, expanded, lastComponent:state.toolPreviewResult});
+        const detail = renderResult(result, options, theme, {...ctx, lastComponent:state.toolPreviewResult});
         state.toolPreviewResult = detail;
         const view: Box | Container = state.toolPreviewView;
         if (ctx.isPartial && !expanded) {
@@ -291,40 +293,60 @@ export default function toolPreview(pi: ExtensionAPI) {
           }
           return ctx.lastComponent instanceof Container ? ctx.lastComponent : new Container();
         }
-        let render;
+        if (expanded && row.open) {
+          view.addChild(detail);
+          row.detail = view;
+          return new Container();
+        }
+        row.detail = undefined;
+        row.actions = undefined;
+        row.saved = undefined;
+        row.failures = Number(ctx.isError);
+        let render: Component["render"] | undefined;
         if (!ctx.isPartial && name === "codemode") {
           const calls = expanded ? undefined : eligible(result);
-          if (calls) render = preview(calls, ctx.isError, theme, ctx.durationMs);
-          const groupable = calls && !ctx.isError && calls.every(c => verbs.has(c.name) && c.status === "ok");
-          track(ctx.args, row, groupable ? calls : []);
+          if (calls) {
+            render = preview(calls, ctx.isError, theme, ctx.durationMs);
+            row.saved = (result.details as CodemodeToolDetails).fullOutputPath;
+          }
+          if (calls && !ctx.isError && calls.every(c => verbs.has(c.name))) {
+            row.actions = calls;
+            row.failures = calls.filter(c => c.status === "error").length;
+            const singleFailure = calls.length === 1 && row.failures === 1;
+            const status = singleFailure ? theme.fg("error", "✗ ") : row.failures ? theme.fg("error", `✗ ${row.failures} failed · `) : "";
+            const prefix = theme.fg("muted", "▸ ") + theme.fg("toolTitle",theme.bold("codemode")) + theme.fg("dim"," · ") + status;
+            const suffix = row.saved ? theme.fg("muted", " · output saved") : "";
+            const labels = singleFailure ? failure(calls[0], theme) : actionLabels(calls, theme);
+            const label = summaryLine(labels, prefix, suffix);
+            row.label = width => label(width)[0];
+          }
         } else if (!ctx.isPartial) {
-          if (!expanded) render = directPreview(name, result, theme, ctx);
-          if (name === "read") track(ctx.args, row, render ? [{name, args:"{}"}] : []);
+          const direct = expanded ? undefined : directPreview(name, result, theme, ctx);
+          render = direct;
+          const args = ctx.args as Record<string, unknown>;
+          if (direct && !(name === "read" && (args.offset || args.limit))) {
+            row.actions = [{name, status:ctx.isError ? "error" : "ok", args:JSON.stringify({path:args.path ?? args.file_path})}];
+            row.label = width => direct(width)[0];
+          }
         }
         if (!render) {
           view.addChild(detail);
           return new Container();
         }
         view.clear();
-        let cachedGroup: Row[] | undefined;
-        let grouped = render;
         const summary: Component = {
-          invalidate() { cachedGroup = undefined; },
+          invalidate() {},
           render(width) {
-            const members = row.group;
-            if (!members || members.length === 1) return render(width);
-            if (members[0] !== row) return [];
-            if (members !== cachedGroup) {
-              cachedGroup = members;
-              grouped = summaryLine(successes(members.flatMap(r => r.actions!), theme), theme.fg("muted", "▸ "));
-            }
-            return grouped(width);
+            if (row.group) return [];
+            const lines = [...render(width)];
+            if (row.saved) lines.push(...wrapTextWithAnsi(theme.fg("muted", `Full output: ${row.saved}`), Math.max(1, width)));
+            return lines;
           },
         };
-        if (!ctx.outputPad) return groupClick(summary, row);
+        if (!ctx.outputPad) return summary;
         const box = new Box(ctx.outputPad, 0);
         box.addChild(summary);
-        return groupClick(box, row);
+        return box;
       },
     };
   });

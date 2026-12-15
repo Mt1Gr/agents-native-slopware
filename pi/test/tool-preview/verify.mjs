@@ -101,20 +101,19 @@ for (const version of ["stock", "tool-preview"]) {
         last = screen.indexOf(message);
       }
     }
-    for (const screen of [hidden, again, reload]) assert.match(screen, /Thinking\.\.\./);
     assert.doesNotMatch(visible, /Thinking\.\.\./);
     if (version === "stock") {
+      for (const screen of [hidden, again, reload]) assert.match(screen, /Thinking\.\.\./);
       const before = visible.split("Inspect the timestamp units.")[1].split(reasoning)[0];
       assert.match(before, /✓.*read/, "Pi displays the first read before reasoning");
       return;
     }
-    assert.match(viewport,/Edited expiry\.ts[\s\S]*Ran grep 1000 expiry\.ts/);
-    for (const screen of [hidden, visible, again, reload]) {
-      assert.doesNotMatch(screen, /<console_output>/);
-      assert.deepEqual(screen.match(/▸ .*/g), ["▸ Read expiry.ts", "▸ Ran grep exp expiry.ts",
-        "▸ Read expiry.ts", "▸ Edited expiry.ts", "▸ Ran grep 1000 expiry.ts"]);
-      assert.match(screen, /Inspect the timestamp units\.[\s\S]*Read expiry\.ts[\s\S]*(Thinking\.\.\.|Compare the stored value)[\s\S]*Ran grep exp[\s\S]*Read expiry\.ts[\s\S]*Expiry is in seconds[\s\S]*Edited expiry\.ts/);
+    assert.match(viewport,/Edited expiry\.ts · 1 command/);
+    for (const screen of [hidden, again, reload]) {
+      assert.doesNotMatch(screen, /<console_output>|Thinking\.\.\./);
+      assert.deepEqual(screen.match(/▸ .*/g), ["▸ 2 reads · 1 command", "▸ Edited expiry.ts · 1 command"]);
+      assert.match(screen, /Inspect the timestamp units\.\s+▸ 2 reads · 1 command\s+Expiry is in seconds/);
     }
-    t.diagnostic("Reasoning remains between summaries across Ctrl+T and /reload.");
+    assert.match(visible,/▸ Read expiry\.ts\s+Compare the stored value with the clock\.\s+▸ 1 read · 1 command/);
   });
 }

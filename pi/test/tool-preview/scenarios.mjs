@@ -45,9 +45,10 @@ async function session(t, {fixture = false, fullscreen = false, stock = false, s
     press(text,"Enter");
     q = await pi.input(text);
   }
-  function click(pattern) {
+  function click(pattern, first = false) {
     // The sandbox trims leading whitespace. Count from the footer instead.
-    const offset = pane().split("\n").reverse().findIndex(line=>pattern.test(line));
+    const lines = pane().split("\n").reverse();
+    const offset = first ? lines.findLastIndex(line=>pattern.test(line)) : lines.findIndex(line=>pattern.test(line));
     assert.ok(offset>=0);
     const y = Number(tm("display-message","-p","#{pane_height}"))-offset;
     press("-l",`\x1b[<0;5;${y}M\x1b[<0;5;${y}m`);
@@ -82,8 +83,11 @@ test("adjacent direct and Code Mode reads fold together live and on reload", asy
       assert.match(script.resultHtmlExpanded,/contents-gamma/);
     }
     s.click(group);
-    await s.see(details,"read-details");
-    s.click(/contents-beta/);
+    const list = await s.see(/▾ 4 reads\n   ▸ read alpha\n   ▸ read beta\n   ▸ codemode · 2 reads/,"read-list");
+    assert.doesNotMatch(list,/contents-/);
+    s.click(/▸ read beta/);
+    assert.doesNotMatch(await s.see(/contents-beta/,"read-details"),/contents-alpha|contents-gamma/);
+    s.click(/▾ 4 reads/);
     await s.see(group);
     s.press("C-o");
     await s.see(details);
@@ -92,16 +96,86 @@ test("adjacent direct and Code Mode reads fold together live and on reload", asy
   }
 });
 
+test("a saved Code Mode result and a failed shell stay compact between replies", async t => {
+  const s = await session(t,{fullscreen:true,settings:{codemode:{mode:"on"}}});
+  writeFileSync(resolve(s.pi.dir,"notes"),"read marker");
+  s.request.stream("Inspect the project.");
+  s.request.call("read",{path:"notes"});
+  const next = await s.pi.tool();
+  next.think("Check the log.");
+  next.call("codemode",{code:'// @options: {"max_output_tokens": 100}\nawait tools.read({path:"notes"}); text("long-log".repeat(1000))'});
+  const check = await s.pi.tool();
+  check.stream("Check the command.");
+  check.call("bash",{command:"echo failure-marker; exit 2"});
+  (await s.pi.tool()).call("bash",{command:"echo first\necho last"});
+  (await s.pi.tool()).say("Checks finished.");
+  const group = /▸ 1 failed · 2 commands/;
+  for (const reload of [false,true]) {
+    if (reload) s.press("/reload","Enter");
+    const screen = await s.see(reload ? /Reloaded keybindings/ : /Checks finished/);
+    assert.match(screen,/Inspect the project\.\s+▸ 2 reads · output saved\s+Check the command\.\s+▸ 1 failed · 2 commands\s+Checks finished/);
+    assert.doesNotMatch(screen,/long-log|failure-marker|Thinking\.\.\.|read marker/);
+    s.click(group);
+    await s.see(/▸ ✗ exit 2 \$ echo failure-marker; exit 2\n   ▸ \$ echo first …/);
+    s.click(/▸ ✗ exit 2/);
+    assert.doesNotMatch(await s.see(/Command exited with code 2/),/long-log|read marker/);
+    s.click(/▾ 1 failed/);
+    await s.see(group);
+    s.click(/▸ 2 reads/);
+    const calls = await s.see(/▸ codemode · Read notes · output saved/);
+    assert.doesNotMatch(calls,/Full output:|long-log/);
+    s.click(/▸ codemode/);
+    assert.match(await s.see(/long-log/),/Warning: truncated output[\s\S]*Full output: .*pi-codemode/);
+    s.press("C-o");
+    await s.see(/Tool output: expanded/);
+    s.press("C-o");
+    await s.see(group);
+  }
+});
+
+test("caught edits never claim success and narrow groups prioritize saved output", async t => {
+  const s = await session(t,{fullscreen:true});
+  await s.call('try { await tools.edit({path:"missing.json",edits:[{oldText:"a",newText:"b"}]}) } catch { text("handled") }');
+  await s.call('// @options: {"max_output_tokens": 100}\nawait tools.write({path:"development-settings.json",content:"{}"}); text("log".repeat(2000))');
+  s.request.say("Check complete.");
+  const wide = await s.see(/Check complete/,"failed-edit");
+  assert.match(wide,/▸ 1 failed · 1 edit · Wrote development-settings\.json · output saved/);
+  s.click(/▸ 1 failed/);
+  const list = await s.see(/▾ 1 failed/);
+  assert.match(list,/▸ codemode · ✗ Edit failed: missing\.json/);
+  assert.doesNotMatch(list,/Edited missing/);
+  s.resize(58);
+  await s.see(/▾ 1 failed · 1 edit · 1 write · output saved/,"failed-edit-narrow");
+});
+
+test("a tall result keeps its disclosure visible and closes back to the list", async t => {
+  const s = await session(t,{fullscreen:true,settings:{codemode:{mode:"on"}}});
+  s.resize(82,25);
+  s.request.call("bash",{command:"seq 1 100; exit 7"});
+  (await s.pi.tool()).call("bash",{command:"echo next"});
+  (await s.pi.tool()).say("Finished commands.");
+  await s.see(/Finished commands\.\n\n─{82}\n\n─{82}/);
+  s.click(/▸ 1 failed/);
+  await s.see(/▸ ✗ exit 7/);
+  s.click(/▸ ✗ exit 7/);
+  const opened = await s.see(/▾ ✗ exit 7 \$ seq 1 100; exit 7[\s\S]*\n +1\n +2\n +3\n/);
+  assert.doesNotMatch(opened,/▸ \$ echo next/);
+  s.click(/▾ ✗ exit 7/);
+  await s.see(/▸ ✗ exit 7 \$ seq 1 100; exit 7\n   ▸ \$ echo next/);
+});
+
 test("write previews name the file Pi actually wrote when paths conflict", async t => {
-  const s = await session(t,{settings:{codemode:{mode:"on"}}});
+  const s = await session(t,{fullscreen:true,settings:{codemode:{mode:"on"}}});
   s.request.call("write",{path:"direct",file_path:"decoy",content:"marker"});
   (await s.pi.tool()).call("codemode",{code:'await tools.write({path:"nested",file_path:"decoy",content:"marker"})'});
   (await s.pi.tool()).call("read",{path:"nested",file_path:"decoy"});
   (await s.pi.tool()).say("Finished writes.");
-  const screen = await s.see(/Finished writes/);
+  assert.match(await s.see(/Finished writes/),/▸ 2 writes · 1 read/);
+  s.click(/▸ 2 writes/);
+  const screen = await s.see(/▾ 2 writes/);
   for (const path of ["direct","nested"]) assert.equal(readFileSync(resolve(s.pi.dir,path),"utf8"),"marker");
   assert.ok(!existsSync(resolve(s.pi.dir,"decoy")));
-  assert.match(screen,/▸ Wrote direct\s+▸ Wrote nested/);
+  assert.match(screen,/▸ write direct\s+▸ codemode · Wrote nested/);
   assert.match(screen,/▸ read nested/);
   s.press("C-o");
   assert.doesNotMatch(await s.see(/Tool output: expanded/),/\b(?:write|read) decoy/);
@@ -143,7 +217,7 @@ test("read headers retain Pi's ranges and labels, and the group obeys the config
   s.click(/^read sample.ts$/);
   await s.see(hint);
   s.click(hint);
-  await s.see(/^read sample.ts$[\s\S]*^read sample.ts$/m);
+  await s.see(/▾ 2 reads\s+▸ read sample.ts\s+▸ read sample.ts/);
   s.press("F8");
   assert.match(await s.see(/Tool output: collapsed/),hint);
 });
@@ -153,17 +227,19 @@ test("pending and failed calls never swallow reads or a manually opened result",
   for (const path of ["one","two","three","four"]) writeFileSync(resolve(s.pi.dir,path),`contents-${path}`);
   const code = 'await tools.bash({command:"while [ ! -f release ]; do sleep 0.1; done",timeout:10}); throw Error("failed")';
   readBatch(s.request,[{path:"one"},{path:"two"},{code},{path:"three"},{path:"four"}]);
-  await s.see(/▸ read one[\s\S]*▸ read two[\s\S]*release/);
+  await s.see(/▸ 2 reads[\s\S]*release/);
+  s.click(/▸ 2 reads/,true);
+  await s.see(/▸ read one/);
   s.click(/▸ read one/);
   await s.see(/contents-one/);
   writeFileSync(resolve(s.pi.dir,"release"),"");
   (await s.pi.tool()).say("Mixed batch finished.");
   const mixed = await s.see(/Mixed batch finished/);
   assert.match(mixed,/contents-one[\s\S]*▸ read two[\s\S]*✗ Script failed[\s\S]*▸ 2 reads/);
-  s.click(/contents-one/);
+  s.click(/▾ 2 reads/);
   await s.see(/▸ 2 reads[\s\S]*✗ Script failed[\s\S]*▸ 2 reads/);
   s.click(/▸ 2 reads/);
-  const opened = await s.see(/contents-three[\s\S]*contents-four/);
+  const opened = await s.see(/▸ read three[\s\S]*▸ read four/);
   assert.doesNotMatch(opened,/contents-one|contents-two/);
 });
 
@@ -178,11 +254,14 @@ test("disable Tool Preview, reload and continue with the original results", asyn
   (await s.pi.tool()).call("codemode",{code:'text(await tools.read({path:"answer.txt"}))'});
   const result = await s.pi.tool();
   result.say("Checked the answer.");
-  const bullets = /▸ Wrote answer.txt\s+▸ Edited answer.txt\s+▸ read answer.txt\s+▸ Ran cat answer.txt\s+▸ Read answer.txt/;
-  assert.match(await s.see(/Checked the answer/,"direct-tools"),bullets);
+  const bullets = /▸ write answer.txt\s+▸ edit answer.txt\s+▸ read answer.txt\s+▸ \$ cat answer.txt\s+▸ codemode · Read answer.txt/;
+  const group = /▸ Edited answer.txt · Wrote answer.txt · 2 reads · 1 command/;
+  assert.match(await s.see(/Checked the answer/,"direct-tools"),group);
+  s.click(group);
+  await s.see(bullets);
   const file = globSync(s.pi.dir+"/sessions/**/*"+s.pi.id+".jsonl")[0];
   const saved = readFileSync(file,"utf8");
-  s.click(/▸ Edited/);
+  s.click(/▸ edit/);
   await s.see(/before[\s\S]*after/,"edit-diff");
   writeFileSync(settings,JSON.stringify({...JSON.parse(enabled),extensions:[]}));
   s.press("/reload","Enter");
@@ -202,9 +281,10 @@ test("disable Tool Preview, reload and continue with the original results", asyn
   assert.ok(continued.startsWith(saved) && continued.length > saved.length);
   writeFileSync(settings,enabled);
   s.press("/reload","Enter");
-  const restored = await s.see(/▸ Wrote receipt-/);
-  assert.match(restored,bullets);
-  assert.equal(restored.match(/▸ Wrote answer.txt/g)?.length,1);
+  const restored = await s.see(/▸ write receipt-/);
+  assert.match(restored,group);
+  s.click(group);
+  assert.equal((await s.see(bullets)).match(/▸ write answer.txt/g)?.length,1);
   assert.equal(readFileSync(file,"utf8"),continued);
 });
 
@@ -237,8 +317,7 @@ test("review: caught failure visible before parallel sibling finishes", async t 
   assert.match(screen,/✗ Read failed: missing\.txt[\s\S]*Running sleep 3/);
   (await s.pi.tool()).say("Both done.");
   const done = await s.see(/Both done/);
-  assert.equal(done.match(/✗ Read failed/g)?.length,1);
-  assert.match(done,/▸ Ran sleep 3/);
+  assert.match(done,/▸ 1 failed · 1 read · 1 command/);
 });
 
 test("split-turn compaction keeps the retained read visible live and on reload", async t => {
@@ -248,8 +327,7 @@ test("split-turn compaction keeps the retained read visible live and on reload",
     await s.call(`await tools.read({path:"${name}.txt"})`);
   }
   s.request.say("Three finished.");
-  assert.deepEqual((await s.see(/Three finished/)).match(/▸ .*/g),
-    ["▸ Read first.txt","▸ Read second.txt","▸ Read retained.txt"]);
+  assert.deepEqual((await s.see(/Three finished/)).match(/▸ .*/g),["▸ 3 reads"]);
   s.press("/compact","Enter");
   await until("saved compaction",()=>s.entries().at(-1).type === "compaction");
   const live = await s.see(/Three finished[\s\S]*Compacted from/,"compacted");
@@ -336,7 +414,7 @@ test("Code Mode distinguishes mixed outcomes, script failures and a successful r
   assert.equal(results[1].isError,true);
   const mixed = /codemode +[\d.<]+s\n +✗ bash  sh test\.sh\n +… 1 other success/;
   assert.match(screen,mixed);
-  assert.match(screen,/✗ Script failed[\s\S]*▸ Wrote test\.sh[\s\S]*▸ Ran sh test\.sh/);
+  assert.match(screen,/✗ Script failed[\s\S]*▸ Wrote test\.sh · 1 command/);
   assert.doesNotMatch(screen,/config\.json|failing-test|missing configuration/);
   for (const row of [/… 1 other success/, /✗ bash  sh test/]) {
     s.click(row);
@@ -403,7 +481,7 @@ for (const stock of [true,false]) test(`${stock ? "stock" : "tool-preview"}: com
 });
 
 test("ambiguous targets cannot change the apparent file or action count", async t => {
-  const s = await session(t);
+  const s = await session(t,{fullscreen:true});
   const paths = ["@abc","a\u00a0b","foo · Ran echo 1","zero\u200bwidth","normal.ts"];
   for (const path of paths) {
     assert.match(await s.call(`await tools.write(${JSON.stringify({path,content:"saved"})})`),/Script completed/);
@@ -415,23 +493,27 @@ test("ambiguous targets cannot change the apparent file or action count", async 
   for (const path of ["abc","a b",...paths.slice(2)]) assert.equal(readFileSync(resolve(s.pi.dir,path),"utf8"),"saved");
   assert.equal(existsSync(resolve(s.pi.dir,"@abc")),false);
   assert.equal(existsSync(resolve(s.pi.dir,paths[1])),false);
-  const expected = [...Array(4).fill("▸ 1 write"),"▸ Wrote normal.ts","▸ 1 command","▸ 1 read · 1 command"];
+  const expected = [...Array(4).fill("1 write"),"Wrote normal.ts","1 command","1 read · 1 command"].map(label=>"▸ codemode · "+label);
   s.press("C-o");
   assert.match(await s.see(/Tool output: expanded/),/foo · Ran echo 1/);
   s.press("C-o");
   s.press("/reload","Enter");
-  for (const frame of [screen,await s.see(/Reloaded keybindings/)]) assert.deepEqual(frame.match(/▸ .*/g),expected);
+  for (const frame of [screen,await s.see(/Reloaded keybindings/)]) assert.deepEqual(frame.match(/▸ .*/g),["▸ 5 writes · 1 read · 2 commands"]);
+  s.click(/▸ 5 writes/);
+  assert.deepEqual((await s.see(/▾ 5 writes/)).match(/▸ .*/g),expected);
 });
 
 test("targets preserve internal spaces and use counts for ambiguous whitespace", async t => {
-  const s = await session(t);
+  const s = await session(t,{fullscreen:true});
   await s.call(`await tools.write({path:"a  b",content:"ok"})`);
   await s.call(`await tools.bash({command:"cat 'a  b'"})`);
   await s.call(`await tools.bash({command:"echo first\\necho second"})`);
   await s.call(`await tools.write({path:" trailing ",content:"ok"})`);
   s.request.say("Targets checked.");
-  const screen = await s.see(/Targets checked/,"targets");
-  assert.match(screen,/▸ Wrote a  b[\s\S]*▸ Ran cat 'a  b'[\s\S]*▸ 1 command[\s\S]*▸ 1 write/);
+  await s.see(/Targets checked/);
+  s.click(/▸ 2 writes/);
+  const screen = await s.see(/▾ 2 writes/,"targets");
+  assert.match(screen,/▸ codemode · Wrote a  b[\s\S]*▸ codemode · Ran cat 'a  b'[\s\S]*▸ codemode · 1 command[\s\S]*▸ codemode · 1 write/);
 });
 
 for (const fixture of ["first", "last"]) test(`late checkpoint with fixture ${fixture} keeps every script in place`, async t => {
@@ -683,7 +765,7 @@ test("failures, caught errors, images and truncated arguments", async t => {
   assert.equal(results[2].details.calls[0].status,"error");
   assert.throws(()=>JSON.parse(results[3].details.calls[0].args));
   assert.ok(results[4].content.some(c=>c.type==="image" && c.data===png));
-  assert.match(screen,/▸ 1 script[\s\S]*✗ Script failed[\s\S]*✗ Read failed: missing\.txt[\s\S]*1 command[\s\S]*image\([\s\S]*▸ 1 script/);
+  assert.match(screen,/▸ 1 script[\s\S]*✗ Script failed[\s\S]*▸ 1 failed · 1 read · 1 command[\s\S]*image\([\s\S]*▸ 1 script/);
   assert.doesNotMatch(screen,/true #/);
   assert.match(screen,/\[Image: .*image\/png/);
 

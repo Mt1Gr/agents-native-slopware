@@ -47,8 +47,8 @@ test("Subagents wakes the parent between previews and the child keeps its own pr
   assert.ok(data.input.includes(nonce));
   const check = await script(data, 'return await tools.bash({command:"cat challenge"})');
   assert.ok(check.input.includes(nonce));
-  const childScreen = await capture(pi, "child", "Ran cat challenge", "pi-tasks");
-  assert.match(childScreen,/▸ Read challenge[\s\S]*▸ Ran cat challenge/);
+  const childScreen = await capture(pi, "child", "▸ 1 read · 1 command", "pi-tasks");
+  assert.doesNotMatch(childScreen,/▸ task/);
   check.say(nonce);
 
   const {q, row} = await pi.wake(run, "completed");
@@ -102,5 +102,6 @@ test("direct Bash updates with a reused ID leave a completed Code Mode write unc
   result.say("Bash finished.");
   const finished = await capture(pi, "bash-finished", "Bash finished.");
   const summaries = screen => screen.split("\n").filter(line => line.includes("▸ Wrote proof"));
-  for (const screen of [running, finished]) assert.deepEqual(summaries(screen), summaries(before));
+  assert.deepEqual(summaries(running),summaries(before));
+  assert.deepEqual(summaries(finished).map(s=>s.trim()),["▸ Wrote proof · 1 command"]);
 });

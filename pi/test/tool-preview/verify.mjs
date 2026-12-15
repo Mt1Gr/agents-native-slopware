@@ -43,6 +43,14 @@ for (const version of ["stock", "tool-preview"]) {
     const source = resolve(pi.dir, "expiry.ts");
     writeFileSync(source, "export const expired = (exp: number) => exp < Date.now()\n");
     let request = pi.start;
+    if (version !== "stock") {
+      // The full package also requests a session title in parallel with the agent.
+      const second = await pi.input(prompt);
+      const title = request.names.length ? second : request;
+      if (title === request) request = second;
+      assert.deepEqual(title.names, []);
+      title.say("Fix expiry units");
+    }
     for (const [i, code] of scripts.entries()) {
       if (i === 0) request.stream("Inspect the timestamp units.");
       if (i === 1) request.think(reasoning);

@@ -1,6 +1,6 @@
 # Pi extensions and skills
 
-Install six Pi extensions and four skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
+Install seven Pi extensions and four skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
 
 ## Prerequisites
 
@@ -37,7 +37,7 @@ To load only Pi Web from the first launch, add this entry to the `packages` arra
 }
 ```
 
-Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `notify`, `skill-picker`, `subagents`, `thinking-arrows`, or `tool-preview`.
+Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `notify`, `skill-picker`, `subagents`, `thinking-arrows`, or `tool-preview`.
 
 ### Update or remove
 
@@ -73,6 +73,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 
 | Extension | What it does |
 | --- | --- |
+| Auto Rename | Name a saved interactive session from the first prompt while Pi works. Existing names stay put. Run `/auto-rename` to replace the name using the current conversation. Each title uses one extra request to the selected model. |
 | Tool Preview | Show one line from the start of a tool call. Adjacent successful Code Mode actions and reads share a row only within the same assistant message. Failures stay visible. Click a row in fullscreen or use Pi’s expand shortcut (Ctrl+O by default) for scripts, timings and full output. Disable and `/reload` to return to Pi’s normal view. |
 | [Subagents](docs/subagents/README.md) | Run up to four agents that share your files and permissions. Use `/tasks` to inspect, steer, or resume them. |
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |

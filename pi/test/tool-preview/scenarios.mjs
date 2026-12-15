@@ -166,7 +166,8 @@ test("incoming Intercom messages show only the sender until clicked or expanded 
     });
   }
   s.tm("new-window","pi","--model","fixture/fake","--session",history.getSessionId());
-  s.resize(80,30);
+  // Leave room for asynchronous startup warnings so they don't scroll the click target.
+  s.resize(80);
   const closed = await s.see(/┃ Message from Notifications/,"incoming");
   assert.equal(closed.match(/┃ Message from/g).length,3);
   assert.doesNotMatch(closed,/Migration checks|Waiting for approval|Release is ready|\/work\/services|Ctrl\+O to expand/);

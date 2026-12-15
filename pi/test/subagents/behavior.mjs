@@ -44,6 +44,22 @@ test("task → actual child read → wake → parent write; no duplicate after r
   assert.equal(pi.tm("parent","list-sessions","-F","#{session_name}"),"main");
 });
 
+test("detached Pi does not inherit a Herdr pane from an existing tmux server", async t => {
+  const pi = await sandbox(t);
+  pi.tm("pi-tasks","new-session","-d","-s","existing");
+  for (const [key,value] of Object.entries({HERDR_ENV:"1", HERDR_PANE_ID:"w1:p1", HERDR_SOCKET_PATH:"/fixture.sock"})) {
+    pi.tm("pi-tasks","set-environment","-g",key,value);
+  }
+  const {run,response} = await delegate(pi,pi.start,{prompt:"CHECK_PANE"});
+  response.say("Yielding.");
+  const child = await pi.input("CHECK_PANE");
+  child.call("bash",{command:'printf "%s" "${PI_TASK_RUN##*/}:${HERDR_ENV+set}:${HERDR_PANE_ID+set}:${HERDR_SOCKET_PATH+set}"'});
+  const data = await pi.tool();
+  assert.equal(data.input,run.id+":::");
+  data.say("Checked.");
+  assert.equal((await pi.result(run)).state,"completed");
+});
+
 test("SIGKILL without child cleanup → parent detects loss and writes recovery receipt", async t => {
   const pi = await sandbox(t);
   const {run,response} = await delegate(pi,pi.start,{prompt:"STALL_TEST"});

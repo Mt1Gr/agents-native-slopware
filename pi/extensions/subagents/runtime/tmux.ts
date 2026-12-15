@@ -16,7 +16,9 @@ export function launch(root: string, spec: TaskSpec, bridge: string) {
   const dir = join(root, id);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const session = "task-" + id;
-  const args = ["pi", "-e", bridge, "--name", spec.name,
+  // Strip the parent pane after tmux merges its cached server environment.
+  const args = ["env", "-u", "HERDR_ENV", "-u", "HERDR_PANE_ID", "-u", "HERDR_SOCKET_PATH",
+    "pi", "-e", bridge, "--name", spec.name,
     "--model", spec.model, "--thinking", spec.thinking];
   if (spec.resume) args.push("--session", spec.resume);
   else {

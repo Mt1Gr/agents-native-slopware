@@ -10,9 +10,12 @@ export type Activity = {
 };
 
 const nouns = new Map([
+  ["edit", "edit"], ["write", "write"], ["read", "read"], ["script", "script"],
   ["bash", "command"], ["powershell", "command"], ["grep", "search"], ["find", "search"],
   ["web_search", "search"], ["web_fetch", "page"], ["ls", "listing"],
 ]);
+
+export const mcpName = /^mcp__(.+?)__(.+)$/;
 
 // Resolve once per result, never during redraw. Avoid filesystem lookups for old sessions.
 export function groupAction(name: string, cwd: string, path?: string) {
@@ -29,11 +32,17 @@ function countLabel(n: number, noun: string) {
 
 function actionLabels(rows: Activity[], theme: Pick<Theme, "fg">) {
   const counts = new Map<string, number>();
+  const tools = new Map<string, number>();
   const files = new Set<string>();
   let knownFiles = true;
   for (const row of rows) {
     for (const {name,path} of row.actions ?? []) {
-      const noun = nouns.get(name) ?? name;
+      const noun = nouns.get(name);
+      if (!noun) {
+        const tool = mcpName.exec(name)?.[1] ?? name;
+        tools.set(tool, (tools.get(tool) ?? 0) + 1);
+        continue;
+      }
       counts.set(noun, (counts.get(noun) ?? 0) + 1);
       if (name !== "edit" && name !== "write") continue;
       if (path) files.add(path);
@@ -53,12 +62,13 @@ function actionLabels(rows: Activity[], theme: Pick<Theme, "fg">) {
     }
     return labels;
   }
-  if (!counts.size) return [];
+  if (!counts.size && !tools.size) return [];
   const parts = [];
   for (const noun of new Set(["edit", "write", "read", "command", ...counts.keys()])) {
     const n = counts.get(noun);
     if (n) parts.push(muted(countLabel(n, noun)));
   }
+  for (const [tool,n] of tools) parts.push(muted(`${tool} × ${n}`));
   return [parts.join(theme.fg("dim", " · ")), muted(countLabel(rows.length, "call"))];
 }
 

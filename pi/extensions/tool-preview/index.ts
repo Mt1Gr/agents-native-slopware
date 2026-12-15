@@ -5,20 +5,31 @@ import { createEditToolDefinition, createReadToolDefinition, createWriteToolDefi
 import { Box, Container, HStack, MouseRegion, Text, TruncatedText, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type TUI } from "@earendil-works/pi-tui";
 import { homedir } from "node:os";
 import { extensionPaths, extensionPreview, line } from "./extensions.ts";
-import { groupAction, groupLabels } from "./summary.ts";
+import { groupAction, groupLabels, mcpName } from "./summary.ts";
 import { anchor, mountTranscript, type Row } from "./transcript.ts";
 
 type Call = CodemodeToolDetails["calls"][number];
 type Result = Parameters<NonNullable<ToolRenderers["renderResult"]>>[0];
 type Context = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
 
+// Code Mode records tool names, but not task state or delivery outcomes.
+const separate = new Set(["task", "task_status", "intercom", "contact_supervisor"]);
+function groupable({name}: Call) {
+  return !separate.has(name) && !name.startsWith("models.") && /^[\w.-]+$/.test(name);
+}
+
+function toolLabel(name: string) {
+  return name.replace(mcpName, "$1/$2");
+}
+
 export function eligible(result: Result) {
   const details = result.details as CodemodeToolDetails | undefined;
   if (!Array.isArray(details?.calls)) return;
-  if (details.fullOutputPath !== undefined && (!details.calls.length || details.calls.some(c => !verbs.has(c?.name)))) return;
   if (result.content.some(block => block.type !== "text")) return;
-  if (details.calls.every(c => (c?.status === "error" || (c?.status === "ok" && c.error === undefined)) && c.cost === undefined &&
-    typeof c.name === "string" && c.name && typeof c.args === "string")) return details.calls;
+  if (!details.calls.every(c => (c?.status === "error" || (c?.status === "ok" && c.error === undefined)) && c.cost === undefined &&
+    typeof c.name === "string" && c.name && typeof c.args === "string")) return;
+  if (details.fullOutputPath !== undefined && (!details.calls.length || !details.calls.every(groupable))) return;
+  return details.calls;
 }
 
 const verbs = new Map([["edit", "Edited"], ["write", "Wrote"], ["read", "Read"], ["bash", "Ran"]]);
@@ -55,8 +66,8 @@ function actionLabels(calls: Call[], theme: Theme) {
     const showTarget = calls.length === 1 || name === "edit" || name === "write";
     const single = n === 1 && verb && showTarget && calls.find(call => call.name === name);
     const path = single && single.status === "ok" && target(single);
-    const noun = name === "bash" ? "command" : name;
-    const count = title(verb ? `${n} ${noun}${n === 1 ? "" : "s"}` : n === 1 ? name : `${name} × ${n}`);
+    const noun = name === "bash" ? "command" : toolLabel(name);
+    const count = title(verb ? `${n} ${noun}${n === 1 ? "" : "s"}` : n === 1 ? noun : `${noun} × ${n}`);
     compact.push(count);
     if (path && verb) {
       const value = name === "bash" ? title(path) : theme.fg("accent", path.split("/").pop() || path);
@@ -71,7 +82,7 @@ function failure(first: Call | undefined, theme: Theme) {
   const title = (text: string) => theme.fg("error", theme.bold(text));
   if (!first) return [title("Script failed")];
   const tool = first.name === "bash" ? "Command" : verbs.has(first.name) ? first.name[0].toUpperCase() + first.name.slice(1) : first.name;
-  const label = `${tool} failed`;
+  const label = `${toolLabel(tool)} failed`;
   const value = verbs.has(first.name) && target(first);
   const lines = [title(label)];
   if (value) lines.unshift(title(label + ": ") + theme.fg("toolTitle", value));
@@ -97,7 +108,7 @@ function timeline(calls: Call[], scriptFailed: boolean, theme: Theme, scriptMs?:
     }
     if (error && key) failedTargets.add(key);
     const mark = error ? theme.fg("error", "✗ ") : theme.fg("success", "✓ ");
-    const short = "  " + mark + theme.fg("muted", call.name);
+    const short = "  " + mark + theme.fg("muted", toolLabel(call.name));
     rows.push({short, full: value ? short + "  " + theme.fg("toolTitle", value) : short});
   }
   if (scriptFailed) rows.push({full: theme.fg("error", "  ✗ Script failed"), short: theme.fg("error", "  ✗ script")});
@@ -149,6 +160,10 @@ function directPreview(name: string, result: Result, theme: Theme, ctx: Context)
     const first = safeTarget("bash", {command:command.split("\n",1)[0]});
     const label = first ? `${name === "bash" ? "$" : "PS>"} ${first}${first === command ? "" : " …"}` : "1 command";
     return (width: number) => [truncateToWidth(mark + status + theme.fg("toolTitle", theme.bold(label)), width)];
+  }
+  if (mcpName.test(name)) {
+    const status = ctx.isError ? theme.fg("error", "✗ ") : "";
+    return summaryLine([theme.fg("toolTitle", toolLabel(name))], mark + status);
   }
   if (ctx.isError) return;
   if (name === "grep" || name === "find" || name === "ls") {
@@ -266,10 +281,14 @@ export default function toolPreview(pi: ExtensionAPI) {
     if (native && (base.renderCall !== native.renderCall || base.renderResult !== native.renderResult)) return base;
     const owner = extensionPaths.get(name);
     const shell = name === "bash" || name === "powershell";
-    if (!native && !owner && !shell && name !== "codemode") return base;
-    if (owner || shell) {
+    const mcp = mcpName.test(name);
+    if (!native && !owner && !shell && !mcp && name !== "codemode") return base;
+    if (owner || shell || mcp) {
       const source = pi.getAllTools().find(tool => tool.name === name)?.sourceInfo;
-      if (owner ? source?.path !== owner : source?.source !== "builtin") return base;
+      // Pi supplies MCP renderers for replay even before the server connects.
+      if (mcp && source && source.path !== "builtin:mcp") return base;
+      if (owner && source?.path !== owner) return base;
+      if (shell && source?.source !== "builtin") return base;
     }
     if (!base.renderCall && name !== "task" && name !== "task_status") return base;
     // Subagents supplies only a result renderer. Keep all arguments available on expansion.
@@ -356,7 +375,7 @@ export default function toolPreview(pi: ExtensionAPI) {
             render = preview(calls, ctx.isError, theme, ctx.durationMs);
             row.saved = (result.details as CodemodeToolDetails).fullOutputPath;
           }
-          if (calls && !ctx.isError && calls.every(c => verbs.has(c.name))) {
+          if (calls && !ctx.isError && calls.every(groupable)) {
             row.actions = calls.length ? calls.map(c => groupAction(c.name, ctx.cwd,
               c.status === "ok" && (c.name === "edit" || c.name === "write") ? target(c) : undefined)) : [{name:"script"}];
             row.failures = calls.filter(c => c.status === "error").length;

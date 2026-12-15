@@ -1,8 +1,18 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { appendFileSync, writeFileSync } from "node:fs";
+import { Type } from "typebox";
 
 export default function fixture(pi: ExtensionAPI) {
+  for (const name of ["mcp__playwright__browser_tabs", "mcp__playwright__browser_evaluate", "mcp__docs__lookup", "lint_project"]) {
+    pi.registerTool({
+      name, label:name, description:name, parameters:Type.Object({fail:Type.Optional(Type.Boolean())}),
+      async execute(_, {fail}) {
+        if (fail) throw new Error("evaluation failed");
+        return {content:[{type:"text",text:`result from ${name}`}], details:{}};
+      },
+    });
+  }
   pi.registerToolRenderer((name, next) => {
     const base = next();
     if (name !== "codemode" || !base?.renderResult) return base;

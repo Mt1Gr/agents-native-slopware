@@ -82,6 +82,7 @@ test("mixed history folds across web, ranged reads and review, keeping warnings 
     ["read",{path:"record_edit.py",offset:918,limit:2}],
     ["write",{path:"run.py",content:""}],
     ["task_status",{action:"list"},[{...task,state:"completed"}]],
+    ["mcp__docs__lookup",{query:"guide"},{server:"docs",tool:"lookup"}],
     ["task_status",{action:"list"},[{...task,id:"other",name:"deploy",state:"failed"}]],
     ["write",{path:"one/config.ts",content:""}],
     ["write",{path:"two/config.ts",content:""}],
@@ -100,7 +101,8 @@ test("mixed history folds across web, ranged reads and review, keeping warnings 
   assert.deepEqual(closed.match(/[▸✗] .*/g),["▸ Wrote issue.py, run.py · review-provision completed","✗ failed · deploy","▸ Wrote 2 files"]);
   s.click(/▸ Wrote issue/);
   const list = await s.see(/▾ Wrote issue/);
-  assert.equal(list.match(/│ ▸/g).length,10);
+  assert.equal(list.match(/│ ▸/g).length,11);
+  assert.match(list,/│ ▸ docs\/lookup/);
   assert.match(list,/3 results · exa · connector docs\n │ ▸ Excerpt 10\/50 · Connector guide/);
   s.click(/▸ read record_edit/);
   const expanded = await s.see(/output-7/,"mixed-read");
@@ -311,6 +313,29 @@ test("a saved Code Mode result and a failed shell stay compact between replies",
     s.press("C-o");
     await s.see(group);
   }
+});
+
+test("Playwright and other nested tools fold by server and expand in script order", async t => {
+  const s = await session(t,{fixture:true,fullscreen:true});
+  const tabs = 'text(await tools.mcp__playwright__browser_tabs({}))';
+  const evaluate = 'await tools.mcp__playwright__browser_evaluate({})';
+  for (const code of [tabs,tabs,evaluate,evaluate,evaluate,tabs]) await s.call(code);
+  await s.call('try { await tools.mcp__playwright__browser_evaluate({fail:true}) } catch {}\nawait tools.mcp__docs__lookup({})');
+  await s.call('await tools.lint_project({}); await tools.lint_project({})');
+  s.request.say("Inspection complete.");
+  const closed = await s.see(/Inspection complete/,"tools-closed");
+  const header = "1 failed · playwright × 7 · docs × 1 · lint_project × 2";
+  assert.deepEqual(closed.match(/▸ .*/g),["▸ "+header]);
+  s.click(/▸ 1 failed/);
+  const list = await s.see(/▾ 1 failed/,"tools-list");
+  assert.equal(list.match(/│ ▸ codemode/g).length,8);
+  assert.match(list,/✗ 1 failed · playwright\/browser_evaluate · docs\/lookup/);
+  s.click(/▸ codemode · playwright\/browser_tabs/,true);
+  await s.see(/result from mcp__playwright__browser_tabs/,"tools-detail");
+  s.press("/reload","Enter");
+  assert.ok((await s.see(/Reloaded keybindings/)).includes("▸ "+header));
+  s.resize(36);
+  await s.see(/▸ 1 failed · 8 calls/);
 });
 
 test("caught edits never claim success and narrow groups prioritize saved output", async t => {

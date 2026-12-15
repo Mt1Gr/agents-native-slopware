@@ -1,18 +1,33 @@
 import { keyHint, rawKeyHint, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isKeyRelease, matchesKey, stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
-export const modes = { Minimal: 20, Brief: 50, Medium: 80, Full: undefined };
+export const modes = {
+  Minimal: "1 short sentence",
+  Brief: "Bullet outline",
+  Medium: "Short paragraphs",
+  Full: "Original",
+};
 export type Mode = keyof typeof modes;
 const levels = Object.keys(modes) as Mode[];
-const descriptions = { Minimal: "outcome only", Brief: "plain language · low energy", Medium: "explanation", Full: "no limit" };
+const descriptions = { Minimal: "outcome only", Brief: "plain language", Medium: "explanation", Full: "no limit" };
 const sample = {
-  Minimal: "Fixed unexpected logouts. Tests passed. The fix isn’t live yet.",
-  Brief: "Fixed unexpected logouts. Requests that arrive together now share one login renewal. All 42 tests passed. The fix isn’t live yet.",
+  Minimal: "Fixed unexpected logouts, but the fix isn’t live yet.",
+  Brief: "- Fixed unexpected logouts.\n  - Simultaneous requests now share one login renewal.\n  - All 42 tests passed.\n- The fix isn’t live yet.",
   Medium: "Fixed unexpected logouts. When several requests tried to renew your login at once, the first renewal invalidated the others. They now wait for one renewal and retry together.\n\nAll 42 tests passed, including a new test for simultaneous requests. The fix hasn’t been deployed.",
   Full: "Fixed a race in the API client’s 401 handler. Concurrent requests tried to refresh the same token. The first refresh rotated it, so the second failed and cleared the new session.\n\nThe client now shares one in-flight refresh promise per session. Callers await it and retry with the new token. A failed refresh still requires sign-in.\n\nAll 42 tests passed, including a regression test for two simultaneous 401 responses. I haven’t deployed the change.",
 };
 
 export type Previews = Record<Exclude<Mode, "Full">, string>;
+
+function wrapPreview(text: string, width: number) {
+  return text.split("\n").flatMap(line => {
+    const prefix = /^ *(?:[-+*•]|\d+[.)]) +/.exec(line)?.[0];
+    if (!prefix || prefix.length + 2 > width) return wrapTextWithAnsi(line, width);
+    const indent = " ".repeat(prefix.length);
+    return wrapTextWithAnsi(line.slice(prefix.length), width - prefix.length)
+      .map((part, i) => (i === 0 ? prefix : indent) + part);
+  });
+}
 
 export function pickBandwidth(ctx: ExtensionContext, active: Mode, original: string,
   load: (signal: AbortSignal) => Promise<Previews | undefined>) {
@@ -52,9 +67,9 @@ export function pickBandwidth(ctx: ExtensionContext, active: Mode, original: str
         const mode = levels[index];
         const border = (s: string) => theme.fg("border", s);
         const highlight = (s: string) => theme.fg("accent", theme.bold(s));
-        const cell = (s: string) => {
-          const line = truncateToWidth(s, width);
-          return line + " ".repeat(width - visibleWidth(line));
+        const cell = (s: string, size = width) => {
+          const line = truncateToWidth(s, size);
+          return line + " ".repeat(size - visibleWidth(line));
         };
         const header: string[] = [];
         if (width >= 32 && rows >= 6) {
@@ -69,23 +84,33 @@ export function pickBandwidth(ctx: ExtensionContext, active: Mode, original: str
         if (framed) header.push(border("─".repeat(width)));
         const example = !original || (mode !== "Full" && !loading && !previews);
         const label = example ? (original ? "Example (preview failed)" : "Example") : "Last reply";
-        const budget = mode === "Full" ? "Original" : `~${modes[mode]} words`;
+        const budget = modes[mode];
         const detail = `${budget} · ${descriptions[mode]}`;
         const target = label.length + detail.length + 2 <= width ? detail : budget;
         if (rows >= 4) header.push(theme.fg("muted", label) + " ".repeat(Math.max(1, width - label.length - target.length)) + highlight(target));
         if (framed && rows >= 16) header.push("");
         const text = example ? sample[mode] : mode === "Full" ? original : previews?.[mode] ?? "Generating previews…";
-        const lines = wrapTextWithAnsi(stripTerminalSequences(text).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, " "), width);
+        const clean = stripTerminalSequences(text).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, " ");
         const height = Math.max(1, Math.min(9, rows - header.length - (framed ? 6 : 1)));
+        let lines = wrapPreview(clean, width);
+        const scrollbar = lines.length > height && width > 3;
+        if (scrollbar) lines = wrapPreview(clean, width - 2);
         limit = Math.max(0, lines.length - height);
         offset = Math.min(offset, limit);
-        const body = Array.from({ length: height }, (_, i) => lines[offset + i] ?? "");
+        const thumb = Math.max(1, Math.floor(height * height / lines.length));
+        const top = limit ? Math.round(offset * (height - thumb) / limit) : 0;
+        const body = Array.from({ length: height }, (_, i) => {
+          const line = lines[offset + i] ?? "";
+          if (!scrollbar) return line;
+          const bar = i >= top && i < top + thumb ? highlight("┃") : border("│");
+          return cell(line, width - 2) + " " + bar;
+        });
         const actions = keyHint("tui.select.confirm", "apply") + "  " + keyHint("tui.select.cancel", "cancel");
         const move = rawKeyHint("← →", "adjust") + (limit ? "  " + rawKeyHint("↑↓", "scroll") : "");
         const gap = width - visibleWidth(actions + move);
         const hint = gap > 0 ? move + " ".repeat(gap) + actions : actions;
         const content = [...header, ...body, ...(framed ? [border("─".repeat(width))] : []), hint];
-        if (!framed) return content.slice(0, rows).map(cell);
+        if (!framed) return content.slice(0, rows).map(s => cell(s));
         return [
           border(" ╭─ ") + highlight("Bandwidth") + border(" " + "─".repeat(outer - 16) + "╮ "),
           ...content.map(s => border(" │  ") + cell(s) + border("  │ ")),

@@ -78,7 +78,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 
 | Extension | What it does |
 | --- | --- |
-| Bandwidth | Run `/bandwidth` to preview shorter, simpler replies. Use ← → to choose Minimal (~20 words), Brief (~50, recommended when tired), Medium (~80) or Full (default, unrestricted). Scroll with ↑ ↓. Enter saves for this branch; Esc cancels. |
+| Bandwidth | Run `/bandwidth` to preview replies. Use ← → to choose Minimal (1 short sentence), Brief (bullet outline), Medium (short paragraphs) or Full (default, unrestricted). A scrollbar appears when the preview overflows. Scroll with ↑ ↓. Enter saves for this branch; Esc cancels. |
 | Auto Rename | Name a saved interactive session from the first prompt while Pi works. Existing names stay put. Run `/auto-rename` to replace the name using the current conversation. Each title uses one extra request to the selected model. |
 | Tool Preview | Compact previews cover Pi’s built-in tools, Code Mode, Subagents, Intercom and Web. Adjacent Bash, file and compatible Code Mode calls share a summary. Consecutive waits for the same tasks show the latest status and check count. Failures and stalled tasks stay visible. In fullscreen, click a group to list calls, then a call to inspect it. Each Code Mode script expands as one call and shows only output the script emitted or returned. Ctrl+O toggles all output and Ctrl+T shows or hides reasoning. Disable and `/reload` to return to Pi’s normal view. |
 | [Subagents](docs/subagents/README.md) | Run up to four agents that share your files and permissions. Use `/tasks` to inspect, steer, or resume them. |
@@ -98,15 +98,11 @@ Other terminals, including nested tmux and screen sessions, keep the OSC 777 fal
 
 To control only the reply previews, use `PI_NOTIFY=always pi` to keep them alongside status reports or `PI_NOTIFY=never pi` to turn them off. Detached children never send previews.
 
-## Reading long replies
+## Choosing reply length
 
-Bandwidth sets soft targets for future replies and pages. In the three shorter modes, Pi asks the model to put warnings and required actions first and mark complete sections. The terminal shows one page at a time when it recognizes those breaks or consecutive numbered proposal headings. Ambiguous replies stay visible in full. Full mode never pages new replies.
-
-`/more` shows the next page of the newest unfinished answer. `/all` shows its remaining pages. Questions, `/reload` and changing modes leave earlier pages available on the same branch. Pi generates the whole answer once. Navigation makes no model calls.
+Minimal gives the outcome. Brief starts with the answer, gives each blocker or action its own bullet and nests evidence one level below. Medium explains causes and consequences in short paragraphs, using headings for distinct topics. Neither has a sentence cap. If you request a specific format, such as a table or numbered plan, the mode applies only to the surrounding explanation. Pi always shows the complete response.
 
 If you change modes while Pi is working, the new mode takes effect once Pi finishes the current run, including queued prompts.
-
-Typing exactly `accept` or `implement` reveals all unread pages on this branch, since a model can put proposals behind ordinary page breaks. Read them and repeat the command to confirm. Other wording goes straight to the model.
 
 Opening `/bandwidth` sends the last completed reply’s text to the selected model in one extra request, even if you cancel. Reopening with the same reply and model reuses the previews in memory. Full shows the original. Without a reply or if generation fails, the picker labels sample text as an example.
 

@@ -1,14 +1,32 @@
 # Agents Native Slopware
 
-Extensions and skills for coding agents. Each supported agent has its own directory with installation instructions, code, and tests.
+Shared skills for coding agents and agent-specific extensions.
+
+## Shared skills
+
+Any agent that supports `SKILL.md` and shell commands can use these skills without installing Pi.
+
+- [commit](skills/commit/SKILL.md) creates scoped Git commits while preserving unrelated staged changes.
+- [github](skills/github/SKILL.md) uses `gh` for issues, pull requests, reviews, and CI failures.
+- [mise](skills/mise/SKILL.md) manages project tools and runs tasks with `mise`.
+- [uv](skills/uv/SKILL.md) runs Python scripts and tests and manages dependencies with `uv`.
+
+Copy the skill directories you want into your agent's skills directory. For example, from a clone of this repository, install all four for agents that read `~/.agents/skills/`:
+
+```sh
+mkdir -p ~/.agents/skills
+cp -R skills/* ~/.agents/skills/
+```
+
+Keep `mise` and `uv` side by side so their cross-references resolve. The Pi bundle already includes all four.
 
 ## Supported agents
 
 | Agent | What's included |
 | --- | --- |
-| [Pi](pi/README.md) | [Twelve extensions](pi/README.md#extensions) for reply length, session naming, project paths, tool previews, subagents, thread mentions, session messaging, Claude Code subscriptions, web access, skill selection, thinking controls, and notifications. [Five skills](pi/README.md#skills) for commits, GitHub, mise, Intercom, and uv. |
+| [Pi](pi/README.md) | [Twelve extensions](pi/README.md#extensions), the four shared skills, and the [Pi Intercom skill](pi/README.md#skills). |
 
-## Install
+## Install the Pi bundle
 
 For Pi 1.10+ with Node.js 22.19+ and Git:
 
@@ -26,7 +44,7 @@ From the repository root, run `npm ci --ignore-scripts` once, then `npm test` to
 
 Create a top-level directory alongside `pi/` and link its README above. Keep its resources, dependencies, and tests together. Add npm packages to the root `workspaces` list explicitly and update the shared lockfile.
 
-Pi installs from the repository root. Its `pi` manifest loads `pi/extensions`, `pi/skills`, and the skill bundled with `pi-intercom`, but npm also installs production dependencies from other registered workspaces. Check that impact before adding a workspace and run `npm run test:install` against the committed changes.
+Pi installs from the repository root. Its `pi` manifest loads `pi/extensions`, `skills`, and the skill bundled with `pi-intercom`, but npm also installs production dependencies from other registered workspaces. Check that impact before adding a workspace and run `npm run test:install` against the committed changes.
 
 ## License
 

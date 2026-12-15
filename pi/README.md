@@ -113,11 +113,9 @@ In Pi’s interactive editor, type `$gh` and press Tab or Enter to insert `$gith
 
 Pi still chooses skills from ordinary requests. You can also type `/skill:github` in full, even with Skill Picker disabled.
 
-- `$commit` creates a Git commit scoped to the changes you choose.
-- `$github` checks issues, pull requests, reviews, and CI runs.
-- [`$mise`](skills/mise/SKILL.md) uses project tools, environments and tasks across languages.
-- `$pi-intercom` guides the agent through messaging other Pi sessions, answering pending questions, and handing off work. It ships with `pi-intercom`. For this bundle’s Subagents extension, target the live `childId` from `task_status`.
-- [`$uv`](skills/uv/SKILL.md) prefers uv for Python while respecting the project's existing package manager.
+Pi includes the [shared skills](../README.md#shared-skills): `$commit`, `$github`, `$mise`, and `$uv`.
+
+`$pi-intercom` guides the agent through messaging other Pi sessions, answering pending questions, and handing off work. It ships with `pi-intercom`. For this bundle’s Subagents extension, target the live `childId` from `task_status`.
 
 The skills guide the agent. Pi no longer redirects Python commands or blocks pip and Poetry.
 

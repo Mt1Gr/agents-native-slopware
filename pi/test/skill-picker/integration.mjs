@@ -7,7 +7,7 @@ import { sandbox, until } from "../subagents/support/pi.mjs";
 async function picker(t, ...extensions) {
   const pi = await sandbox(t, {
     extensions: [resolve(import.meta.dirname, "../../extensions/skill-picker/index.ts"), ...extensions],
-    settings: { skills: [resolve(import.meta.dirname, "../../skills")] },
+    settings: { skills: [resolve(import.meta.dirname, "../../../skills")] },
     subagents: false,
   });
   const pane = () => pi.tm("parent", "capture-pane", "-p");

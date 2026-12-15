@@ -34,6 +34,11 @@ export function inventory(root: string, live?: Set<string>, now = Date.now()) {
 
 export type Run = ReturnType<typeof inventory>[number];
 
+// A resume can fail before the child reports its session in a pulse.
+export function sessionFile(run: Run) {
+  return run.pulse?.file ?? run.resume;
+}
+
 export function summary(run: Run) {
   const { id, name, model, session, pulse, result, attention } = run;
   return { id, name, model: pulse?.model ?? model, session, childId: pulse?.childId,

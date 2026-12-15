@@ -3,7 +3,7 @@ import { Type, type Static } from "typebox";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inventory, summary } from "./runtime/runs.ts";
+import { inventory, sessionFile, summary } from "./runtime/runs.ts";
 import { launch } from "./runtime/tmux.ts";
 
 const bridge = fileURLToPath(new URL("./bridge.ts", import.meta.url));
@@ -28,10 +28,10 @@ export function startTask(ctx: ExtensionContext, p: Static<typeof taskParams>, a
   const live = runs.filter(r => !r.result);
   if (live.length >= 4) throw Error("Four tasks active; wait for a slot.");
   const prior = runs.find(r => r.id === p.resume);
-  if (p.resume !== undefined && (!prior?.result || !prior.pulse?.file || !existsSync(prior.pulse.file)))
+  const resume = prior && sessionFile(prior);
+  if (p.resume !== undefined && (!prior?.result || !resume || !existsSync(resume)))
     throw Error("Resume requires a finished run with a saved session.");
   if (prior && (p.context || p.cwd)) throw Error("Resume uses the saved context and cwd.");
-  const resume = prior?.pulse?.file;
   if (resume && live.some(r => r.resume === resume || r.pulse?.file === resume))
     throw Error("Session already running.");
   const fork = p.context === "fork" ? ctx.sessionManager.getSessionFile() : undefined;

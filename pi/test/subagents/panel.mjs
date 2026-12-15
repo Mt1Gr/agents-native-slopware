@@ -5,7 +5,87 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { sandbox, until } from "./support/pi.mjs";
-import { save, finish } from "../../extensions/subagents/runtime/store.ts";
+import { read, save, finish } from "../../extensions/subagents/runtime/store.ts";
+import { historyRow, sessionList, visibleRows } from "../../extensions/subagents/ui/taskList.ts";
+
+test("history groups by saved session and expires from completion, not launch", () => {
+  const original = {id:"a", name:"audit", pulse:{file:"one"}, result:{ended:100}};
+  const old = {id:"b", name:"audit", pulse:{file:"two"}, result:{ended:1000}};
+  const recent = {id:"c", name:"audit", result:{ended:1001}};
+  const live = {id:"d", name:"audit"};
+  const resume = {id:"e", name:"audit", resume:"one"};
+  const list = sessionList([original,old,recent,live,resume],31000,original.id);
+  assert.deepEqual(list.runs,[live,resume,recent,old]);
+  assert.equal(list.selected,resume.id);
+  assert.equal(list.activeCount,2);
+  assert.equal(list.currentCount,3);
+  assert.deepEqual(visibleRows(list,false,4),[live,resume,recent,historyRow]);
+  list.selected = historyRow;
+  assert.deepEqual(visibleRows(list,false,1),[historyRow]);
+  assert.deepEqual(visibleRows(list,false,3),[live,resume,historyRow]);
+  list.selected = recent.id;
+  assert.deepEqual(visibleRows(list,false,2),[live,recent]);
+});
+
+test("pinned rows leave a slot for every selection at every panel height", () => {
+  const live = ["a","b","c","d"].map(id=>({id}));
+  const older = ["e","f","g"].map(id=>({id,result:{ended:1}}));
+  const list = sessionList([...live,...older],31000);
+  for (const height of [1,2,3,4]) {
+    for (const row of list.runs) {
+      list.selected = row.id;
+      const visible = visibleRows(list,true,height);
+      assert.equal(new Set(visible).size,height);
+      assert.ok(visible.includes(row));
+      assert.deepEqual(visible.slice(0,-1),live.slice(0,height-1));
+    }
+  }
+});
+
+test("history expands below pinned live tasks and stays reachable from a hidden strip", async t => {
+  const pi = await sandbox(t);
+  const pane = () => pi.tm("parent","capture-pane","-p","-t","main");
+  const press = (...keys) => pi.tm("parent","send-keys","-t","main",...keys);
+  const see = text => until(text,()=>pane().includes(text));
+  const now = Date.now();
+  const dirs = [];
+  for (const [i,name] of ["first","second","third","fourth","audit","logs"].entries()) {
+    const id = randomUUID();
+    const dir = resolve(pi.dir,"tasks",pi.id,id);
+    mkdirSync(dir,{recursive:true});
+    save(dir,"job",{id,name,session:name,started:now-60000+i,model:"fixture/fake",prompt:`Review ${name}`});
+    if (i < 4) save(dir,"result",{state:"completed",text:"Done",ended:now-40000+i});
+    else {
+      dirs.push(dir);
+      pi.tm("pi-tasks","new-session","-d","-s",name,"cat");
+      save(dir,"pulse",{heartbeat:now,progress:now});
+    }
+  }
+  await see("Tasks 2 active");
+  press("Down","Down","Down");
+  await see("› ▸ Earlier in this session (4)");
+  press("Enter");
+  await see("› fourth");
+  press("Down","Down","Down");
+  await see("› first");
+  assert.match(pane(),/Tasks 6\/6.*\n  audit .*\n  logs .*\n  second .*\n› first/);
+  press("Enter");
+  await see("╭─ first 6/6");
+  press("Right");
+  await see("╭─ audit 1/6");
+  press("Escape");
+  await until("inspector closed",()=>/› audit +● running/.test(pane()));
+  press("Escape");
+  await see("› ▸ Earlier in this session (4)");
+  press("Escape");
+  await see("↓ inspect");
+  for (const dir of dirs) save(dir,"result",{state:"completed",text:"Done",ended:now-31000});
+  await until("strip hidden",()=>!pane().includes("↓ inspect"));
+  press("Down");
+  await see("› ▸ Earlier in this session (6)");
+  press("Enter");
+  await see("› logs");
+});
 
 test("narrow task views preserve steering targets and attention warnings", async t => {
   const pi = await sandbox(t);
@@ -28,10 +108,12 @@ test("narrow task views preserve steering targets and attention warnings", async
     }
   }
   resize(40);
-  await until("active list",()=>pane().includes("Tasks 4 active"));
+  await until("compact warning",()=>pane().includes("Tasks 4 active · ! 2 alerts"));
+  press("Down");
+  await until("active list",()=>pane().includes("› audit"));
   assert.match(pane(),/audit +! no heartbeat/);
   assert.match(pane(),/logs +! stalled 3m/);
-  press("Down","Enter");
+  press("Enter");
   await until("inspector",()=>pane().includes("─ Steer ─"));
   resize(33);
   await until("resized inspector",()=>pane().endsWith("alternate") && pane().split("\n")[1].length === 33);
@@ -67,9 +149,17 @@ test("below-editor tasks: navigate live children, inspect and return, read saved
     catch (e) { console.log(pane()); throw e; }
   };
   assert.ok(!pane().includes("↓ inspect"));
+  press("draft");
+  await see("draft");
+  // The tmux helper trims blank lines above the conversation. Count from the footer.
+  const promptRow = () => pane().split("\n").reverse().findIndex(line=>line.startsWith("draft"));
+  const initialRow = promptRow();
+  assert.ok(initialRow >= 0);
   pi.start.call("task",{name:"alpha",prompt:"ALPHA_SESSION"});
   const one = await pi.tool();
   const a = JSON.parse(one.input);
+  await see("Tasks 1 active");
+  assert.equal(promptRow(),initialRow);
   one.call("task",{name:"beta",prompt:"BETA_SESSION"});
   const two = await pi.tool();
   const b = JSON.parse(two.input);
@@ -77,18 +167,20 @@ test("below-editor tasks: navigate live children, inspect and return, read saved
   const beta = await pi.input("BETA_SESSION");
   await see("Tasks 2 active");
   await see("↓ inspect");
-  await until("both children running",()=>pane().match(/● running/g)?.length === 2);
-  const rows = pane().split("\n").filter(row=>row.includes("● running"));
-  assert.equal(rows[0].indexOf("●"),rows[1].indexOf("●"));
-  assert.ok(rows.every(row=>row.endsWith("fake") && row.length === 80));
+  assert.equal(promptRow(),initialRow);
+  assert.doesNotMatch(pane(),/● running|● starting/);
   assert.match(pane(),/^Tasks 2 active +↓ inspect$/m);
   two.say("Available for another message.");
   await see("Available for another message.");
-  press("draft","Down");
+  press("Down");
   await sleep(200);
   assert.doesNotMatch(pane(),/› alpha/);
   press("C-u","Down");
   await see("› alpha");
+  await until("both children running",()=>pane().match(/● running/g)?.length === 2);
+  const rows = pane().split("\n").filter(row=>row.includes("● running"));
+  assert.equal(rows[0].indexOf("●"),rows[1].indexOf("●"));
+  assert.ok(rows.every(row=>row.endsWith("fake") && row.length === 80));
   press("Down");
   await see("› beta");
   const editorLine = () => {
@@ -114,6 +206,7 @@ test("below-editor tasks: navigate live children, inspect and return, read saved
   await until("popup closed",()=>!pane().includes("╭─ alpha") && pane().includes("› alpha"));
   press("Escape");
   await see("↓ inspect");
+  assert.doesNotMatch(pane(),/● running/);
   assert.match(editorLine(),cursor);
   press("Down");
   await see("› alpha");
@@ -154,9 +247,9 @@ test("selection spans truncated rows and yields to an extension draft", async t 
   pi.start.call("task",{name:"check-timeout-handling",prompt:"CHECK_TIMEOUT"});
   const response = await pi.tool();
   await pi.input("CHECK_TIMEOUT");
-  await until("running task",()=>lines().some(row=>row.includes("● running")));
+  await until("active strip",()=>lines().some(row=>row.includes("Tasks 1 active")));
   pi.tm("parent","send-keys","-t","main","Down");
-  const row = await until("selected task",()=>lines().find(row=>row.includes("› ")));
+  const row = await until("selected task",()=>lines().find(row=>row.includes("› ") && row.includes("● running")));
   // tmux can reset all styles between cells. Each visible span must still
   // have the same background, including the ellipsis and rightmost model.
   const bg = row.match(/\x1b\[48;[\d;]+m/)?.[0];
@@ -184,7 +277,7 @@ test("a parent draft arriving during preview gets its cursor only after close", 
   pi.start.call("task",{name:"audit",prompt:"CHECK_DRAFT"});
   const response = await pi.tool();
   await pi.input("CHECK_DRAFT");
-  await until("running task",()=>pane().includes("● running"));
+  await until("active strip",()=>pane().includes("Tasks 1 active"));
   press("Down","Enter");
   await until("preview",()=>pane().includes("Steer"));
   response.say("Ready.");
@@ -264,11 +357,13 @@ test("centered preview steers the selected child and resumes its saved session",
   const run = JSON.parse(response.input);
   response.say("Available.");
   const child = await pi.input("LONG_INITIAL_ASSIGNMENT");
+  await see("Tasks 1 active");
+  press("Down");
   await see("● running");
-  const list = pane().split("↓ inspect").at(-1);
+  const list = pane().split("Tasks 1/1").at(-1);
   assert.match(list,/audit +● running +alternate/);
   assert.doesNotMatch(list,/LONG_INITIAL_ASSIGNMENT/);
-  press("Down","Enter");
+  press("Enter");
   await see("Steer  │");
   await see("%/64k");
   assert.match(pane(),/╭─ audit 1\/1 ─+ ● running ─╮/);
@@ -307,6 +402,7 @@ test("centered preview steers the selected child and resumes its saved session",
   assert.equal(done.row.text,"Follow-up complete.");
   done.q.say("All done.");
   await see("Follow-up complete.");
+  assert.match(pane(),/╭─ audit 1\/1 /);
   press("Home");
   await see("parent › LONG_INITIAL_ASSIGNMENT");
   assert.doesNotMatch(pane(), /(?:user|assistant) ›/);
@@ -317,8 +413,70 @@ test("centered preview steers the selected child and resumes its saved session",
   assert.match(pane(),/› audit +✓ done +alternate/);
 });
 
+test("retrying a resume that failed before its first pulse reopens the saved session", async t => {
+  const pi = await sandbox(t);
+  pi.start.call("task",{name:"audit",prompt:"Original assignment"});
+  const response = await pi.tool();
+  const original = JSON.parse(response.input);
+  (await pi.input("Original assignment")).say("Original answer");
+  await pi.result(original);
+
+  // A failed tmux launch leaves a job and a result, but no child pulse.
+  const root = resolve(pi.dir,"tasks",pi.id);
+  const id = randomUUID();
+  const dir = resolve(root,id);
+  mkdirSync(dir);
+  const resume = read(resolve(root,original.id),"pulse").file;
+  save(dir,"job",{id,name:"audit",session:"task-"+id,started:Date.now(),resume,
+    cwd:pi.dir,model:"fixture/fake",prompt:"Failed attempt"});
+  finish(dir,"failed","Launch failed");
+  const pane = () => pi.tm("parent","capture-pane","-p","-t","main");
+  const press = (...keys) => pi.tm("parent","send-keys","-t","main",...keys);
+  await until("one saved session",()=>pane().includes("Tasks 1 recent"));
+  press("Down","Enter");
+  await until("failed attempt",()=>pane().includes("Launch failed"));
+  press("Retry audit","Enter");
+  const retry = await pi.input("Retry audit",6000);
+  assert.match(JSON.stringify(retry.messages),/Original answer/);
+  retry.say("Recovered");
+  await until("same session",()=>pane().includes("Recovered") && pane().includes("audit 1/1"));
+  assert.equal(pi.runIds().length,3);
+  response.say("Done");
+});
+
+test("a parent resume requires confirmation before a saved draft steers the new run", async t => {
+  const pi = await sandbox(t);
+  const pane = () => pi.tm("parent","capture-pane","-p","-t","main");
+  const press = (...keys) => pi.tm("parent","send-keys","-t","main",...keys);
+  const see = text => until(text,()=>pane().includes(text),6000);
+  pi.start.call("task",{name:"audit",prompt:"First assignment"});
+  const parent = await pi.tool();
+  const original = JSON.parse(parent.input);
+  (await pi.input("First assignment")).say("First answer");
+  await pi.result(original);
+  await see("Tasks 1 recent");
+  press("Down","Enter");
+  await see("Resume  │");
+  press("Check details");
+  await see("Check details");
+  parent.call("task",{resume:original.id,prompt:"Continue audit"});
+  const response = await pi.tool();
+  const child = await pi.input("Continue audit");
+  await see("Steer  │");
+  press("Enter");
+  await see("Run changed. Press enter again to steer");
+  assert.match(pane(),/Check details/);
+  press("Enter");
+  await see("Steering queued");
+  child.say("Second answer");
+  (await pi.input("Check details")).say("Checked");
+  assert.equal(pi.runIds().length,2);
+  response.say("Done");
+});
+
 test("a draft cannot switch targets or silently resume a newly finished task", async t => {
-  const pi = await sandbox(t,{keybindings:{"tui.select.confirm":"f5","tui.select.cancel":"f6","tui.input.submit":"f7"}});
+  const pi = await sandbox(t,{keybindings:{"tui.editor.cursorDown":"f4","app.tools.expand":"down",
+    "tui.select.confirm":"f5","tui.select.cancel":"f6","tui.input.submit":"f7"}});
   const pane = () => pi.tm("parent","capture-pane","-p","-t","main");
   const press = (...keys) => pi.tm("parent","send-keys","-t","main",...keys);
   const see = text => until(text,()=>pane().includes(text),6000);
@@ -327,8 +485,11 @@ test("a draft cannot switch targets or silently resume a newly finished task", a
   const run = JSON.parse(response.input);
   response.say("Available.");
   const child = await pi.input("RACE_CASE");
-  await see("● running");
+  await see("Tasks 1 active");
+  await see("f4 inspect");
   press("Down");
+  await see("Tool output: expanded");
+  press("F4");
   await see("f5 view · f6 back");
   press("F5");
   await see("Steer  │");

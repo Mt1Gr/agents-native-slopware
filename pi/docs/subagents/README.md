@@ -34,9 +34,20 @@ task, acknowledging its result in the parent, or leaving the session clears its 
 
 ## Inspect and steer children from the keyboard
 
-The task strip appears below the editor after the first launch. It shows
-active tasks and their current tool or state, then collapses to a recent-task
-count. Each row shows the name and status, plus the model when space permits.
+Pi reserves one line below the editor so launching tasks never moves your
+prompt. It shows the active count and any warnings, or the recent count when
+all tasks finish. Press ↓ at an empty prompt to see individual tasks and
+their current tool or state. Esc returns to the summary.
+
+Finished sessions move to **Earlier in this session** after 30 seconds,
+on the next refresh. The strip hides when only history remains. Press ↓ at an
+empty prompt to bring it back. Expiry pauses while you browse or inspect.
+
+Each session appears once, with its latest run. `task_status` still lists all
+runs. While browsing recent or older sessions, live tasks stay pinned above the
+scrolling rows, leaving at least one row for the selection. For example, with
+four live tasks and four rows, three stay pinned and the fourth scrolls.
+
 The inspector opens in a centered popup over the parent session. The top border
 shows the task name, its position in the list and its status. Small terminals
 use a compact, borderless view. The parent keeps running, and opening the
@@ -44,8 +55,9 @@ preview does not attach to or resize the child.
 
 | Where | Default keys | Action |
 | --- | --- | --- |
-| Empty prompt | ↓ | Select the first task. ↑ still recalls prompt history. |
+| Empty prompt | ↓ | Select the first task or the history row. ↑ still recalls prompt history. |
 | Task list | ↑ / ↓ | Move between tasks. ↑ above the first row returns to the editor. |
+| Earlier in this session | Enter / Esc | Expand and select the first older session / collapse history. |
 | Task list | Enter | Open the selected session. |
 | Live inspector | Type, Enter | Steer this child at the next turn boundary. |
 | Saved inspector | Type, Enter | Resume the saved session with a follow-up. |
@@ -55,14 +67,17 @@ preview does not attach to or resize the child.
 | Inspector or list | Esc | Back one level. Typing in the list also returns to the prompt. |
 
 The list and inspector follow Pi’s selection, submit and cancel bindings.
-The ↓ shortcut from an empty prompt and ← / → to switch tasks stay fixed.
+The empty-prompt shortcut follows `tui.editor.cursorDown` (default ↓).
+The ← / → shortcuts to switch tasks stay fixed.
 
 Live steering uses Pi’s native steering queue through the task bridge, not
 shell keystrokes. “Steering queued” means the child bridge accepted the
 message, not that a running tool was interrupted. If the task finishes
-during typing, confirm with Enter again to resume. A follow-up launches a
-new run against the same saved session, including any later turns. It is
-not a fork. A second active writer to the same session is rejected.
+during typing, confirm with Enter again to resume. If the parent resumes the
+session while you type, confirm again before sending to the new run.
+A follow-up launches a new run against the same saved session, including
+any later turns. It is not a fork. A second active writer to the same
+session is rejected.
 
 Use `/tasks` to open the inspector directly, including with another editor.
 The arrow shortcut requires Pi's CustomEditor or a subclass and stays out of

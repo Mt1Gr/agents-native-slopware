@@ -2,6 +2,7 @@ import { CustomEditor, type ContextUsage, type ExtensionContext, type Theme, key
 import { CURSOR_MARKER, Input, type Markdown, type Terminal, type Text, getKeybindings, isKeyRelease, matchesKey, renderFakeCursor, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { line, type Run } from "./format.ts";
 import { preview } from "./preview.ts";
+import { historyRow, sessionList, visibleRows } from "./taskList.ts";
 
 const minFrameRows = 14;
 // Strip only Pi's cursor delimiters, leaving the grapheme between them intact.
@@ -87,8 +88,8 @@ function highlight(row: string, theme: Theme) {
 }
 
 export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: string) => Promise<string>) {
-  let runs: Run[] = [];
-  let selected: string | undefined;
+  let list = sessionList([],Date.now());
+  let expanded = false;
   let redraw = () => {};
   let viewing = false;
   let close: (() => void) | undefined;
@@ -96,19 +97,23 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
   let restoreCursor: (() => void) | undefined;
 
   function update(items: Run[]) {
-    // Keep active tasks first. Pin selection by ID when completions reorder the list.
-    if (!items.length && !runs.length) return;
-    runs = [...items.filter(r => !r.result), ...items.filter(r => r.result).reverse()];
-    if (selected && !runs.some(r => r.id === selected)) {
-      selected = undefined;
-      restoreCursor?.();
-    }
+    if (!items.length && !list.runs.length) return;
+    // Freeze the expiry cutoff, not the task statuses, while navigating.
+    const expiryReference = list.selected ? list.expiryReference : Date.now();
+    list = sessionList(items,expiryReference,list.selected);
+    if (!list.selected || list.currentCount === list.runs.length) expanded = false;
+    if (!list.selected) restoreCursor?.();
     redraw();
   }
 
+  function leaveList() {
+    list.selected = undefined;
+    update(list.inventory);
+  }
+
   async function inspect() {
-    if (viewing || !runs.length) return;
-    selected ??= runs[0].id;
+    if (viewing || !list.runs.length) return;
+    list.selected ??= list.runs[0].id;
     viewing = true;
     hideCursor();
     try {
@@ -120,16 +125,17 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
         let disposed = false, loading = false, loaded = "";
         let sending = false, notice = "", failed = false;
         const input = new Input({ prompt: "" });
-        let draftStartedLive = false;
+        let draftTarget: Run | undefined;
         close = () => done();
 
         async function submit() {
-          const run = runs.find(r => r.id === selected);
+          const run = list.runs[list.selectionIndex];
           const message = input.getValue().trim();
           if (!run || sending || !message) return;
-          if (run.result && draftStartedLive) {
-            draftStartedLive = false;
-            notice = `Task finished. Press ${keyText("tui.input.submit")} again to resume.`;
+          if (draftTarget && (draftTarget.id !== run.id || (!draftTarget.result && run.result))) {
+            const reason = draftTarget.id !== run.id ? "Run changed" : "Task finished";
+            draftTarget = run;
+            notice = `${reason}. Press ${keyText("tui.input.submit")} again to ${run.result ? "resume" : "steer"}.`;
             tui.requestRender();
             return;
           }
@@ -140,10 +146,10 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
             const id = await send(run, message);
             if (disposed) return;
             input.setValue("");
-            draftStartedLive = false;
+            draftTarget = undefined;
             offset = 0;
-            if (id !== selected) {
-              selected = id;
+            if (id !== run.id) {
+              list.selected = id;
               transcript = []; loaded = "";
               void refresh();
             }
@@ -158,14 +164,14 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
         }
         input.onSubmit = () => { void submit(); };
         async function refresh() {
-          const run = runs.find(r => r.id === selected);
+          const run = list.runs[list.selectionIndex];
           if (!run || loading || disposed) return;
           const key = run.id + ":" + run.result?.state;
           if (run.result && loaded === key) return;
           loading = true;
           try {
-            const body = await preview(run, runs, theme);
-            if (!disposed && run.id === selected) {
+            const body = await preview(run, list.inventory, theme);
+            if (!disposed && run.id === list.selected) {
               transcript = body;
               loaded = key;
             }
@@ -198,9 +204,9 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
             const editing = input.getValue().length > 0;
             if (!editing && (matchesKey(data,"left") || matchesKey(data,"right"))) {
               notice = ""; failed = false;
-              const i = runs.findIndex(r => r.id === selected);
+              const { runs, selectionIndex } = list;
               const step = matchesKey(data,"right") ? 1 : -1;
-              selected = runs[(i + step + runs.length) % runs.length]?.id;
+              list.selected = runs[(selectionIndex + step + runs.length) % runs.length]?.id;
               offset = 0; transcript = []; loaded = "";
               void refresh();
             } else if (keys.matches(data,"tui.select.up")) offset++;
@@ -210,7 +216,7 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
             else if (!editing && matchesKey(data,"home")) offset = limit;
             else if (!editing && matchesKey(data,"end")) offset = 0;
             else {
-              if (!editing) draftStartedLive = !runs.find(r => r.id === selected)?.result;
+              if (!editing) draftTarget = list.runs[list.selectionIndex];
               notice = ""; failed = false;
               input.handleInput(data);
             }
@@ -218,8 +224,8 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
             tui.requestRender();
           },
           render(outerWidth: number) {
-            const i = runs.findIndex(r => r.id === selected);
-            const r = runs[i];
+            const i = list.selectionIndex;
+            const r = list.runs[i];
             if (!r || outerWidth < 6) return [];
             const terminalRows = terminal.rows;
             const framed = outerWidth >= 48 && terminalRows >= minFrameRows;
@@ -237,7 +243,7 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
             const enter = editing || rows < 5 ? action.toLowerCase() : "send";
             const actions = keyHint("tui.input.submit",enter) + separator + keyHint("tui.select.cancel",editing ? "clear" : "back");
             const hint = width < visibleWidth(controls + actions) + 2 ? actions : split(controls,actions,width);
-            const position = `${i+1}/${runs.length}`;
+            const position = `${i+1}/${list.runs.length}`;
             const header = [];
             const footer = [];
             if (!framed && rows >= 4) header.push(compactTitle(r,position,theme,width));
@@ -279,7 +285,11 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
         get width() { return terminal.rows < minFrameRows ? "100%" as const : "76%" as const; },
         minWidth:60, anchor:"center",
       }});
-    } finally { viewing = false; redraw(); }
+    } finally {
+      viewing = false;
+      if (list.selectionIndex >= list.currentCount) expanded = true;
+      redraw();
+    }
   }
 
   ctx.ui.setWidget("pi-tasks", (tui, theme) => {
@@ -288,8 +298,7 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
     // Resizes and programmatic drafts can take focus without a keystroke.
     function yieldToEditor() {
       if (viewing || (tui.terminal.columns >= minWidth && !ctx.ui.getEditorText())) return false;
-      selected = undefined;
-      restoreCursor?.();
+      if (list.selected) leaveList();
       return true;
     }
     function focusedEditor() {
@@ -315,45 +324,58 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
       };
     };
     const unsubscribe = ctx.ui.onTerminalInput(data => {
-      if (!runs.length || viewing || isKeyRelease(data)) return;
+      if (!list.runs.length || viewing || isKeyRelease(data)) return;
       const focus = focusedEditor();
       if (yieldToEditor() || tui.hasOverlay() || !focus || focus.isShowingAutocomplete()) return;
-      const index = runs.findIndex(r => r.id === selected);
+      const { runs, selected, currentCount, selectionIndex } = list;
       const bindings = getKeybindings();
-      if (selected ? bindings.matches(data,"tui.select.down") : matchesKey(data,"down")) {
+      if (bindings.matches(data,selected ? "tui.select.down" : "tui.editor.cursorDown")) {
         if (!selected) hideCursor();
-        selected = runs[Math.min(index + 1,runs.length-1)].id;
+        const next = Math.min(selectionIndex + 1,runs.length-1);
+        list.selected = !expanded && next >= currentCount ? historyRow : runs[next].id;
       } else if (!selected) return;
-      else if (bindings.matches(data,"tui.select.up")) selected = runs[index-1]?.id;
-      else if (bindings.matches(data,"tui.select.cancel")) selected = undefined;
-      else if (bindings.matches(data,"tui.select.confirm")) {
-        void inspect().catch(err => ctx.ui.notify(String(err),"error"));
+      else if (bindings.matches(data,"tui.select.up")) list.selected = runs[selectionIndex-1]?.id;
+      else if (bindings.matches(data,"tui.select.cancel")) {
+        list.selected = expanded ? historyRow : undefined;
+        expanded = false;
+      } else if (bindings.matches(data,"tui.select.confirm")) {
+        if (selected === historyRow) {
+          expanded = true;
+          list.selected = runs[currentCount].id;
+        } else void inspect().catch(err => ctx.ui.notify(String(err),"error"));
       } else {
         // Typing goes straight back to the editor, including the first character.
-        selected = undefined;
-        restoreCursor?.();
-        redraw();
+        leaveList();
         return;
       }
-      if (!selected) restoreCursor?.();
-      redraw();
+      if (!list.selected) leaveList();
+      else redraw();
       return {consume:true};
     });
     return {
       invalidate() {},
       dispose() { restoreCursor?.(); unsubscribe(); redraw = () => {}; },
       render(width: number) {
-        if (!runs.length || width < minWidth) return [];
-        const active = runs.filter(r => !r.result).length;
-        const index = runs.findIndex(r => r.id === selected);
-        const count = index < 0 ? (active ? active + " active" : runs.length + " recent") : (index+1)+"/"+runs.length;
-        const hint = viewing ? "" : index < 0 ? "↓ inspect" : `${selectionKeys()} select · ${keyText("tui.select.confirm")} view · ${keyText("tui.select.cancel")} back`;
-        const label = "Tasks " + count;
-        const rows = [split(active || selected ? label : theme.fg("muted",label),theme.fg("muted",hint),width)];
+        const { runs, activeCount, currentCount, selected, selectionIndex } = list;
+        if (width < minWidth) return [];
+        if (!selected) {
+          // Reserve one line so even the first launch leaves the prompt in place.
+          if (!currentCount) return [""];
+          let summary = activeCount ? `Tasks ${activeCount} active` : theme.fg("muted",`Tasks ${currentCount} recent`);
+          const warnings = runs.slice(0,activeCount).filter(run => run.attention).length;
+          if (warnings) summary += theme.fg("warning",` · ! ${warnings} ${warnings === 1 ? "alert" : "alerts"}`);
+          const down = keyText("tui.editor.cursorDown");
+          const hint = down ? `${down === "down" ? "↓" : down} inspect` : "/tasks";
+          return [split(summary,theme.fg("muted",hint),width)];
+        }
+        const total = expanded || viewing ? runs.length : currentCount;
+        const label = selected === historyRow ? "Tasks" : `Tasks ${selectionIndex+1}/${total}`;
+        const action = selected === historyRow ? "open" : "view";
+        const hint = `${selectionKeys()} select · ${keyText("tui.select.confirm")} ${action} · ${keyText("tui.select.cancel")} back`;
+        const rows = [split(label,viewing ? "" : theme.fg("muted",hint),width)];
         const max = Math.min(4,Math.max(1,Math.floor(tui.terminal.rows/6)));
-        const start = Math.max(0,index-max+1);
-        const visible = runs.slice(start,index < 0 ? Math.min(active,max) : start+max);
-        if (!visible.length) return rows;
+        const window = visibleRows(list,expanded || viewing,max);
+        const visible = window.filter(r => r !== historyRow);
         const third = Math.floor(width / 3);
         const states = visible.map(r => status(r,theme,third));
         // Allow compact warnings more than a third, leaving six name cells and the gutters.
@@ -363,12 +385,17 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
         const modelWidth = width < 32 ? 0 : Math.min(third,width - stateWidth - 12,Math.max(...models.map(s => visibleWidth(s))));
         const nameWidth = width - 4 - stateWidth - (modelWidth ? modelWidth + 2 : 0);
         for (const [i,r] of visible.entries()) {
-          const current = r.id === selected;
-          const prefix = current ? theme.fg("accent","› ") : "  ";
+          const chosen = r.id === selected;
+          const prefix = chosen ? theme.fg("accent","› ") : "  ";
           const name = cell(theme.bold(line(r.name)),nameWidth);
           const model = modelWidth ? "  " + theme.fg("muted",cell(models[i],modelWidth,true)) : "";
           const row = prefix + name + "  " + cell(states[i],stateWidth) + model;
-          rows.push(current ? highlight(row,theme) : row);
+          rows.push(chosen ? highlight(row,theme) : row);
+        }
+        if (window.includes(historyRow)) {
+          const prefix = selected === historyRow ? "› " : "  ";
+          const row = cell(prefix + theme.fg("muted",`▸ Earlier in this session (${runs.length-currentCount})`),width);
+          rows.push(selected === historyRow ? highlight(row,theme) : row);
         }
         return rows;
       }
@@ -378,13 +405,9 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
   return {
     update,
     async open() {
-      if (!runs.length) return ctx.ui.notify("No tasks in this session.", "info");
+      if (!list.runs.length) return ctx.ui.notify("No tasks in this session.", "info");
       try { await inspect(); }
-      finally {
-        selected = undefined;
-        restoreCursor?.();
-        redraw();
-      }
+      finally { leaveList(); }
     },
     dispose() { close?.(); ctx.ui.setWidget("pi-tasks",undefined); }
   };

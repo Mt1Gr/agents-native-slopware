@@ -1,6 +1,7 @@
 import { open } from "node:fs/promises";
 import { getMarkdownTheme, parseSessionEntries, type Theme } from "@earendil-works/pi-coding-agent";
 import { Markdown, Text, truncateToWidth } from "@earendil-works/pi-tui";
+import { sessionFile } from "../runtime/runs.ts";
 import { clean, line, type Run } from "./format.ts";
 
 // Read only a bounded tail, never open the child's session for writing. Resuming
@@ -23,7 +24,7 @@ function fromParent(run: Run) {
 }
 
 export async function preview(r: Run, runs: Run[], theme: Theme) {
-  const file = r.pulse?.file ?? r.resume;
+  const file = sessionFile(r);
   const tail = file ? await history(file).catch(() => undefined) : undefined;
   const markdown = getMarkdownTheme();
   const muted = (text: string) => new Text(clean(text), 0, 0, content => theme.fg("muted",content));

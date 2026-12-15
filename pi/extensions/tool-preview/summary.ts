@@ -1,0 +1,87 @@
+import { homedir } from "node:os";
+import { basename, resolve, sep } from "node:path";
+import type { Theme } from "@earendil-works/pi-coding-agent";
+
+type Task = { id: string; name: string; state: string };
+export type Activity = {
+  actions?: { name: string; path?: string }[];
+  tasks?: Task[];
+  wait?: { key: string; labels: string[] };
+};
+
+const nouns = new Map([
+  ["bash", "command"], ["powershell", "command"], ["grep", "search"], ["find", "search"],
+  ["web_search", "search"], ["web_fetch", "page"], ["ls", "listing"],
+]);
+
+// Resolve once per result, never during redraw. Avoid filesystem lookups for old sessions.
+export function groupAction(name: string, cwd: string, path?: string) {
+  if ((name !== "edit" && name !== "write") || !path || path.startsWith("file://")) return {name};
+  const absolute = path.startsWith("~/") || path.startsWith("~" + sep)
+    ? resolve(homedir(), path.slice(2)) : resolve(cwd, path);
+  return {name, path:absolute};
+}
+
+function countLabel(n: number, noun: string) {
+  const plural = noun === "search" ? "searches" : `${noun}s`;
+  return `${n} ${n === 1 ? noun : plural}`;
+}
+
+function actionLabels(rows: Activity[], theme: Pick<Theme, "fg">) {
+  const counts = new Map<string, number>();
+  const files = new Set<string>();
+  let knownFiles = true;
+  for (const row of rows) {
+    for (const {name,path} of row.actions ?? []) {
+      const noun = nouns.get(name) ?? name;
+      counts.set(noun, (counts.get(noun) ?? 0) + 1);
+      if (name !== "edit" && name !== "write") continue;
+      if (path) files.add(path);
+      else knownFiles = false;
+    }
+  }
+  const muted = (text: string) => theme.fg("muted", text);
+  // Only name files when every mutation has a complete, successful target.
+  if (knownFiles && files.size) {
+    const verb = counts.has("edit") && counts.has("write") ? "Changed" : counts.has("edit") ? "Edited" : "Wrote";
+    const labels = [muted(`${verb} ${countLabel(files.size, "file")}`)];
+    if (files.size <= 2) {
+      const names = [...files].map(path => basename(path));
+      if (new Set(names).size === files.size && names.every(n => !n.includes(","))) {
+        labels.unshift(muted(`${verb} `) + theme.fg("accent", names.join(", ")));
+      }
+    }
+    return labels;
+  }
+  if (!counts.size) return [];
+  const parts = [];
+  for (const noun of new Set(["edit", "write", "read", "command", ...counts.keys()])) {
+    const n = counts.get(noun);
+    if (n) parts.push(muted(countLabel(n, noun)));
+  }
+  return [parts.join(theme.fg("dim", " · ")), muted(countLabel(rows.length, "call"))];
+}
+
+// Candidates are ordered by preference. Active work must survive every fallback.
+export function groupLabels(rows: Activity[], theme: Pick<Theme, "fg">) {
+  const labels = actionLabels(rows, theme);
+  const tasks = new Map<string, Task>();
+  for (const row of rows) for (const task of row.tasks ?? []) tasks.set(task.id, task);
+  if (!tasks.size) return labels;
+
+  const muted = (text: string) => theme.fg("muted", text);
+  const sep = theme.fg("dim", " · ");
+  const latest = [...tasks.values()];
+  const full = latest.map(t => muted(`${t.name} ${t.state}`)).join(sep);
+  const active = latest.filter(t => t.state === "running" || t.state === "starting");
+  const state = new Set(active.map(t => t.state)).size === 1 ? active[0].state : "active";
+  const compact = active.length ? muted(`${active.length} ${state}`) : muted(countLabel(tasks.size, "task"));
+  const last = rows.at(-1)!;
+  if (!labels.length && last.wait && last.tasks?.length === tasks.size) {
+    const checks = rows.filter(row => row.wait?.key === last.wait?.key).length;
+    if (checks > 1) return [...last.wait.labels.map(status => muted(`${checks} checks · ${status}`)), compact];
+  }
+  if (!labels.length) return [full, compact];
+  if (active.length) return [labels[0] + sep + full, ...labels.map(label => compact + sep + label), compact];
+  return labels.flatMap(label => [label + sep + full, label]);
+}

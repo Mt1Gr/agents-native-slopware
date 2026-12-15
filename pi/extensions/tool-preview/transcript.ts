@@ -1,14 +1,13 @@
-import { AssistantMessageComponent, ToolExecutionComponent, type CodemodeToolDetails, type ExtensionUIContext } from "@earendil-works/pi-coding-agent";
+import { AssistantMessageComponent, ToolExecutionComponent, type ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { Container, ScrollView, type Component, type TUI } from "@earendil-works/pi-tui";
 
-export type Action = Pick<CodemodeToolDetails["calls"][number], "name" | "args" | "status">;
-export type Row = {
-  actions?: Action[];
-  wait?: { key: string; labels: string[] };
+import type { Activity } from "./summary.ts";
+
+export type Row = Activity & {
   failures: number;
   saved?: string;
   label?: (width: number) => string;
-  detail?: Component;
+  detail?: { view: Component; includesTitle: boolean };
   group?: Row[];
   open?: boolean;
   globalExpanded?: boolean;
@@ -46,8 +45,9 @@ function groupRows(children: Component[]) {
     if (row && child instanceof ToolExecutionComponent) {
       row.host = child;
       row.group = undefined;
-      if (row.actions?.length || row.wait) {
-        if (run[0]?.wait?.key !== row.wait?.key) finish();
+      if (row.actions || row.tasks) {
+        const previous = run.at(-1)?.wait;
+        if (previous && row.wait && previous.key !== row.wait.key) finish();
         run.push(row);
         continue;
       }

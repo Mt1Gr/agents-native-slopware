@@ -2,13 +2,29 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {resolve} from "node:path";
 import toolPreview, {eligible} from "../../extensions/tool-preview/index.ts";
+import {groupAction, groupLabels} from "../../extensions/tool-preview/summary.ts";
+
+test("group summaries distinguish same-named files and keep only current active tasks", () => {
+  const theme = {fg: (_, text) => text};
+  const write = path => groupAction("write",process.cwd(),path);
+  const files = {actions:[write("a/report"),write("b/report"),write("./a/report")]};
+  const task = (id,state) => ({tasks:[{id,name:id,state}]});
+  const rows = [files,task("one","starting")];
+  assert.deepEqual(groupLabels(rows,theme),["Wrote 2 files · one starting","1 starting · Wrote 2 files","1 starting"]);
+  rows.push(task("two","running"));
+  assert.equal(groupLabels(rows,theme).at(-1),"2 active");
+  rows.push(task("one","completed"));
+  assert.equal(groupLabels(rows,theme).at(-1),"1 running");
+  rows.push(task("two","completed"));
+  assert.equal(groupLabels(rows,theme).at(-1),"Wrote 2 files");
+});
 
 function render(calls, isError = false, durationMs) {
   let resolve;
   toolPreview({on() {}, registerToolRenderer(renderer) { resolve = renderer; }});
   const renderer = resolve("codemode", () => ({renderCall() {}, renderResult() {}}));
   const theme = {fg: (_, text) => text, bold: text => text};
-  const ctx = {state:{},args:{},isPartial:false,expanded:false,outputPad:0,isError,durationMs};
+  const ctx = {cwd:process.cwd(),state:{},args:{},isPartial:false,expanded:false,outputPad:0,isError,durationMs};
   renderer.renderCall(ctx.args,theme,ctx);
   return renderer.renderResult({details:{calls},content:[]}, {}, theme, ctx);
 }
@@ -89,7 +105,7 @@ test("extension previews keep warnings visible and private payloads behind expan
     toolPreview({on() {}, getAllTools:()=>[{name,sourceInfo:{path}}], registerToolRenderer(fn) {renderer = fn;}});
     const tool = renderer(name,()=>({renderCall(){},renderResult(){}}));
     const theme = {fg:(_,text)=>text, bold:text=>text};
-    const ctx = {state:{},args,isPartial:false,expanded:false,outputPad:0,isError:false};
+    const ctx = {cwd:process.cwd(),state:{},args,isPartial:false,expanded:false,outputPad:0,isError:false};
     tool.renderCall(args,theme,ctx);
     const result = tool.renderResult({details,content:[{type:"text",text}]},{},theme,ctx);
     return result.render(width).join("\n");

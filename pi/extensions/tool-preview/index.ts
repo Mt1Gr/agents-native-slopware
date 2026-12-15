@@ -5,7 +5,8 @@ import { createEditToolDefinition, createReadToolDefinition, createWriteToolDefi
 import { Box, Container, HStack, MouseRegion, Text, TruncatedText, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type TUI } from "@earendil-works/pi-tui";
 import { homedir } from "node:os";
 import { extensionPaths, extensionPreview, line } from "./extensions.ts";
-import { anchor, mountTranscript, type Action, type Row } from "./transcript.ts";
+import { groupAction, groupLabels } from "./summary.ts";
+import { anchor, mountTranscript, type Row } from "./transcript.ts";
 
 type Call = CodemodeToolDetails["calls"][number];
 type Result = Parameters<NonNullable<ToolRenderers["renderResult"]>>[0];
@@ -22,7 +23,7 @@ export function eligible(result: Result) {
 
 const verbs = new Map([["edit", "Edited"], ["write", "Wrote"], ["read", "Read"], ["bash", "Ran"]]);
 
-function target(call: Action) {
+function target(call: Call) {
   // Pi's argument preview may end in the middle of a JSON string.
   let args;
   try { args = JSON.parse(call.args); } catch { return; }
@@ -40,7 +41,7 @@ function safeTarget(name: string, args: unknown) {
   return value;
 }
 
-function actionLabels(calls: Action[], theme: Theme) {
+function actionLabels(calls: Call[], theme: Theme) {
   const title = (text: string) => theme.fg("toolTitle", text);
   if (!calls.length) return [title("1 script")];
   const counts = new Map<string, number>();
@@ -203,11 +204,9 @@ function groupView(row: Row, view: Component, theme: Theme, pad: number, refresh
       if (members[0] !== row) return [];
       list.clear();
       const failures = members.reduce((n,r) => n + r.failures, 0);
-      const mark = theme.fg("accent", row.open ? "▾ " : "▸ ") + (failures ? theme.fg("error", theme.bold(`${failures} failed`)) + theme.fg("dim", " · ") : "");
+      const mark = theme.fg("muted", row.open ? "▾ " : "▸ ") + (failures ? theme.fg("error", theme.bold(`${failures} failed`)) + theme.fg("dim", " · ") : "");
       const saved = members.some(r => r.saved) ? theme.fg("muted", " · output saved") : "";
-      const latest = members.at(-1)!.wait;
-      const labels = latest ? latest.labels.map(status => theme.fg("toolTitle", `${members.length} checks · ${status}`))
-        : actionLabels(members.flatMap(r => r.actions!), theme);
+      const labels = groupLabels(members, theme);
       const [header] = summaryLine(labels, mark, saved)(Math.max(1,width-2*pad));
       list.addChild(new MouseRegion(new TruncatedText(header,pad), event => {
         if (event.type !== "click" || event.button !== "left") return;
@@ -225,13 +224,16 @@ function groupView(row: Row, view: Component, theme: Theme, pad: number, refresh
       }));
       if (row.open) for (const member of members) {
         const item = new Container();
-        const title = member.label!(Math.max(1,width-2*(pad+2)));
-        item.addChild(new TruncatedText(member.detail ? title.replace("▸", "▾") : title, pad+2));
-        if (member.detail) item.addChild(member.detail);
+        if (!member.detail?.includesTitle) {
+          const title = member.label!(Math.max(1,width-2*pad-2));
+          const guide = theme.fg("dim", "│ ");
+          item.addChild(new TruncatedText(guide + (member.detail ? title.replace("▸", "▾") : title), pad));
+        }
+        if (member.detail) item.addChild(member.detail.view);
         list.addChild(new MouseRegion(item, event => {
           if (event.type !== "click" || event.button !== "left") return;
           member.host?.setExpanded(!member.detail);
-          if (member.detail) anchor(tui,event.screenY,member.detail.render(width).length);
+          if (member.detail) anchor(tui,event.screenY,member.detail.view.render(width).length);
           return {handled:true};
         }));
       }
@@ -324,12 +326,26 @@ export default function toolPreview(pi: ExtensionAPI) {
           return ctx.lastComponent instanceof Container ? ctx.lastComponent : new Container();
         }
         if (expanded && row.open) {
-          view.addChild(detail);
-          row.detail = view;
+          if (name === "read") {
+            // Pi's expanded read header already includes the range and wraps long paths.
+            const read = new Container();
+            read.addChild(state.toolPreviewCall);
+            read.addChild(detail);
+            const pad = " ".repeat(ctx.outputPad);
+            row.detail = {includesTitle:true, view:{
+              invalidate: () => read.invalidate(),
+              render: width => read.render(Math.max(1,width-2*pad.length-4)).map((line,i) =>
+                truncateToWidth(pad + theme.fg("dim", i ? "│   " : "│ ▾ ") + line, width)),
+            }};
+          } else {
+            view.addChild(detail);
+            row.detail = {view, includesTitle:false};
+          }
           return new Container();
         }
         row.detail = undefined;
         row.actions = undefined;
+        row.tasks = undefined;
         row.wait = undefined;
         row.saved = undefined;
         row.failures = Number(ctx.isError);
@@ -341,7 +357,8 @@ export default function toolPreview(pi: ExtensionAPI) {
             row.saved = (result.details as CodemodeToolDetails).fullOutputPath;
           }
           if (calls && !ctx.isError && calls.every(c => verbs.has(c.name))) {
-            row.actions = calls;
+            row.actions = calls.length ? calls.map(c => groupAction(c.name, ctx.cwd,
+              c.status === "ok" && (c.name === "edit" || c.name === "write") ? target(c) : undefined)) : [{name:"script"}];
             row.failures = calls.filter(c => c.status === "error").length;
             const singleFailure = calls.length === 1 && row.failures === 1;
             const status = singleFailure ? theme.fg("error", "✗ ") : row.failures ? theme.fg("error", `✗ ${row.failures} failed · `) : "";
@@ -360,14 +377,17 @@ export default function toolPreview(pi: ExtensionAPI) {
             const label = summaryLine([info.text, ...info.shorter ?? []].map(text => theme.fg("toolTitle", line(text))), mark);
             render = label;
             row.wait = info.wait;
+            row.tasks = info.tasks;
+            if (!info.warning && (name === "web_search" || name === "web_fetch")) {
+              row.actions = [{name}];
+            }
             row.label = width => label(width)[0];
           }
         } else if (!ctx.isPartial && !owner) {
           const direct = expanded ? undefined : directPreview(name, result, theme, ctx);
           render = direct;
-          const args = ctx.args as Record<string, unknown>;
-          if (direct && verbs.has(name) && !(name === "read" && (args.offset || args.limit))) {
-            row.actions = [{name, status:ctx.isError ? "error" : "ok", args:JSON.stringify({path:args.path ?? args.file_path})}];
+          if (direct) {
+            row.actions = [groupAction(name, ctx.cwd, safeTarget(name, ctx.args))];
             row.label = width => direct(width)[0];
           }
         }

@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { resolve } from "node:path";
+import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 
 const preview = resolve(import.meta.dirname, "../../extensions/tool-preview/index.ts");
@@ -61,6 +62,79 @@ function readBatch(request, calls) {
     function:{name:args.code ? "codemode" : "read",arguments:JSON.stringify(args)}})),true);
 }
 
+test("mixed history folds across web, ranged reads and review, keeping warnings separate", async t => {
+  const extensions = [preview, ...["web","subagents"].map(name => resolve(import.meta.dirname,`../../extensions/${name}/index.ts`))];
+  const s = await session(t,{fullscreen:true,settings:{extensions,codemode:{mode:"on"}}});
+  // Replay offline so the real Web renderer runs without a search provider.
+  s.request.say("Ready for replay.");
+  await s.see(/Ready for replay/);
+  const assistant = s.entries().find(e => e.message?.role === "assistant").message;
+  const history = SessionManager.create(s.pi.dir,globSync(s.pi.dir+"/sessions/*")[0]);
+  const task = {name:"review-provision",id:"review",model:"fixture/fake"};
+  const tools = [
+    ["bash",{command:"ls scripts"}],
+    ["read",{path:"scripts/check.sh",offset:2,limit:1}],
+    ["bash",{command:"grep preflight scripts/check.sh"}],
+    ["web_search",{query:"connector docs"},{count:3,provider:"exa"}],
+    ["web_fetch",{url:"https://example.org"},{title:"Connector guide",returnedChars:10,totalChars:50}],
+    ["write",{path:"issue.py",content:""}],
+    ["task",{...task,prompt:"Review"},{...task,state:"starting"}],
+    ["read",{path:"record_edit.py",offset:918,limit:2}],
+    ["write",{path:"run.py",content:""}],
+    ["task_status",{action:"list"},[{...task,state:"completed"}]],
+    ["task_status",{action:"list"},[{...task,id:"other",name:"deploy",state:"failed"}]],
+    ["write",{path:"one/config.ts",content:""}],
+    ["write",{path:"two/config.ts",content:""}],
+  ];
+  history.appendMessage({role:"user",content:"Review setup",timestamp:Date.now()});
+  for (const [index,[name,args,details]] of tools.entries()) {
+    const id = `call_${index}`;
+    history.appendMessage({...assistant,stopReason:"toolUse",timestamp:Date.now(),
+      content:[{type:"toolCall",name,id,arguments:args}]});
+    history.appendMessage({role:"toolResult",toolName:name,toolCallId:id,details,isError:false,
+      content:[{type:"text",text:`output-${index}`}],timestamp:Date.now()});
+  }
+  s.tm("new-window","pi","--model","fixture/fake","--session",history.getSessionId());
+  s.resize(96);
+  const closed = await s.see(/▸ Wrote 2 files/,"mixed-history");
+  assert.deepEqual(closed.match(/[▸✗] .*/g),["▸ Wrote issue.py, run.py · review-provision completed","✗ failed · deploy","▸ Wrote 2 files"]);
+  s.click(/▸ Wrote issue/);
+  const list = await s.see(/▾ Wrote issue/);
+  assert.equal(list.match(/│ ▸/g).length,10);
+  assert.match(list,/3 results · exa · connector docs\n │ ▸ Excerpt 10\/50 · Connector guide/);
+  s.click(/▸ read record_edit/);
+  const expanded = await s.see(/output-7/,"mixed-read");
+  assert.doesNotMatch(expanded,/output-1\b/);
+  assert.equal(expanded.match(/read record_edit\.py:918-919/g).length,1);
+  s.resize(36);
+  const narrow = await s.see(/▾ Wrote issue\.py, run\.py\n[\s\S]*output-7/,"mixed-narrow");
+  assert.match(narrow,/✗ failed · deploy/);
+});
+
+test("a narrow summary keeps a running child visible and counts path aliases once", async t => {
+  const extensions = [preview,resolve(import.meta.dirname,"../../extensions/subagents/index.ts")];
+  const s = await session(t,{fullscreen:true,settings:{extensions,codemode:{mode:"on"}}});
+  const path = "review_report.json";
+  s.request.call("write",{path,content:"one"});
+  (await s.pi.tool()).call("write",{path:`./${path}`,content:"two"});
+  (await s.pi.tool()).call("codemode",{code:`await tools.write({path:${JSON.stringify(resolve(s.pi.dir,path))},content:"three"})`});
+  const next = await s.pi.tool();
+  assert.equal(readFileSync(resolve(s.pi.dir,path),"utf8"),"three");
+  next.call("task",{name:"review-provision",prompt:"REVIEW_REPORT"});
+  const started = await s.pi.tool();
+  const review = await s.pi.input("REVIEW_REPORT");
+  started.call("task_status",{action:"list"});
+  const running = await s.pi.tool();
+  const wide = await s.see(/review-provision running/,"running-wide");
+  assert.match(wide,/▸ Wrote review_report\.json · review-provision running/);
+  s.resize(36);
+  await s.see(/▸ 1 running · Wrote 1 file\n/,"running-narrow");
+  review.say("Reviewed.");
+  running.call("task_status",{action:"wait-all",ids:[JSON.parse(started.input).id]});
+  (await s.pi.tool()).say("Review finished.");
+  assert.match(await s.see(/Review finished/),/▸ Wrote review_report\.json\n/);
+});
+
 test("a task wake opens independently of global expansion", async t => {
   const extensions = [preview,resolve(import.meta.dirname,"../../extensions/subagents/index.ts")];
   const s = await session(t,{fullscreen:true,settings:{extensions,codemode:{mode:"on"}}});
@@ -110,10 +184,10 @@ test("task checks fold by run set and stay inspectable across Intercom and reloa
   for (const reload of [false,true]) {
     if (reload) s.press("/reload","Enter");
     const screen = await s.see(reload ? /Reloaded keybindings/ : /Both agents finished/,"tasks");
-    assert.match(screen,/▸ Started emulator-test.*\s+▸ Started emulator-review.*\s+▸ 2 checks · emulator-test completed · emulator-review running\s+▸ Sent · emulator-review\s+▸ 2 checks · emulator-test completed · emulator-review completed\s+▸ wait-all · emulator-review completed/);
+    assert.match(screen,/▸ 2 checks · emulator-test completed · emulator-review running\s+▸ Sent · emulator-review\s+▸ 2 checks · emulator-test completed · emulator-review completed\s+▸ wait-all · emulator-review completed/);
     assert.ok(!screen.includes(a.id) && !screen.includes("Return findings now."));
     s.click(/▸ 2 checks/,true);
-    await s.see(/▾ 2 checks.*\s+▸ wait-any.*\s+▸ wait-any/,"checks");
+    await s.see(/▾ 2 checks.*\s+│ ▸ Started emulator-test.*\s+│ ▸ Started emulator-review.*\s+│ ▸ wait-any.*\s+│ ▸ wait-any/,"checks");
     s.click(/▸ wait-any/,true);
     await s.see(/▾ wait-any[\s\S]*Tests\s+passed\./,"check-output");
     s.click(/▾ 2 checks/);
@@ -158,7 +232,7 @@ test("adjacent direct and Code Mode reads fold together live and on reload", asy
       assert.match(script.resultHtmlExpanded,/contents-gamma/);
     }
     s.click(group);
-    const list = await s.see(/▾ 4 reads\n   ▸ read alpha\n   ▸ read beta\n   ▸ codemode · 2 reads/,"read-list");
+    const list = await s.see(/▾ 4 reads\n │ ▸ read alpha\n │ ▸ read beta\n │ ▸ codemode · 2 reads/,"read-list");
     assert.doesNotMatch(list,/contents-/);
     s.click(/▸ read beta/);
     assert.doesNotMatch(await s.see(/contents-beta/,"read-details"),/contents-alpha|contents-gamma/);
@@ -191,7 +265,7 @@ test("a saved Code Mode result and a failed shell stay compact between replies",
     assert.match(screen,/Inspect the project\.\s+▸ 2 reads · output saved\s+Check the command\.\s+▸ 1 failed · 2 commands\s+Checks finished/);
     assert.doesNotMatch(screen,/long-log|failure-marker|Thinking\.\.\.|read marker/);
     s.click(group);
-    await s.see(/▸ ✗ exit 2 \$ echo failure-marker; exit 2\n   ▸ \$ echo first …/);
+    await s.see(/▸ ✗ exit 2 \$ echo failure-marker; exit 2\n │ ▸ \$ echo first …/);
     s.click(/▸ ✗ exit 2/);
     assert.doesNotMatch(await s.see(/Command exited with code 2/),/long-log|read marker/);
     s.click(/▾ 1 failed/);
@@ -214,10 +288,11 @@ test("caught edits never claim success and narrow groups prioritize saved output
   await s.call('// @options: {"max_output_tokens": 100}\nawait tools.write({path:"development-settings.json",content:"{}"}); text("log".repeat(2000))');
   s.request.say("Check complete.");
   const wide = await s.see(/Check complete/,"failed-edit");
-  assert.match(wide,/▸ 1 failed · 1 edit · Wrote development-settings\.json · output saved/);
+  assert.match(wide,/▸ 1 failed · 1 edit · 1 write · output saved/);
   s.click(/▸ 1 failed/);
   const list = await s.see(/▾ 1 failed/);
   assert.match(list,/▸ codemode · ✗ Edit failed: missing\.json/);
+  assert.match(list,/▸ codemode · Wrote development-settings\.json · output saved/);
   assert.doesNotMatch(list,/Edited missing/);
   s.resize(58);
   await s.see(/▾ 1 failed · 1 edit · 1 write · output saved/,"failed-edit-narrow");
@@ -236,7 +311,7 @@ test("a tall result keeps its disclosure visible and closes back to the list", a
   const opened = await s.see(/▾ ✗ exit 7 \$ seq 1 100; exit 7[\s\S]*\n +1\n +2\n +3\n/);
   assert.doesNotMatch(opened,/▸ \$ echo next/);
   s.click(/▾ ✗ exit 7/);
-  await s.see(/▸ ✗ exit 7 \$ seq 1 100; exit 7\n   ▸ \$ echo next/);
+  await s.see(/▸ ✗ exit 7 \$ seq 1 100; exit 7\n │ ▸ \$ echo next/);
 });
 
 test("write previews name the file Pi actually wrote when paths conflict", async t => {
@@ -245,12 +320,12 @@ test("write previews name the file Pi actually wrote when paths conflict", async
   (await s.pi.tool()).call("codemode",{code:'await tools.write({path:"nested",file_path:"decoy",content:"marker"})'});
   (await s.pi.tool()).call("read",{path:"nested",file_path:"decoy"});
   (await s.pi.tool()).say("Finished writes.");
-  assert.match(await s.see(/Finished writes/),/▸ 2 writes · 1 read/);
-  s.click(/▸ 2 writes/);
-  const screen = await s.see(/▾ 2 writes/);
+  assert.match(await s.see(/Finished writes/),/▸ Wrote direct, nested/);
+  s.click(/▸ Wrote direct/);
+  const screen = await s.see(/▾ Wrote direct/);
   for (const path of ["direct","nested"]) assert.equal(readFileSync(resolve(s.pi.dir,path),"utf8"),"marker");
   assert.ok(!existsSync(resolve(s.pi.dir,"decoy")));
-  assert.match(screen,/▸ write direct\s+▸ codemode · Wrote nested/);
+  assert.match(screen,/▸ write direct\s+│ ▸ codemode · Wrote nested/);
   assert.match(screen,/▸ read nested/);
   s.press("C-o");
   assert.doesNotMatch(await s.see(/Tool output: expanded/),/\b(?:write|read) decoy/);
@@ -276,23 +351,24 @@ test("read headers retain Pi's ranges and labels, and the group obeys the config
   }
   readBatch(q,[{path:"sample.ts"},{path:"sample.ts"}]);
   (await s.pi.tool()).say("Checked ranges.");
-  const screen = await s.see(/Checked ranges/);
-  assert.match(screen,/^▸ read sample.ts:2-3$/m);
-  assert.match(screen,/^▸ \[skill\] demo:2-3 \(ctrl\+o to expand\)$/m);
-  assert.match(screen,/^▸ read resource AGENTS.md:2-3 \(ctrl\+o to expand\)$/m);
-  assert.match(screen,/^▸ 2 reads$/m);
+  assert.match(await s.see(/Checked ranges/),/^▸ 5 reads$/m);
+  s.click(/▸ 5 reads/);
+  const screen = await s.see(/▾ 5 reads/);
+  assert.match(screen,/^│ ▸ read sample.ts:2-3$/m);
+  assert.match(screen,/^│ ▸ \[skill\] demo:2-3 \(ctrl\+o to expand\)$/m);
+  assert.match(screen,/^│ ▸ read resource AGENTS.md:2-3 \(ctrl\+o to expand\)$/m);
   writeFileSync(resolve(s.pi.dir,"keybindings.json"),JSON.stringify({"app.tools.expand":"f8"}));
   s.press("/reload","Enter");
-  const hint = /▸ 2 reads$/m;
+  const hint = /▸ 5 reads$/m;
   await s.see(hint,"read-hints");
   s.press("F8");
   await s.see(/Tool output: expanded/);
   s.click(/read sample.ts$/);
   await s.see(/▸ read sample.ts$/m);
   s.click(/^read sample.ts$/);
-  await s.see(hint);
-  s.click(hint);
-  await s.see(/▾ 2 reads\s+▸ read sample.ts\s+▸ read sample.ts/);
+  await s.see(/▸ 2 reads/);
+  s.click(/▸ 2 reads/);
+  await s.see(/▾ 2 reads\s+│ ▸ read sample.ts\s+│ ▸ read sample.ts/);
   s.press("F8");
   assert.match(await s.see(/Tool output: collapsed/),hint);
 });
@@ -329,8 +405,8 @@ test("disable Tool Preview, reload and continue with the original results", asyn
   (await s.pi.tool()).call("codemode",{code:'text(await tools.read({path:"answer.txt"}))'});
   const result = await s.pi.tool();
   result.say("Checked the answer.");
-  const bullets = /▸ write answer.txt\s+▸ edit answer.txt\s+▸ read answer.txt\s+▸ \$ cat answer.txt\s+▸ codemode · Read answer.txt/;
-  const group = /▸ Edited answer.txt · Wrote answer.txt · 2 reads · 1 command/;
+  const bullets = /▸ write answer.txt\s+│ ▸ edit answer.txt\s+│ ▸ read answer.txt\s+│ ▸ \$ cat answer.txt\s+│ ▸ codemode · Read answer.txt/;
+  const group = /▸ Changed answer.txt/;
   assert.match(await s.see(/Checked the answer/,"direct-tools"),group);
   s.click(group);
   await s.see(bullets);
@@ -373,7 +449,7 @@ test("review: accepted approval separates prior, approved and later scripts", as
   await s.call('text("after")');
   s.request.say("Approval complete.");
   const screen = await s.see(/Approval complete/,"accepted");
-  assert.match(screen,/▸ 1 script[\s\S]*▸ 1 script[\s\S]*Warning: Approval pending[\s\S]*▸ 1 script/);
+  assert.match(screen,/▸ 2 scripts[\s\S]*Warning: Approval pending[\s\S]*▸ 1 script/);
 });
 
 test("review: caught failure visible before parallel sibling finishes", async t => {
@@ -489,7 +565,7 @@ test("Code Mode distinguishes mixed outcomes, script failures and a successful r
   assert.equal(results[1].isError,true);
   const mixed = /codemode +[\d.<]+s\n +✗ bash  sh test\.sh\n +… 1 other success/;
   assert.match(screen,mixed);
-  assert.match(screen,/✗ Script failed[\s\S]*▸ Wrote test\.sh · 1 command/);
+  assert.match(screen,/✗ Script failed[\s\S]*▸ Wrote test\.sh/);
   assert.doesNotMatch(screen,/config\.json|failing-test|missing configuration/);
   for (const row of [/… 1 other success/, /✗ bash  sh test/]) {
     s.click(row);
@@ -519,7 +595,7 @@ test("native: paused duplicate ID cannot report a second success", async t => {
   assert.equal(s.entries().filter(e=>e.message?.role==="toolResult").length,1);
   q.toolDelta([{index:0,function:{arguments:args.slice(-3)}}],true);
   (await s.pi.tool()).say("Both complete.");
-  assert.match(await s.see(/Both complete/),/▸ Wrote expiry.ts[\s\S]*▸ 1 script/);
+  assert.deepEqual((await s.see(/Both complete/)).match(/▸ .*/g),["▸ Wrote expiry.ts"]);
   s.press("C-o");
   assert.match(await s.see(/Tool output: expanded/),/✓ write[\s\S]*still streaming/);
 });
@@ -547,7 +623,7 @@ for (const stock of [true,false]) test(`${stock ? "stock" : "tool-preview"}: com
   for (let i=0;i<3;i++) assert.match(await s.call(`text("sample-${i}")`),/Script completed/);
   s.request.say("Redraw check complete.");
   const screen = await s.see(/Redraw check complete/);
-  if (!stock) assert.equal(screen.match(/▸ 1 script/g)?.length,3);
+  if (!stock) assert.match(screen,/▸ 1 command · 3 scripts/);
   const before = readFileSync(log,"utf8");
   await sleep(2100);
   const idle = readFileSync(log,"utf8").slice(before.length);
@@ -607,10 +683,9 @@ for (const fixture of ["first", "last"]) test(`late checkpoint with fixture ${fi
   s.press("C-o");
   s.press("/reload","Enter");
   const replay = await s.see(/Reloaded keybindings/,"late-replay");
-  assert.match(replay,/▸ 1 script[\s\S]*Review checkpoint[\s\S]*▸ 1 script[\s\S]*▸ 1 script/);
-  assert.equal(live.match(/▸ 1 script/g)?.length,3);
-  assert.equal(live.split("Review checkpoint")[0].match(/▸ 1 script/g)?.length,
-    expanded.split("Review checkpoint")[0].match(/text\("/g)?.length);
+  assert.match(replay,/▸ 1 script[\s\S]*Review checkpoint[\s\S]*▸ 2 scripts/);
+  const before = expanded.split("Review checkpoint")[0].match(/text\("/g).length;
+  assert.deepEqual(live.match(/▸ .*/g),before === 1 ? ["▸ 1 script","▸ 2 scripts"] : ["▸ 2 scripts","▸ 1 script"]);
 });
 
 test("native: custom reasoning separates scripts even while folded", async t => {
@@ -649,7 +724,7 @@ test("ownership: repeated provider IDs keep the failure and success independent"
   assert.deepEqual(s.entries().filter(e=>e.message?.role==="toolResult").map(e=>e.message.toolCallId),["call_0","call_0"]);
   s.press("/reload","Enter");
   for (const screen of [live,await s.see(/Reloaded keybindings/,"reused-reload")]) {
-    assert.match(screen,/✗ Read failed: missing\.txt[\s\S]*▸ 1 script/);
+    assert.match(screen,/▸ 1 failed · 1 read · 1 script/);
     assert.doesNotMatch(screen,/^ codemode$|handled/m);
   }
   s.press("C-o");
@@ -736,7 +811,7 @@ test("caught errors collapse only after completion and expand natively", async t
   assert.match(expanded,/✓ bash .*sleep 2/);
   assert.match(live,/▸ 1 script[\s\S]*✗ read/);
   for (const screen of [final,replay]) {
-    assert.match(screen,/▸ 1 script[\s\S]*✗ read  missing\.txt\n +… 9 other successes/);
+    assert.match(screen,/▸ 1 failed · 9 reads · 1 command · 1 script/);
     assert.doesNotMatch(screen,/Earlier:/);
   }
 });
@@ -884,7 +959,7 @@ test("resume after crash, branch switch, fork and stock replay", async t => {
   assert.doesNotMatch(await s.see(/Branch B finished/,"branch-b"),/branch-A/);
   s.press("/jump "+branch,"Enter");
   const screen = await s.see(/Branch A finished/,"branch-a");
-  const branchA = /▸ 1 script[\s\S]*▸ 1 script[\s\S]*Ran echo branch-A/;
+  const branchA = /▸ 2 scripts[\s\S]*Ran echo branch-A/;
   assert.match(screen,branchA);
   assert.doesNotMatch(screen,/branch-B/);
   await s.prompt("Start a slow operation.");
@@ -955,8 +1030,9 @@ test("native: a pending middle script completes in place", async t => {
   (await s.pi.tool()).say("Gap closed.");
   const final = await s.see(/Gap closed/,"joined");
   assert.equal(live.match(/▸ 1 script/g)?.length,2);
-  assert.match(final,/▸ 1 script[\s\S]*▸ Ran while .*done[\s\S]*▸ 1 script/);
-  assert.equal(final.match(/▸/g)?.length,3);
+  assert.deepEqual(final.match(/▸ .*/g),["▸ 1 command · 2 scripts"]);
+  s.press("C-o");
+  await s.see(/text\("first"\)[\s\S]*while .*done[\s\S]*text\("last"\)/);
 });
 
 test("streaming, reverse nested completion, narrow resize and cancellation", async t => {
@@ -998,7 +1074,7 @@ test("mouse clicks expand only the selected preview", async t => {
   await s.see(/Ready for clicks/,"before-click");
   s.click(/▸ 1 script/);
   const detail = await s.see(/text\("single"\)/,"mouse");
-  assert.equal(detail.match(/▸ 1 script/g)?.length,2);
+  assert.deepEqual(detail.match(/▸ .*/g),["▸ 2 scripts"]);
   assert.doesNotMatch(detail,/text\("two"\)/);
 });
 
@@ -1008,7 +1084,7 @@ test("30 scripts collapse, expand and survive resizing", async t => {
   for (let i=0;i<30;i++) await s.call(`text("result-${i}")`);
   s.request.say("Thirty done.");
   const collapsed = await s.see(/Thirty done/,"thirty");
-  assert.equal(collapsed.match(/▸ 1 script/g)?.length,30);
+  assert.deepEqual(collapsed.match(/▸ .*/g),["▸ 30 scripts"]);
   s.resize(36,420);
   s.press("C-o");
   for (const width of [36,100]) {
@@ -1018,7 +1094,7 @@ test("30 scripts collapse, expand and survive resizing", async t => {
     assert.equal(screen.match(/\n *result-\d+\n/g)?.length,30);
   }
   s.press("C-o");
-  assert.equal((await s.see(/▸ 1 script/)).match(/▸ 1 script/g)?.length,30);
+  assert.deepEqual((await s.see(/▸ 30 scripts/)).match(/▸ .*/g),["▸ 30 scripts"]);
 });
 
 test("multiple scripts in one message preserve order and isolate middle failures", async t => {
@@ -1044,7 +1120,7 @@ for (const stock of [true,false]) {
     for (let n=1;n<=120;n++) {
       assert.match(await s.call(`text("sample-${n}")`),/Script completed/);
       if (n!==30 && n!==120) continue;
-      await s.see(stock ? new RegExp(`sample-${n}`) : /▸ 1 script/);
+      await s.see(stock ? new RegExp(`sample-${n}`) : new RegExp(`▸ ${n} scripts`));
       const times = [];
       for (const w of [36,100,36,100,36,100]) {
         const start = performance.now();
@@ -1054,7 +1130,7 @@ for (const stock of [true,false]) {
           return text.split("\n").some(line=>line.length===w && line.startsWith("──")) && text;
         });
         times.push(Math.round(performance.now()-start));
-        assert.ok(screen.includes(stock ? `sample-${n}` : "▸ 1 script"));
+        assert.ok(screen.includes(stock ? `sample-${n}` : `▸ ${n} scripts`));
       }
       const sorted = times.toSorted((a,b)=>a-b);
       t.diagnostic(`${n} scripts, resize to observed frame including tmux and 60ms polling: ${times.join(", ")} ms; median ${(sorted[2]+sorted[3])/2} ms`);
@@ -1063,11 +1139,11 @@ for (const stock of [true,false]) {
     const screen = await s.see(/Long session finished/,stock ? "long-stock" : "long-tool-preview");
     assert.equal(s.entries().filter(e=>e.message?.role==="toolResult").length,120);
     if (!stock) {
-      assert.match(screen,/▸ 1 script/);
+      assert.match(screen,/▸ 120 scripts/);
       s.resize(100,540);
-      assert.equal((await s.see(/Check the project\.[\s\S]*Long session finished/)).match(/▸ 1 script/g)?.length,120);
+      assert.deepEqual((await s.see(/Check the project\.[\s\S]*Long session finished/)).match(/▸ .*/g),["▸ 120 scripts"]);
       s.press("/reload","Enter");
-      assert.equal((await s.see(/Reloaded keybindings/)).match(/▸ 1 script/g)?.length,120);
+      assert.deepEqual((await s.see(/Reloaded keybindings/)).match(/▸ .*/g),["▸ 120 scripts"]);
     }
   });
 }

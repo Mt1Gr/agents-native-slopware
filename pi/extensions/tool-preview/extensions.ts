@@ -1,7 +1,7 @@
 import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { fileURLToPath } from "node:url";
 import type { summary } from "../subagents/runtime/runs.ts";
-import type { Row } from "./transcript.ts";
+import type { Activity } from "./summary.ts";
 
 const owners = new Map([
   ["task", "subagents"], ["task_status", "subagents"],
@@ -17,16 +17,17 @@ export function line(value: unknown) {
 }
 
 type Run = ReturnType<typeof summary>;
-type Preview = { text: string; shorter?: string[]; warning?: boolean; uncertain?: boolean; wait?: Row["wait"] };
+type Preview = Activity & { text: string; shorter?: string[]; warning?: boolean; uncertain?: boolean };
 
-function tasks(name: string, args: Record<string, unknown>, details: unknown): Preview | undefined {
+function taskPreview(name: string, args: Record<string, unknown>, details: unknown): Preview | undefined {
   const runs = (Array.isArray(details) ? details : [details]) as Run[];
   if (!runs.every(r => typeof r?.id === "string" && r.id && r.name && r.state)) return;
   if (!runs.length) return {text:"No tasks"};
   const problem = (r: Run) => r.attention || r.state === "failed" || r.state === "interrupted";
   const warning = runs.some(problem);
   const first = runs[0];
-  if (name === "task" && !warning) return {text:`${args.resume ? "Resumed" : "Started"} ${first.name} · ${first.model}`};
+  const tasks = runs.map(({id,name,state}) => ({id,name:line(name),state:line(state)}));
+  if (name === "task" && !warning) return {text:`${args.resume ? "Resumed" : "Started"} ${first.name} · ${first.model}`, tasks};
   const priority = (r: Run) => problem(r) ? 0 : r.state === "running" || r.state === "starting" ? 1 : 2;
   const ordered = runs.toSorted((a,b) => priority(a) - priority(b));
   const describe = (r: Run) => problem(r) ? `${r.attention ?? r.state} · ${line(r.name)}` : `${line(r.name)} ${r.state}`;
@@ -50,7 +51,8 @@ function tasks(name: string, args: Record<string, unknown>, details: unknown): P
   const shorter = [prefix + compact, prefix + totals, totals];
   if (warning && finished.length) shorter.push(`${active.join(" · ")} +${runs.length - important.length}`);
   const preview = {text:prefix + full, shorter, warning};
-  if (warning || !waiting) return preview;
+  if (warning || args.action === "stop") return preview;
+  if (!waiting) return {...preview, tasks};
   const ids = runs.map(r => r.id).sort();
   if (new Set(ids).size !== ids.length) return preview;
   if (args.ids !== undefined) {
@@ -58,7 +60,7 @@ function tasks(name: string, args: Record<string, unknown>, details: unknown): P
     const selected = new Set(args.ids);
     if (selected.size !== ids.length || ids.some(id => !selected.has(id))) return preview;
   }
-  return {...preview, wait:{key:JSON.stringify(ids), labels:[full,compact,totals]}};
+  return {...preview, tasks, wait:{key:JSON.stringify(ids), labels:[full,compact,totals]}};
 }
 
 export function extensionPreview(name: string, args: Record<string, unknown>, details: unknown, failed: boolean, output?: string): Preview | undefined {
@@ -67,7 +69,7 @@ export function extensionPreview(name: string, args: Record<string, unknown>, de
   if (name === "contact_supervisor" && uncertain) return {uncertain, text:"Delivery uncertain · Supervisor"};
   const error = failed || data.error || data.delivered === false;
   if (error && name !== "intercom") return {warning:true, text:`Failed · ${name} ${line(args.action)}`};
-  if (name === "task" || name === "task_status") return tasks(name, args, details);
+  if (name === "task" || name === "task_status") return taskPreview(name, args, details);
   if (name === "web_search") {
     if (typeof data.count !== "number") return;
     return {text:`${data.count} result${data.count === 1 ? "" : "s"} · ${data.provider}${data.cached ? " · cached" : ""} · ${args.query}`};

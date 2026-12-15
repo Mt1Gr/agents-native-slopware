@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
+import { MouseRegion, Text } from "@earendil-works/pi-tui";
+import { clean } from "./ui/format.ts";
 import { root, startTask, type UpdateRuns } from "./launch.ts";
 import { inventory } from "./runtime/runs.ts";
 import { steer } from "./runtime/steering.ts";
@@ -21,9 +22,25 @@ export default function subagents(pi: ExtensionAPI) {
   registerTools(pi, update);
   registerSupervisor(pi, update);
 
+  const open = new WeakSet<object>();
   pi.registerMessageRenderer<{preview?:string}>("pi-tasks", (msg, options, theme) => {
-    if (options.expanded || !msg.details?.preview) return undefined;
-    return new Text(theme.fg("accent", "Tasks  ") + msg.details.preview, options.outputPad, 0);
+    if (options.expanded) open.delete(msg);
+    if (options.expanded || !msg.details?.preview || typeof msg.content !== "string") return undefined;
+    const preview = msg.details.preview;
+    const content = msg.content;
+    const text = new Text("", options.outputPad, 0);
+    function update() {
+      const expanded = open.has(msg);
+      text.setText(theme.fg("accent", expanded ? "▾ Tasks  " : "▸ Tasks  ") + preview + (expanded ? "\n" + clean(content) : ""));
+    }
+    update();
+    return new MouseRegion(text, event => {
+      if (event.type === "press" && event.button === "left" && event.y === 0) return {handled:true};
+      if (event.type !== "click" || event.button !== "left") return;
+      if (!open.delete(msg)) open.add(msg);
+      update();
+      return {handled:true, render:true};
+    });
   });
   pi.registerCommand("tasks", {
     description: "Inspect this session’s live and saved tasks",

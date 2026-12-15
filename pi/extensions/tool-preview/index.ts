@@ -1,8 +1,10 @@
 import { createEditToolDefinition, createReadToolDefinition, createWriteToolDefinition,
+  createGrepToolDefinition, createFindToolDefinition, createLsToolDefinition,
   type BashToolDetails, type CodemodeToolDetails, type ExtensionAPI,
   type ReadToolDetails, type Theme, type ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { Box, Container, HStack, MouseRegion, Text, TruncatedText, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type TUI } from "@earendil-works/pi-tui";
 import { homedir } from "node:os";
+import { extensionPaths, extensionPreview, line } from "./extensions.ts";
 import { anchor, mountTranscript, type Action, type Row } from "./transcript.ts";
 
 type Call = CodemodeToolDetails["calls"][number];
@@ -137,17 +139,24 @@ function directPreview(name: string, result: Result, theme: Theme, ctx: Context)
   if (details?.truncation?.truncated || details?.imageUnsupportedByModel ||
     details?.fullOutputPath || details?.fullOutputError || result.content.some(block => block.type !== "text")) return;
   const mark = theme.fg("muted", "▸ ");
-  if (name === "bash") {
+  if (name === "bash" || name === "powershell") {
     const last = result.content.at(-1);
     const exit = ctx.isError && last?.type === "text" && last.text.match(/Command exited with code (\d+)\s*$/);
     if (ctx.isError && !exit) return;
     const status = exit ? theme.fg("error", `✗ exit ${exit[1]} `) : "";
     const {command} = ctx.args as {command:string};
-    const first = safeTarget(name, {command:command.split("\n",1)[0]});
-    const label = first ? `$ ${first}${first === command ? "" : " …"}` : "1 command";
+    const first = safeTarget("bash", {command:command.split("\n",1)[0]});
+    const label = first ? `${name === "bash" ? "$" : "PS>"} ${first}${first === command ? "" : " …"}` : "1 command";
     return (width: number) => [truncateToWidth(mark + status + theme.fg("toolTitle", theme.bold(label)), width)];
   }
   if (ctx.isError) return;
+  if (name === "grep" || name === "find" || name === "ls") {
+    // These tools only attach details when the output carries a limit warning.
+    if (details && Object.keys(details).length) return;
+    const {pattern, path} = ctx.args as Record<string, unknown>;
+    const label = name === "ls" ? `ls ${line(path) || "."}` : `${name} ${line(pattern)} in ${line(path) || "."}`;
+    return summaryLine([theme.fg("toolTitle", label)], mark);
+  }
   if (name === "read") {
     // Pi already knows how to label resources, skills, docs and line ranges.
     const header = new HStack([
@@ -163,15 +172,21 @@ function directPreview(name: string, result: Result, theme: Theme, ctx: Context)
 }
 
 function pending(name: string, ctx: Context, theme: Theme, calls: Call[] = []) {
+  if (extensionPaths.has(name)) {
+    const args = ctx.args as Record<string, unknown>;
+    const action = name === "task_status" && ["wait-any", "wait-all"].includes(line(args?.action))
+      ? "Waiting for tasks" : [name, line(args?.action ?? args?.name)].filter(Boolean).join(" ");
+    return new TruncatedText(theme.fg("muted", `▸ ${action}…`), ctx.outputPad);
+  }
   const failed = calls.find(c => c.status === "error");
   const active = calls.find(c => c.status === "running");
   const tool = active?.name ?? name;
   const value = active ? target(active) : ctx.executionStarted && safeTarget(name, ctx.args);
   const verb = tool === "bash" ? "Running" : tool === "edit" ? "Editing" : tool === "write" ? "Writing" : "Reading";
   const text = value && verbs.has(tool) ? `${verb} ${value}` : "Working…";
-  const line = failed ? theme.fg("error", `✗ ${failed.name} failed`) + (active ? ` · ${text}` : "")
+  const label = failed ? theme.fg("error", `✗ ${failed.name} failed`) + (active ? ` · ${text}` : "")
     : theme.fg("muted", `▸ ${text}`);
-  return new TruncatedText(line, ctx.outputPad);
+  return new TruncatedText(label, ctx.outputPad);
 }
 
 function groupView(row: Row, view: Component, theme: Theme, pad: number, refresh: () => TUI | undefined): Component {
@@ -190,7 +205,9 @@ function groupView(row: Row, view: Component, theme: Theme, pad: number, refresh
       const failures = members.reduce((n,r) => n + r.failures, 0);
       const mark = theme.fg("accent", row.open ? "▾ " : "▸ ") + (failures ? theme.fg("error", theme.bold(`${failures} failed`)) + theme.fg("dim", " · ") : "");
       const saved = members.some(r => r.saved) ? theme.fg("muted", " · output saved") : "";
-      const labels = actionLabels(members.flatMap(r => r.actions!), theme);
+      const latest = members.at(-1)!.wait;
+      const labels = latest ? latest.labels.map(status => theme.fg("toolTitle", `${members.length} checks · ${status}`))
+        : actionLabels(members.flatMap(r => r.actions!), theme);
       const [header] = summaryLine(labels, mark, saved)(Math.max(1,width-2*pad));
       list.addChild(new MouseRegion(new TruncatedText(header,pad), event => {
         if (event.type !== "click" || event.button !== "left") return;
@@ -199,7 +216,11 @@ function groupView(row: Row, view: Component, theme: Theme, pad: number, refresh
           member.open = open;
           if (!open && member.detail) member.host?.setExpanded(false);
         }
-        if (open) anchor(tui,event.screenY,members.length);
+        if (open) {
+          anchor(tui,event.screenY,members.length);
+          // Publish the shifted mouse targets before another click can reach the list.
+          tui?.renderNow();
+        }
         return {handled:true};
       }));
       if (row.open) for (const member of members) {
@@ -234,16 +255,25 @@ export default function toolPreview(pi: ExtensionAPI) {
     }
   });
   const cwd = process.cwd();
-  const files = [createReadToolDefinition(cwd), createWriteToolDefinition(cwd), createEditToolDefinition(cwd)];
+  const files = [createReadToolDefinition(cwd), createWriteToolDefinition(cwd), createEditToolDefinition(cwd),
+    createFindToolDefinition(cwd), createGrepToolDefinition(cwd), createLsToolDefinition(cwd)];
   pi.registerToolRenderer((name, next) => {
     const base = next();
-    if ((!verbs.has(name) && name !== "codemode") || !base?.renderCall || !base.renderResult) return base;
+    if (!base?.renderResult || (base.renderShell === "self" && name !== "edit")) return base;
     const native = files.find(tool => tool.name === name);
     if (native && (base.renderCall !== native.renderCall || base.renderResult !== native.renderResult)) return base;
-    if (base.renderShell === "self" && name !== "edit") return base;
-    // Bash creates fresh renderer closures for each definition.
-    if (name === "bash" && pi.getAllTools().find(tool => tool.name === name)?.sourceInfo.source !== "builtin") return base;
-    const {renderCall, renderResult} = base;
+    const owner = extensionPaths.get(name);
+    const shell = name === "bash" || name === "powershell";
+    if (!native && !owner && !shell && name !== "codemode") return base;
+    if (owner || shell) {
+      const source = pi.getAllTools().find(tool => tool.name === name)?.sourceInfo;
+      if (owner ? source?.path !== owner : source?.source !== "builtin") return base;
+    }
+    if (!base.renderCall && name !== "task" && name !== "task_status") return base;
+    // Subagents supplies only a result renderer. Keep all arguments available on expansion.
+    const renderCall = base.renderCall ?? ((args, theme) => new Text(
+      theme.fg("toolTitle", theme.bold(name)) + " " + theme.fg("muted", JSON.stringify(args)), 0, 0));
+    const {renderResult} = base;
     return {
       renderShell:"self",
       renderCall(args, theme, ctx) {
@@ -300,6 +330,7 @@ export default function toolPreview(pi: ExtensionAPI) {
         }
         row.detail = undefined;
         row.actions = undefined;
+        row.wait = undefined;
         row.saved = undefined;
         row.failures = Number(ctx.isError);
         let render: Component["render"] | undefined;
@@ -320,11 +351,22 @@ export default function toolPreview(pi: ExtensionAPI) {
             const label = summaryLine(labels, prefix, suffix);
             row.label = width => label(width)[0];
           }
-        } else if (!ctx.isPartial) {
+        } else if (owner && !ctx.isPartial && !expanded && result.content.every(c => c.type === "text")) {
+          const output = result.content[0];
+          const info = extensionPreview(name, ctx.args as Record<string,unknown>, result.details, ctx.isError,
+            output?.type === "text" ? output.text : undefined);
+          if (info) {
+            const mark = info.uncertain ? theme.fg("warning", "⚠ ") : info.warning ? theme.fg("error", "✗ ") : theme.fg("muted", "▸ ");
+            const label = summaryLine([info.text, ...info.shorter ?? []].map(text => theme.fg("toolTitle", line(text))), mark);
+            render = label;
+            row.wait = info.wait;
+            row.label = width => label(width)[0];
+          }
+        } else if (!ctx.isPartial && !owner) {
           const direct = expanded ? undefined : directPreview(name, result, theme, ctx);
           render = direct;
           const args = ctx.args as Record<string, unknown>;
-          if (direct && !(name === "read" && (args.offset || args.limit))) {
+          if (direct && verbs.has(name) && !(name === "read" && (args.offset || args.limit))) {
             row.actions = [{name, status:ctx.isError ? "error" : "ok", args:JSON.stringify({path:args.path ?? args.file_path})}];
             row.label = width => direct(width)[0];
           }

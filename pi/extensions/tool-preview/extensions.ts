@@ -1,0 +1,100 @@
+import { stripTerminalSequences } from "@earendil-works/pi-tui";
+import { fileURLToPath } from "node:url";
+import type { summary } from "../subagents/runtime/runs.ts";
+import type { Row } from "./transcript.ts";
+
+const owners = new Map([
+  ["task", "subagents"], ["task_status", "subagents"],
+  ["intercom", "intercom"], ["contact_supervisor", "intercom"],
+  ["web_search", "web"], ["web_fetch", "web"],
+]);
+
+export const extensionPaths = new Map(Array.from(owners, ([name, owner]) =>
+  [name, fileURLToPath(new URL(`../${owner}/index.ts`, import.meta.url))]));
+
+export function line(value: unknown) {
+  return typeof value === "string" ? stripTerminalSequences(value).replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim() : "";
+}
+
+type Run = ReturnType<typeof summary>;
+type Preview = { text: string; shorter?: string[]; warning?: boolean; uncertain?: boolean; wait?: Row["wait"] };
+
+function tasks(name: string, args: Record<string, unknown>, details: unknown): Preview | undefined {
+  const runs = (Array.isArray(details) ? details : [details]) as Run[];
+  if (!runs.every(r => typeof r?.id === "string" && r.id && r.name && r.state)) return;
+  if (!runs.length) return {text:"No tasks"};
+  const problem = (r: Run) => r.attention || r.state === "failed" || r.state === "interrupted";
+  const warning = runs.some(problem);
+  const first = runs[0];
+  if (name === "task" && !warning) return {text:`${args.resume ? "Resumed" : "Started"} ${first.name} · ${first.model}`};
+  const priority = (r: Run) => problem(r) ? 0 : r.state === "running" || r.state === "starting" ? 1 : 2;
+  const ordered = runs.toSorted((a,b) => priority(a) - priority(b));
+  const describe = (r: Run) => problem(r) ? `${r.attention ?? r.state} · ${line(r.name)}` : `${line(r.name)} ${r.state}`;
+  const counts = new Map<string, number>();
+  for (const run of ordered) {
+    const state = run.attention ?? run.state;
+    counts.set(state, (counts.get(state) ?? 0) + 1);
+  }
+  const important = ordered.filter(r => priority(r) < 2);
+  const active = [], finished = [];
+  for (const [state, count] of counts) {
+    if (state === "completed" || state === "stopped") finished.push(`${count} ${state}`);
+    else if (state === "running" || state === "starting" || count > 1) active.push(`${count} ${state}`);
+    else active.push(state);
+  }
+  const full = (warning ? ordered : runs).map(describe).join(" · ");
+  const compact = [...important.map(describe), ...finished].join(" · ");
+  const totals = [...active, ...finished].join(" · ");
+  const waiting = args.action === "wait-any" || args.action === "wait-all";
+  const prefix = warning ? "" : `${waiting ? args.action : args.action === "stop" ? "Stop" : "Tasks"} · `;
+  const shorter = [prefix + compact, prefix + totals, totals];
+  if (warning && finished.length) shorter.push(`${active.join(" · ")} +${runs.length - important.length}`);
+  const preview = {text:prefix + full, shorter, warning};
+  if (warning || !waiting) return preview;
+  const ids = runs.map(r => r.id).sort();
+  if (new Set(ids).size !== ids.length) return preview;
+  if (args.ids !== undefined) {
+    if (!Array.isArray(args.ids)) return preview;
+    const selected = new Set(args.ids);
+    if (selected.size !== ids.length || ids.some(id => !selected.has(id))) return preview;
+  }
+  return {...preview, wait:{key:JSON.stringify(ids), labels:[full,compact,totals]}};
+}
+
+export function extensionPreview(name: string, args: Record<string, unknown>, details: unknown, failed: boolean, output?: string): Preview | undefined {
+  const data = (details ?? {}) as Record<string, unknown>;
+  const uncertain = data.delivery === "unknown" || data.outcomeKnown === false;
+  if (name === "contact_supervisor" && uncertain) return {uncertain, text:"Delivery uncertain · Supervisor"};
+  const error = failed || data.error || data.delivered === false;
+  if (error && name !== "intercom") return {warning:true, text:`Failed · ${name} ${line(args.action)}`};
+  if (name === "task" || name === "task_status") return tasks(name, args, details);
+  if (name === "web_search") {
+    if (typeof data.count !== "number") return;
+    return {text:`${data.count} result${data.count === 1 ? "" : "s"} · ${data.provider}${data.cached ? " · cached" : ""} · ${args.query}`};
+  }
+  if (name === "web_fetch") {
+    if (!data.title) return;
+    const excerpt = data.returnedChars !== data.totalChars ? `Excerpt ${data.returnedChars}/${data.totalChars}` : "Fetched";
+    return {text:`${excerpt}${data.cached ? " · cached" : ""} · ${data.title}`};
+  }
+  if (data.structuredReplyParseError) return {warning:true, text:"Supervisor reply parse issue"};
+  if (name === "contact_supervisor") return {text:`Supervisor · ${args.reason}`};
+  const roster = data.roster as {peers:number} | undefined;
+  const recipient = line(data.recipientLabel ?? args.to ?? args.cwd);
+  const attachments = Array.isArray(args.attachments) ? args.attachments.length : 0;
+  const parts = [];
+  // Intercom 0.19 reports declined confirmation only in the result text.
+  const cancelled = (args.action === "send" || args.action === "handover") &&
+    (output === "Message cancelled by user" || output === "Handover was cancelled before delivery.");
+  if (uncertain) parts.push("Delivery uncertain");
+  else if (cancelled) parts.push("Cancelled");
+  else if (error) parts.push("Failed", `intercom ${args.action}`);
+  else if (data.delivery === "queued") parts.push("Queued", `intercom ${args.action}`);
+  else if (data.demoted) parts.push("Late reply");
+  else if (args.action === "send" && data.delivered === true) parts.push("Sent");
+  else parts.push(`intercom ${args.action}`);
+  if (attachments) parts.push(`${attachments} attachment${attachments === 1 ? "" : "s"}`);
+  if (recipient) parts.push(recipient);
+  if (roster) parts.push(`${roster.peers} other session${roster.peers === 1 ? "" : "s"}`);
+  return {text:parts.join(" · "), uncertain, warning:Boolean(error) && !cancelled};
+}

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {resolve} from "node:path";
 import toolPreview, {eligible} from "../../extensions/tool-preview/index.ts";
 
 function render(calls, isError = false, durationMs) {
@@ -81,11 +82,49 @@ test("only known completed calls with ordinary output qualify", () => {
   }
 });
 
+test("extension previews keep warnings visible and private payloads behind expansion", () => {
+  function preview(owner, name, args, details, width = 80, text = "private") {
+    let renderer;
+    const path = resolve(import.meta.dirname,`../../extensions/${owner}/index.ts`);
+    toolPreview({on() {}, getAllTools:()=>[{name,sourceInfo:{path}}], registerToolRenderer(fn) {renderer = fn;}});
+    const tool = renderer(name,()=>({renderCall(){},renderResult(){}}));
+    const theme = {fg:(_,text)=>text, bold:text=>text};
+    const ctx = {state:{},args,isPartial:false,expanded:false,outputPad:0,isError:false};
+    tool.renderCall(args,theme,ctx);
+    const result = tool.renderResult({details,content:[{type:"text",text}]},{},theme,ctx);
+    return result.render(width).join("\n");
+  }
+  const run = {id:"a",name:"reader",state:"running"};
+  for (const problem of [{state:"failed"},{state:"interrupted"},{attention:"missing heartbeat"}]) {
+    const label = preview("subagents","task_status",{action:"wait-all"},[run,{...run,id:"b",...problem}],24);
+    assert.ok(label.startsWith(`✗ ${problem.attention ?? problem.state}`));
+  }
+  const completed = ["emulator-test", "emulator-review", "build"].map(name=>({id:name,name,state:"completed"}));
+  const runs = [...completed, {...run,name:"deploy"}];
+  assert.equal(preview("subagents","task_status",{},runs),"▸ Tasks · deploy running · 3 completed");
+  assert.equal(preview("subagents","task_status",{},runs,28),"▸ 1 running · 3 completed");
+  const mixed = [...runs,{id:"b",name:"lint",state:"failed"}];
+  assert.equal(preview("subagents","task_status",{},mixed),"✗ failed · lint · deploy running · 3 completed");
+  assert.equal(preview("subagents","task_status",{},mixed,24),"✗ failed · 1 running +3");
+  const send = {action:"send",message:"private",to:"123",attachments:[{}]};
+  const delivery = {recipientLabel:"reader",delivered:true};
+  assert.equal(preview("intercom","intercom",send,delivery),"▸ Sent · 1 attachment · reader");
+  assert.equal(preview("intercom","intercom",send,{recipientLabel:"reader"},80,"Message cancelled by user"),"▸ Cancelled · 1 attachment · reader");
+  for (const unknown of [{delivery:"unknown"},{outcomeKnown:false}]) {
+    assert.equal(preview("intercom","intercom",send,{...delivery,delivered:false,...unknown}),"⚠ Delivery uncertain · 1 attachment · reader");
+  }
+  assert.equal(preview("intercom","intercom",send,{recipientLabel:"reader"}),"▸ intercom send · 1 attachment · reader");
+  assert.match(preview("intercom","intercom",send,{delivered:false},16),/^✗ Failed/);
+  assert.match(preview("intercom","contact_supervisor",{reason:"need_decision"},{}),/Supervisor · need_decision/);
+  assert.equal(preview("web","web_search",{query:"one\ntwo"},{count:2,provider:"exa",cached:true}),"▸ 2 results · exa · cached · one two");
+  assert.equal(preview("web","web_fetch",{},{title:"Docs",returnedChars:25,totalChars:250}),"▸ Excerpt 25/250 · Docs");
+});
+
 test("unrelated tools and self-framed renderers retain ownership", () => {
   let resolve;
-  toolPreview({on() {}, registerToolRenderer(renderer) { resolve = renderer; }});
+  toolPreview({on() {}, getAllTools:()=>[], registerToolRenderer(renderer) { resolve = renderer; }});
   const base = {renderCall() {}, renderResult() {}};
-  assert.equal(resolve("grep", () => base),base);
+  for (const name of ["grep","find","ls","powershell","task","intercom","web_fetch","other"]) assert.equal(resolve(name, () => base),base);
   const custom = {...base,renderShell:"self"};
   for (const name of ["codemode","read","write","edit","bash"]) assert.equal(resolve(name, () => custom),custom);
   assert.equal(resolve("codemode", () => undefined),undefined);

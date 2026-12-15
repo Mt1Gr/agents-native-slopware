@@ -61,6 +61,81 @@ function readBatch(request, calls) {
     function:{name:args.code ? "codemode" : "read",arguments:JSON.stringify(args)}})),true);
 }
 
+test("a task wake opens independently of global expansion", async t => {
+  const extensions = [preview,resolve(import.meta.dirname,"../../extensions/subagents/index.ts")];
+  const s = await session(t,{fullscreen:true,settings:{extensions,codemode:{mode:"on"}}});
+  s.request.call("task",{name:"reviewer",prompt:"REVIEW_CHANGES"});
+  const response = await s.pi.tool();
+  response.say("Waiting for review.");
+  (await s.pi.input("REVIEW_CHANGES")).say("No issues found.");
+  const {q} = await s.pi.wake(JSON.parse(response.input),"completed");
+  q.say("Review received.");
+  await s.see(/▸ Tasks .*reviewer · completed[\s\S]*Review received/,"notice-closed");
+  s.click(/▸ Tasks/);
+  const opened = await s.see(/▾ Tasks[\s\S]*Task updates/,"notice-open");
+  assert.match(opened,/▸ Started reviewer/);
+  s.click(/▾ Tasks/);
+  assert.doesNotMatch(await s.see(/▸ Tasks/),/Task updates/);
+});
+
+test("task checks fold by run set and stay inspectable across Intercom and reload", async t => {
+  const extensions = [preview, ...["subagents","intercom"].map(name => resolve(import.meta.dirname,`../../extensions/${name}/index.ts`))];
+  const s = await session(t,{fullscreen:true,settings:{extensions,codemode:{mode:"on"}}});
+  s.resize(100,120);
+  let request = s.request;
+  async function call(name,args) {
+    request.call(name,args);
+    request = await s.pi.tool();
+    return request.input;
+  }
+  const a = JSON.parse(await call("task",{name:"emulator-test",prompt:"RUN_TESTS"}));
+  const b = JSON.parse(await call("task",{name:"emulator-review",prompt:"REVIEW_TESTS"}));
+  const tester = await s.pi.input("RUN_TESTS");
+  const reviewer = await s.pi.input("REVIEW_TESTS");
+  const ids = [a.id,b.id];
+  request.call("task_status",{action:"wait-any",ids});
+  await s.see(/Waiting for tasks…/,"waiting");
+  tester.say("Tests passed.");
+  request = await s.pi.tool();
+  const recipient = JSON.parse(request.input).find(r=>r.id===b.id).childId;
+  assert.ok(recipient);
+  await call("task_status",{action:"wait-any",ids:[b.id,a.id]});
+  assert.match(await call("intercom",{action:"send",to:recipient,message:"Return findings now."}),/Message sent/);
+  reviewer.say("Checking.");
+  (await s.pi.input("Return findings now.")).say("Review complete.");
+  await call("task_status",{action:"wait-all",ids});
+  await call("task_status",{action:"wait-any",ids});
+  await call("task_status",{action:"wait-all",ids:[b.id]});
+  request.say("Both agents finished.");
+  for (const reload of [false,true]) {
+    if (reload) s.press("/reload","Enter");
+    const screen = await s.see(reload ? /Reloaded keybindings/ : /Both agents finished/,"tasks");
+    assert.match(screen,/▸ Started emulator-test.*\s+▸ Started emulator-review.*\s+▸ 2 checks · emulator-test completed · emulator-review running\s+▸ Sent · emulator-review\s+▸ 2 checks · emulator-test completed · emulator-review completed\s+▸ wait-all · emulator-review completed/);
+    assert.ok(!screen.includes(a.id) && !screen.includes("Return findings now."));
+    s.click(/▸ 2 checks/,true);
+    await s.see(/▾ 2 checks.*\s+▸ wait-any.*\s+▸ wait-any/,"checks");
+    s.click(/▸ wait-any/,true);
+    await s.see(/▾ wait-any[\s\S]*Tests\s+passed\./,"check-output");
+    s.click(/▾ 2 checks/);
+    await s.see(/▸ 2 checks .*running/);
+    s.resize(48,120);
+    await s.see(/▸ 2 checks · 1 running · 1 completed/,"narrow-waits");
+    s.resize(100,120);
+    await s.see(/▸ 2 checks · emulator-test completed · emulator-review running/);
+    s.click(/▸ Sent · emulator-review/);
+    await s.see(/Return findings now\./,"message");
+    s.press("C-o");
+    await s.see(/RUN_TESTS[\s\S]*Review\s+complete\./);
+    s.press("C-o");
+    await s.see(/▸ Sent · emulator-review/);
+  }
+  const settings = resolve(s.pi.dir,"settings.json");
+  writeFileSync(settings, JSON.stringify({...JSON.parse(readFileSync(settings,"utf8")), extensions:extensions.slice(1)}));
+  s.press("/reload","Enter");
+  const stock = await s.see(/task_status action="wait-any"/);
+  assert.doesNotMatch(stock,/▸ 2 checks/);
+});
+
 test("adjacent direct and Code Mode reads fold together live and on reload", async t => {
   const s = await session(t,{fullscreen:true,settings:{codemode:{mode:"on"}}});
   for (const path of ["alpha","beta","gamma"]) writeFileSync(resolve(s.pi.dir,path),`contents-${path}`);

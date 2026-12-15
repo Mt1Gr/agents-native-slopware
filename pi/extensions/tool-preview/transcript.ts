@@ -4,6 +4,7 @@ import { Container, ScrollView, type Component, type TUI } from "@earendil-works
 export type Action = Pick<CodemodeToolDetails["calls"][number], "name" | "args" | "status">;
 export type Row = {
   actions?: Action[];
+  wait?: { key: string; labels: string[] };
   failures: number;
   saved?: string;
   label?: (width: number) => string;
@@ -45,7 +46,8 @@ function groupRows(children: Component[]) {
     if (row && child instanceof ToolExecutionComponent) {
       row.host = child;
       row.group = undefined;
-      if (row.actions?.length) {
+      if (row.actions?.length || row.wait) {
+        if (run[0]?.wait?.key !== row.wait?.key) finish();
         run.push(row);
         continue;
       }

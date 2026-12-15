@@ -1,6 +1,6 @@
 # Pi extensions and skills
 
-Install ten Pi extensions and four skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
+Install ten Pi extensions and five skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
 
 ## Prerequisites
 
@@ -41,6 +41,8 @@ To load only Pi Web from the first launch, add this entry to the `packages` arra
 ```
 
 Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `bandwidth`, `claude-code`, `intercom`, `notify`, `skill-picker`, `subagents`, `thinking-arrows`, or `tool-preview`.
+
+For Intercom with its companion skill, replace `web` with `intercom` and set `"skills": ["node_modules/pi-intercom/skills/pi-intercom/SKILL.md"]`.
 
 ### Update or remove
 
@@ -116,6 +118,7 @@ Pi still chooses skills from ordinary requests. You can also type `/skill:github
 - `$commit` creates a Git commit scoped to the changes you choose.
 - `$github` checks issues, pull requests, reviews, and CI runs.
 - [`$mise`](skills/mise/SKILL.md) uses project tools, environments and tasks across languages.
+- `$pi-intercom` guides the agent through messaging other Pi sessions, answering pending questions, and handing off work. It ships with `pi-intercom`. For this bundle’s Subagents extension, target the live `childId` from `task_status`.
 - [`$uv`](skills/uv/SKILL.md) prefers uv for Python while respecting the project's existing package manager.
 
 The skills guide the agent. Pi no longer redirects Python commands or blocks pip and Poetry.

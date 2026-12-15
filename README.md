@@ -6,7 +6,7 @@ Extensions and skills for coding agents. Each supported agent has its own direct
 
 | Agent | What's included |
 | --- | --- |
-| [Pi](pi/README.md) | [Ten extensions](pi/README.md#extensions) for reply length, session naming, tool previews, subagents, session messaging, Claude Code subscriptions, web access, skill selection, thinking controls, and notifications. [Four skills](pi/README.md#skills) for commits, GitHub, mise, and uv. |
+| [Pi](pi/README.md) | [Ten extensions](pi/README.md#extensions) for reply length, session naming, tool previews, subagents, session messaging, Claude Code subscriptions, web access, skill selection, thinking controls, and notifications. [Five skills](pi/README.md#skills) for commits, GitHub, mise, Intercom, and uv. |
 
 ## Install
 
@@ -26,7 +26,7 @@ From the repository root, run `npm ci --ignore-scripts` once, then `npm test` to
 
 Create a top-level directory alongside `pi/` and link its README above. Keep its resources, dependencies, and tests together. Add npm packages to the root `workspaces` list explicitly and update the shared lockfile.
 
-Pi installs from the repository root. Its `pi` manifest limits discovery to `pi/extensions` and `pi/skills`, but npm also installs production dependencies from other registered workspaces. Check that impact before adding a workspace and run `npm run test:install` against the committed changes.
+Pi installs from the repository root. Its `pi` manifest loads `pi/extensions`, `pi/skills`, and the skill bundled with `pi-intercom`, but npm also installs production dependencies from other registered workspaces. Check that impact before adding a workspace and run `npm run test:install` against the committed changes.
 
 ## License
 

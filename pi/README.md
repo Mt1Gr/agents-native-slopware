@@ -1,6 +1,6 @@
 # Pi extensions and skills
 
-Install nine Pi extensions and four skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
+Install ten Pi extensions and four skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
 
 ## Prerequisites
 
@@ -40,7 +40,7 @@ To load only Pi Web from the first launch, add this entry to the `packages` arra
 }
 ```
 
-Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `claude-code`, `intercom`, `notify`, `skill-picker`, `subagents`, `thinking-arrows`, or `tool-preview`.
+Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `bandwidth`, `claude-code`, `intercom`, `notify`, `skill-picker`, `subagents`, `thinking-arrows`, or `tool-preview`.
 
 ### Update or remove
 
@@ -76,6 +76,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 
 | Extension | What it does |
 | --- | --- |
+| Bandwidth | Run `/bandwidth` to preview shorter, simpler replies. Use ← → to choose Minimal (~20 words), Brief (~50, recommended when tired), Medium (~80) or Full (default, unrestricted). Scroll with ↑ ↓. Enter saves for this branch; Esc cancels. |
 | Auto Rename | Name a saved interactive session from the first prompt while Pi works. Existing names stay put. Run `/auto-rename` to replace the name using the current conversation. Each title uses one extra request to the selected model. |
 | Tool Preview | Show one line from the start of a tool call. Adjacent successful Code Mode actions and reads share a row only within the same assistant message. Failures stay visible. Click a row in fullscreen or use Pi’s expand shortcut (Ctrl+O by default) for scripts, timings and full output. Disable and `/reload` to return to Pi’s normal view. |
 | [Subagents](docs/subagents/README.md) | Run up to four agents that share your files and permissions. Use `/tasks` to inspect, steer, or resume them. |
@@ -93,6 +94,18 @@ When Pi runs directly in Herdr Core (`HC_TERMINAL_ID`) or Rex (`REX_BLOCK`), Sub
 Other terminals, including nested tmux and screen sessions, keep the OSC 777 fallback. Start Pi with `PI_PROGRAM_STATUS=1` to force status reporting, or `PI_PROGRAM_STATUS=0` to disable it. A multiplexer can still filter these sequences.
 
 To control only the reply previews, use `PI_NOTIFY=always pi` to keep them alongside status reports or `PI_NOTIFY=never pi` to turn them off. Detached children never send previews.
+
+## Reading long replies
+
+Bandwidth sets soft targets for future replies and pages. In the three shorter modes, Pi asks the model to put warnings and required actions first and mark complete sections. The terminal shows one page at a time when it recognizes those breaks or consecutive numbered proposal headings. Ambiguous replies stay visible in full. Full mode never pages new replies.
+
+`/more` shows the next page of the newest unfinished answer. `/all` shows its remaining pages. Questions, `/reload` and changing modes leave earlier pages available on the same branch. Pi generates the whole answer once. Navigation makes no model calls.
+
+If you change modes while Pi is working, the new mode takes effect once Pi finishes the current run, including queued prompts.
+
+Typing exactly `accept` or `implement` reveals all unread pages on this branch, since a model can put proposals behind ordinary page breaks. Read them and repeat the command to confirm. Other wording goes straight to the model.
+
+Opening `/bandwidth` sends the last completed reply’s text to the selected model in one extra request, even if you cancel. Reopening with the same reply and model reuses the previews in memory. Full shows the original. Without a reply or if generation fails, the picker labels sample text as an example.
 
 ## Skills
 

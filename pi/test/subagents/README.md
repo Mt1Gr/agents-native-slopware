@@ -1,12 +1,11 @@
 # Subagents tests
 
 Run `npm test` from the repository root. For the full suite including
-wall-clock deadlines and a local pi-intercom installation, run from `pi/`:
+wall-clock deadlines, run from `pi/`:
 
 ```sh
 out=$(mktemp -d)
 PI_TASK_EVIDENCE="$out" PI_TASK_LONG=1 \
-  PI_TASK_INTERCOM="$HOME/.pi/agent/npm/node_modules/pi-intercom/index.ts" \
   node --test --test-reporter=spec test/subagents/*.mjs
 echo "Turn traces: $out"
 ```
@@ -15,7 +14,7 @@ The full run takes about three minutes. The test driver uses a scripted
 localhost model endpoint, not a paid model or a human operator. Pi's
 interactive runtimes, tools, session files, tmux processes and timers are
 real. Each scenario uses private tmux sockets and temporary Pi storage.
-The optional intercom test uses a separate broker directory and routing scope.
+The bundled Intercom test uses a separate broker directory and routing scope.
 
 - `test/subagents/behavior.mjs` and `test/subagents/timers.mjs` go through the public tool
   interface. Neither imports the extension or writes task state. To prove

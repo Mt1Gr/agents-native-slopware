@@ -289,10 +289,8 @@ test("reject invalid model, resume id, and stop-all without starting any process
   list.say("Checked invalid operations.");
 });
 
-test("installed pi-intercom routes steering to the live childId from task_status", {
-  skip: !process.env.PI_TASK_INTERCOM && "set PI_TASK_INTERCOM to the extension entry",
-}, async t => {
-  const pi = await sandbox(t,{extensions:[resolve(process.env.PI_TASK_INTERCOM)]});
+test("bundled pi-intercom routes steering to the live childId from task_status", async t => {
+  const pi = await sandbox(t,{extensions:[resolve(import.meta.dirname,"../../extensions/intercom/index.ts")]});
   const {run,response} = await delegate(pi,pi.start,{prompt:"CHANGE_PLAN"});
   const child = await pi.input("CHANGE_PLAN");
   response.call("task_status",{ids:[run.id]});

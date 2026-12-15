@@ -79,7 +79,15 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
 | Skill Picker | Type `$` to browse loaded skills. Keeps skills out of `/` suggestions without changing Pi settings. |
 | Thinking Arrows | Change thinking effort with Shift+↑ or Shift+↓. Save the default with Ctrl+S. |
-| Notify | Show up to 200 characters of the final reply in a desktop notification. |
+| Notify | Show up to 200 characters of the final reply in a desktop notification unless terminal status takes over. |
+
+## Terminal status and notifications
+
+When Pi runs directly in Herdr Core (`HC_TERMINAL_ID`) or Rex (`REX_BLOCK`), Subagents sends a separate [OSC 7501](https://superlogical.com/rex/docs/build/program-status) record for each task. Pi still reports the parent session. Notify skips OSC 777 reply previews to avoid duplicate alerts. The terminal decides whether to show a notification.
+
+Other terminals, including nested tmux and screen sessions, keep the OSC 777 fallback. Start Pi with `PI_PROGRAM_STATUS=1` to force status reporting, or `PI_PROGRAM_STATUS=0` to disable it. A multiplexer can still filter these sequences.
+
+To control only the reply previews, use `PI_NOTIFY=always pi` to keep them alongside status reports or `PI_NOTIFY=never pi` to turn them off. Detached children never send previews.
 
 ## Skills
 

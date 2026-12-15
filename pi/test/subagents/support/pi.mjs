@@ -30,7 +30,7 @@ export async function sandbox(t, options = {}) {
   const env = {
     PATH: process.env.PATH, HOME: dir, TMPDIR: dir, TERM: "xterm-256color", LANG: "C.UTF-8",
     PI_OFFLINE: "1", TMUX_TMPDIR: dir, PI_CODING_AGENT_DIR: dir,
-    PI_INTERCOM_SCOPE_ID: id
+    PI_INTERCOM_SCOPE_ID: id, ...options.env
   };
   const events = [];
   const queue = [];

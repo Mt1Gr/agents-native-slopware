@@ -28,6 +28,24 @@ export default function bridge(pi: ExtensionAPI) {
       finish(dir, "interrupted", "Child runtime replaced.");
       return;
     }
+    // Pi reports dialogs to the terminal even when detached tmux cannot forward them.
+    // Relay only the kind, never the dialog text or the child's root status.
+    if (ctx.mode === "tui") ctx.ui.setWidget("pi-task-status", ({ terminal }) => {
+      const original = terminal.setProgramStatus;
+      const observe: typeof original = status => {
+        original.call(terminal, status);
+        const blocked = status.state === "blocked" ? status.kind ?? "unknown" : undefined;
+        if (blocked !== pulse.blocked) {
+          pulse.blocked = blocked;
+          beat();
+        }
+      };
+      terminal.setProgramStatus = observe;
+      return {
+        render: () => [], invalidate() {},
+        dispose() { if (terminal.setProgramStatus === observe) terminal.setProgramStatus = original; }
+      };
+    });
     start = setTimeout(() => pi.sendUserMessage(job.prompt), 100);
     inbox = setInterval(() => {
       if (!active) return;

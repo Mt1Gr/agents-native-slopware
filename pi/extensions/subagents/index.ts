@@ -6,11 +6,17 @@ import { steer } from "./runtime/steering.ts";
 import { registerSupervisor } from "./supervisor.ts";
 import { registerTools } from "./tools.ts";
 import { taskPanel } from "./ui/panel.ts";
+import { taskStatus } from "./runtime/status.ts";
+import { usesProgramStatus } from "../../program-status.ts";
 
 export default function subagents(pi: ExtensionAPI) {
   if (process.env.PI_TASK_RUN) return;
   let panel: ReturnType<typeof taskPanel> | undefined;
-  const update: UpdateRuns = runs => panel?.update(runs);
+  let report: UpdateRuns | undefined;
+  const update: UpdateRuns = runs => {
+    panel?.update(runs);
+    report?.(runs);
+  };
 
   registerTools(pi, update);
   registerSupervisor(pi, update);
@@ -28,6 +34,7 @@ export default function subagents(pi: ExtensionAPI) {
     },
   });
   pi.on("session_start", (_, ctx) => {
+    if (ctx.mode === "tui" && usesProgramStatus()) report = taskStatus();
     if (ctx.mode === "tui") panel = taskPanel(ctx, async (run, prompt) => {
       if (run.result) {
         const resumed = startTask(ctx, { resume: run.id, prompt }, "user", update);
@@ -39,6 +46,8 @@ export default function subagents(pi: ExtensionAPI) {
     });
   });
   pi.on("session_shutdown", () => {
+    report?.([]);
+    report = undefined;
     panel?.dispose();
     panel = undefined;
   });

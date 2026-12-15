@@ -18,6 +18,7 @@ export type TaskSpec = {
 export type Pulse = {
   heartbeat: number;
   progress: number;
+  blocked?: "permission" | "question" | "auth" | "unknown";
   tool?: string;
   childId: string;
   file?: string;

@@ -19,6 +19,19 @@ and summarize the public API. Don't edit files. Compare their findings.”
   Detach with Ctrl-b d. If pi-intercom is loaded in both sessions, use the
   live childId from status for messaging; task names aren't routing addresses.
 
+## Terminal status in Herdr Core and Rex
+
+With [terminal status enabled](../../README.md#terminal-status-and-notifications),
+each task has a record named `pi-tasks/<run-id-without-hyphens>`. In Herdr Core,
+check `records` in `hc get <terminal>` even when the parent's `status` says `done`.
+In Rex, run `rex block call -b "$REX_BLOCK" program_status`.
+
+Tasks report `working` until a Pi dialog needs input (`blocked`) or the run
+finishes (`done` or `error`). Attach to the child to answer a dialog. A slow
+task can report a heartbeat or progress warning without claiming it needs input.
+Records include the task name, never prompts, dialog text or replies. Stopping a
+task, acknowledging its result in the parent, or leaving the session clears its record.
+
 ## Inspect and steer children from the keyboard
 
 The task strip appears below the editor after the first launch. It shows

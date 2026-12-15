@@ -1,7 +1,10 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { usesProgramStatus } from "../../program-status.ts";
 
 export default function notify(pi: ExtensionAPI) {
   if (process.env.PI_TASK_RUN) return;
+  const mode = process.env.PI_NOTIFY;
+  if (mode === "never" || (mode !== "always" && usesProgramStatus())) return;
 
   let preview = "";
   pi.on("agent_start", () => { preview = ""; });

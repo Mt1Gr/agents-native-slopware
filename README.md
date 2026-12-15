@@ -16,7 +16,7 @@ For Pi 1.10+ with Node.js 22.19+ and Git:
 pi install git:github.com/Mt1Gr/agents-native-slopware
 ```
 
-Pi enables the entire bundle by default, including desktop notifications with reply previews. Use `pi config` to choose what loads, then `/reload` in an open Pi session. See the [Pi guide](pi/README.md) for prerequisites, [single-extension setup](pi/README.md#enable-just-one-extension), and updates.
+Pi enables the entire bundle by default. Notify uses [terminal status in Herdr Core and Rex](pi/README.md#terminal-status-and-notifications) and sends desktop notifications with reply previews elsewhere. Use `pi config` to choose what loads, then `/reload` in an open Pi session. See the [Pi guide](pi/README.md) for prerequisites, [single-extension setup](pi/README.md#enable-just-one-extension), and updates.
 
 ## Development
 

@@ -152,6 +152,36 @@ test("a task wake opens independently of global expansion", async t => {
   assert.doesNotMatch(await s.see(/▸ Tasks/),/Task updates/);
 });
 
+test("incoming Intercom messages show only the sender until clicked or expanded globally", async t => {
+  const extensions = [preview, resolve(import.meta.dirname,"../../extensions/intercom/index.ts")];
+  const s = await session(t,{fullscreen:true,settings:{extensions}});
+  s.request.say("Ready for replay.");
+  await s.see(/Ready for replay/);
+  const history = SessionManager.create(s.pi.dir,globSync(s.pi.dir+"/sessions/*")[0]);
+  history.appendMessage({role:"user",content:"Check the deployment.",timestamp:Date.now()});
+  history.appendMessage(s.entries().find(e => e.message?.role === "assistant").message);
+  for (const [name,text] of [["Deployment review","Migration checks passed."],["Notifications","Waiting for approval."],["Deployment review","Release is ready."]]) {
+    history.appendCustomMessageEntry("intercom_message",text,true,{
+      from:{name,cwd:"/work/services"},message:{content:{text}},replyCommand:"intercom send",
+    });
+  }
+  s.tm("new-window","pi","--model","fixture/fake","--session",history.getSessionId());
+  s.resize(80,30);
+  const closed = await s.see(/┃ Message from Notifications/,"incoming");
+  assert.equal(closed.match(/┃ Message from/g).length,3);
+  assert.doesNotMatch(closed,/Migration checks|Waiting for approval|Release is ready|\/work\/services|Ctrl\+O to expand/);
+  s.click(/Message from Notifications/);
+  const open = await s.see(/Waiting for approval/,"incoming-open");
+  assert.match(open,/To reply: intercom send/);
+  assert.doesNotMatch(open,/Migration checks|Release is ready/);
+  s.click(/Waiting for approval/);
+  await s.see(/┃ Message from Notifications/);
+  s.press("C-o");
+  await s.see(/Migration checks passed[\s\S]*Waiting for approval[\s\S]*Release is ready/);
+  s.press("C-o");
+  await s.see(/┃ Message from Notifications/);
+});
+
 test("task checks fold by run set and stay inspectable across Intercom and reload", async t => {
   const extensions = [preview, ...["subagents","intercom"].map(name => resolve(import.meta.dirname,`../../extensions/${name}/index.ts`))];
   const s = await session(t,{fullscreen:true,settings:{extensions,codemode:{mode:"on"}}});

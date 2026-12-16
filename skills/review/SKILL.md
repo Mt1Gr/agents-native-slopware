@@ -1,13 +1,13 @@
 ---
 name: review
-description: Reviews local changes, branches, commits, pull requests, or file snapshots using fresh-context subagents. Use for code review, not for reading existing PR comments or checking CI.
+description: Reviews local changes, branches, commits, pull requests, or file snapshots using fresh-context subagents. The parent agent receives their reports and fixes confirmed defects users can encounter without asking for approval. Use for code review, not for reading existing PR comments or checking CI.
 ---
 
 # Code review
 
 This review method is agent-agnostic. The coding harness must start every review subagent with fresh context. Never fork or resume a session. If the harness cannot provide a fresh context, report **Blocked** and explain why. Do not review inline instead.
 
-The parent resolves the target, assigns the review, and presents the findings. Keep the review read-only: no edits, checkout, staging, fixes, or posting to GitHub.
+Reviewers stay read-only. The parent resolves the target, assigns the review, and fixes qualifying findings unless the user requests a read-only review. Do not switch checkouts, stage changes, or post to GitHub.
 
 ## Resolve the target
 
@@ -27,7 +27,13 @@ Default to one subagent for the entire review. The parent may split the work whe
 
 Use the harness's native subagent mechanism. Ensure each reviewer can see the exact target, including untracked files for local reviews. Pass the repository root, resolved comparison or snapshot paths, assignment, stated requirements, user focus, and the **Reviewer brief** below verbatim. Omit conversation history, your conclusions, and other reviewers' findings.
 
-Wait for all assigned reports. Relay a single report directly. For multiple reports, merge duplicate findings by cause, resolve disagreements against the evidence, and present one prioritized list and verdict. If any assigned scope remains unreviewed, report **Incomplete** and name the gap.
+## Act on findings as the parent
+
+Wait for all assigned reports before editing. Merge duplicates by cause and resolve disagreements against the evidence. For each finding, trace a concrete user action, input, or supported configuration to a consequence that matters to the user. Skip speculative risks and cosmetic preferences.
+
+Patch each confirmed defect without asking for developer approval. Keep the fix within the requested scope and verify it against the trigger. If the local checkout lacks the affected code, the fix would overwrite unrelated work, or the intended behavior requires a human decision, leave that finding open and explain why. Continue with the others.
+
+Present one prioritized list and verdict for the reviewed target. Distinguish what you fixed and verified from what remains open. If any assigned scope remains unreviewed, report **Incomplete** and name the gap.
 
 ## Reviewer brief
 

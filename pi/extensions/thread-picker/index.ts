@@ -1,16 +1,43 @@
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { getAgentDir, SessionManager, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { fuzzyFilter, truncateToWidth } from "@earendil-works/pi-tui";
+import { fuzzyFilter, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { checkout } from "../project-path/project.ts";
 import { line } from "../tool-preview/extensions.ts";
 
-type Thread = { id: string; title: string; project: string; path?: string; date: string };
+type Thread = { id: string; title: string; project: string; branch?: string; path?: string; modified: number };
+
+function age(modified: number) {
+  const minutes = Math.floor((Date.now() - modified) / 60_000);
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)}h`;
+  const days = Math.floor(minutes / 1440);
+  return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`;
+}
+
+function column(text: string, width: number) {
+  const clipped = truncateToWidth(text, width, "…");
+  return clipped + " ".repeat(width - visibleWidth(clipped));
+}
+
+async function location(cwd: string) {
+  const { project, branch } = await checkout(cwd);
+  return { project: line(project), branch: line(branch) };
+}
 
 async function history(): Promise<Thread[]> {
   // listAll reads whole transcripts. Keep only the fields used by the picker.
-  return (await SessionManager.listAll()).map(s => ({
-    id: s.id, title: line(s.name || s.firstMessage).slice(0, 200), project: line(basename(s.cwd)),
-    path: s.path, date: s.modified.toLocaleDateString(),
+  const sessions = await SessionManager.listAll();
+  const dirs = [...new Set(sessions.map(s => s.cwd))];
+  const locations = new Map<string, Awaited<ReturnType<typeof location>>>();
+  // Bound Git processes even for histories spanning hundreds of worktrees.
+  for (let i = 0; i < dirs.length; i += 8) {
+    await Promise.all(dirs.slice(i, i + 8).map(async cwd => locations.set(cwd, await location(cwd))));
+  }
+  return sessions.map(s => ({
+    id: s.id, title: line(s.name || s.firstMessage).slice(0, 200), ...locations.get(s.cwd)!,
+    path: s.path, modified: s.modified.getTime(),
   }));
 }
 
@@ -53,8 +80,8 @@ export default function threadPicker(pi: ExtensionAPI) {
     const manager = ctx.sessionManager;
     const self = manager.getSessionId();
     const thread: Thread = {
-      id: self, project: line(basename(manager.getCwd())), title: line(pi.getSessionName()) || "New session",
-      path: manager.getSessionFile(), date: "",
+      id: self, ...await location(manager.getCwd()), title: line(pi.getSessionName()) || "New session",
+      path: manager.getSessionFile(), modified: Date.now(),
     };
     await mkdir(dir, { recursive: true, mode: 0o700 });
     await writeFile(marker, JSON.stringify(thread), { mode: 0o600 });
@@ -68,12 +95,38 @@ export default function threadPicker(pi: ExtensionAPI) {
         if (!prefix || /^\s*[!/]/.test(lines.join("\n"))) return current.getSuggestions(lines, row, col, options);
         const { threads, live } = await sessions(self);
         if (options.signal.aborted) return null;
-        const matches = fuzzyFilter([...threads.values()], prefix.slice(2), t => `${t.title} ${t.project} ${t.id}`);
-        const items = matches.sort((a, b) => Number(live.has(b.id)) - Number(live.has(a.id))).map(t => ({
-          label: `${live.has(t.id) ? "●" : "○"} ${truncateToWidth(t.title, 40)}`,
-          description: [t.project, live.has(t.id) ? "live" : t.date, t.id.slice(-8)].filter(Boolean).join(" · "),
-          value: `@pi:${t.id}`,
-        }));
+        const matches = fuzzyFilter([...threads.values()], prefix.slice(2), t => `${t.title} ${t.project} ${t.branch || ""} ${t.id}`);
+        const projectWidth = matches.reduce((w, t) => Math.max(w, Math.min(24, visibleWidth(t.project))), 0);
+        const branchWidth = matches.reduce((w, t) => Math.max(w, visibleWidth(t.branch || "")), 0);
+        // Pi reserves 32 cells for the label and drops descriptions with ≤10 cells left.
+        // Read the width at render time so resizing an open menu keeps the project visible.
+        const room = () => (process.stdout.columns || 80) - 32 - 4 - 2;
+        const compact = () => room() < Math.max(11, projectWidth);
+        const items = matches.sort((a, b) => Number(live.has(b.id)) - Number(live.has(a.id))).map(t => {
+          const open = live.has(t.id);
+          const { theme } = ctx.ui;
+          const dot = open ? theme.fg("accent", "●") : theme.fg("muted", "○");
+          return {
+            get label() {
+              if (!compact()) return `${dot} ${theme.fg("text", truncateToWidth(t.title, 28, "…"))}`;
+              const available = Math.max(2, process.stdout.columns - 10);
+              const width = Math.min(projectWidth, Math.floor(available / 2));
+              const text = `${column(t.title, available - width)}  ${truncateToWidth(t.project, width, "…")}`;
+              return `${dot} ${theme.fg("text", text)}`;
+            },
+            get description() {
+              if (compact()) return undefined;
+              // Pi dims unselected descriptions. Restore normal intensity for the project.
+              const name = "\x1b[22m" + theme.fg("text", column(t.project, projectWidth));
+              const remaining = room() - projectWidth;
+              if (remaining < 6) return name;
+              const width = remaining >= 12 ? Math.min(branchWidth, remaining - 8) : 0;
+              const branch = width ? theme.fg("muted", column(t.branch || "", width)) + "  " : "";
+              return `${name}  ${branch}` + theme.fg("dim", open ? "live" : age(t.modified));
+            },
+            value: `@pi:${t.id}`,
+          };
+        });
         return items.length ? { prefix, items } : null;
       },
     }));

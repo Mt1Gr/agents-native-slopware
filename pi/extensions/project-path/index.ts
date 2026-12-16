@@ -1,21 +1,12 @@
-import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
-import { basename, dirname, sep } from "node:path";
+import { sep } from "node:path";
 import { CustomEditor, FooterComponent, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Container, replaceControlCharacters, truncateToWidth, visibleWidth, wrapTextWithAnsi, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
-
-function projectName(cwd: string) {
-  // Linked worktrees share the main checkout's Git directory.
-  const git = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel"],
-    { cwd, encoding: "utf8", timeout: 1500 });
-  if (git.status !== 0) return cwd === homedir() ? "~" : basename(cwd) || cwd;
-  const [common, root] = git.stdout.trimEnd().split(/\r?\n/);
-  return basename(basename(common) === ".git" ? dirname(common) : root) || cwd;
-}
+import { checkout } from "./project.ts";
 
 export default function projectPath(pi: ExtensionAPI) {
   // Wait until all session_start handlers have installed their editors, in either load order.
-  pi.on("resources_discover", (_, ctx) => {
+  pi.on("resources_discover", async (_, ctx) => {
     if (ctx.mode !== "tui") return;
     // Inspect the mounted editor without invoking another extension's factory a second time.
     let terminal: TUI | undefined;
@@ -34,11 +25,11 @@ export default function projectPath(pi: ExtensionAPI) {
     const footer = dock instanceof Container ? dock.children[0] : undefined;
     if (!footer || (!omarchy && !(footer instanceof FooterComponent))) return;
 
+    const cwd = ctx.sessionManager.getCwd();
+    const project = replaceControlCharacters((await checkout(cwd)).project);
     ctx.ui.setEditorComponent((tui, theme, keys) => {
-      const cwd = ctx.sessionManager.getCwd();
       const home = homedir();
       const path = replaceControlCharacters(cwd === home ? "~" : cwd.startsWith(home + sep) ? "~" + cwd.slice(home.length) : cwd);
-      const project = replaceControlCharacters(projectName(cwd));
       let expanded = false;
       let branch: () => string;
       // Omarchy reserves 20 columns for Pi's spinner and scroll indicator, plus three for padding.

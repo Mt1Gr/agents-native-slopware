@@ -4,27 +4,28 @@ Shared skills for coding agents and agent-specific extensions.
 
 ## Shared skills
 
-Any agent that supports `SKILL.md` and shell commands can use these skills without installing Pi.
+These skills work across coding harnesses that support `SKILL.md` and shell commands. None requires Pi. **Review also requires a subagent that starts with fresh context.**
 
 - [commit](skills/commit/SKILL.md) creates scoped Git commits while preserving unrelated staged changes.
 - [github](skills/github/SKILL.md) uses `gh` for issues, pull requests, reviews, and CI failures.
 - [mise](skills/mise/SKILL.md) manages project tools and runs tasks with `mise`.
+- [review](skills/review/SKILL.md) uses one reviewer by default. The parent can assign distinct domains to separate reviewers and combine their findings into one verdict. It adapts the [Codex rubric](https://github.com/openai/codex/blob/main/codex-rs/prompts/templates/review/rubric.md) and [Earendil’s pi-review](https://github.com/earendil-works/pi-review).
 - [uv](skills/uv/SKILL.md) runs Python scripts and tests and manages dependencies with `uv`.
 
-Copy the skill directories you want into your agent's skills directory. For example, from a clone of this repository, install all four for agents that read `~/.agents/skills/`:
+Copy the skill directories you want into your agent's skills directory. For example, from a clone of this repository, install all shared skills for agents that read `~/.agents/skills/`:
 
 ```sh
 mkdir -p ~/.agents/skills
 cp -R skills/* ~/.agents/skills/
 ```
 
-Keep `mise` and `uv` side by side so their cross-references resolve. The Pi bundle already includes all four.
+Keep `mise` and `uv` side by side so their cross-references resolve. The Pi bundle already includes all shared skills.
 
 ## Supported agents
 
 | Agent | What's included |
 | --- | --- |
-| [Pi](pi/README.md) | [Twelve extensions](pi/README.md#extensions), the four shared skills, and the [Pi Intercom skill](pi/README.md#skills). |
+| [Pi](pi/README.md) | [Twelve extensions](pi/README.md#extensions), the five shared skills, and the [Pi Intercom skill](pi/README.md#skills). |
 
 ## Install the Pi bundle
 

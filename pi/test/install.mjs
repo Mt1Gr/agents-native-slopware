@@ -42,5 +42,5 @@ test("Pi installs the Git package and loads its extensions and skills", async (t
   ]);
   assert.ok(runtime.pendingNativeProviderRegistrations.some(({ provider }) => provider.id === "claude-code"));
   assert.ok(extensions.some((e) => e.commands.has("claude-code-status")));
-  assert.deepEqual(loader.getSkills().skills.map((s) => s.name).sort(), ["commit", "github", "mise", "pi-intercom", "uv"]);
+  assert.deepEqual(loader.getSkills().skills.map((s) => s.name).sort(), ["commit", "github", "mise", "pi-intercom", "review", "uv"]);
 });

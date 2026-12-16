@@ -1,6 +1,6 @@
 # Pi extensions and skills
 
-Install twelve Pi extensions and five skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
+Install twelve Pi extensions and six skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
 
 ## Prerequisites
 
@@ -113,7 +113,9 @@ In Pi’s interactive editor, type `$gh` and press Tab or Enter to insert `$gith
 
 Pi still chooses skills from ordinary requests. You can also type `/skill:github` in full, even with Skill Picker disabled.
 
-Pi includes the [shared skills](../README.md#shared-skills): `$commit`, `$github`, `$mise`, and `$uv`.
+Pi includes the [shared skills](../README.md#shared-skills): `$commit`, `$github`, `$mise`, `$review`, and `$uv`.
+
+In Pi, [`$review`](../skills/review/SKILL.md) uses [Subagents](docs/subagents/README.md) to start one reviewer by default. If the parent splits the review by domain, each reviewer starts with fresh context. Enable the extension and use a persistent Pi session with tmux available. Try `$review uncommitted`, `$review branch main`, `$review commit HEAD`, `$review pr 123`, or `$review folder pi/extensions`. With Skill Picker disabled, use `/skill:review`.
 
 `$pi-intercom` guides the agent through messaging other Pi sessions, answering pending questions, and handing off work. It ships with `pi-intercom`. For this bundle’s Subagents extension, target the live `childId` from `task_status`.
 

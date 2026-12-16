@@ -47,6 +47,8 @@ Create a top-level directory alongside `pi/` and link its README above. Keep its
 
 Pi installs from the repository root. Its `pi` manifest loads `pi/extensions`, `skills`, and the skill bundled with `pi-intercom`, but npm also installs production dependencies from other registered workspaces. Check that impact before adding a workspace and run `npm run test:install` against the committed changes.
 
-## License
+## Credits and license
+
+See the [acknowledgements](ACKNOWLEDGEMENTS.md) for bundled extensions, adapted skills, and design inspirations.
 
 [MIT](LICENSE). Existing third-party notices and licenses still apply; see the [web extension's third-party notices](pi/docs/web/THIRD_PARTY_NOTICES.md).

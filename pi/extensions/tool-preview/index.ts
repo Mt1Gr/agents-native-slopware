@@ -6,7 +6,7 @@ import { Box, Container, HStack, MouseRegion, Text, TruncatedText, stripTerminal
 import { homedir } from "node:os";
 import { extensionPaths, extensionPreview, line } from "./extensions.ts";
 import { groupAction, groupLabels, mcpName } from "./summary.ts";
-import { anchor, branchLines, mountTranscript, type Row } from "./transcript.ts";
+import { anchor, branchLines, mountTranscript, quietBranch, type Row } from "./transcript.ts";
 
 type Call = CodemodeToolDetails["calls"][number];
 type Result = Parameters<NonNullable<ToolRenderers["renderResult"]>>[0];
@@ -452,7 +452,7 @@ export default function toolPreview(pi: ExtensionAPI) {
               const lines = render(Math.max(1,width-5)).map((text,i) =>
                 truncateToWidth(theme.fg("dim", i ? "  │  " : `  ${row.branch}─ `) + text, width));
               if (row.saved) lines.push(truncateToWidth(theme.fg("muted", "  │    output saved"), width));
-              return lines;
+              return lines.map(line => quietBranch(theme, line));
             }
             const lines = [...render(width)];
             if (row.saved) lines.push(...wrapTextWithAnsi(theme.fg("muted", `Full output: ${row.saved}`), Math.max(1, width)));

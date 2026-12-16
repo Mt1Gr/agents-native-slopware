@@ -1,5 +1,5 @@
 import { AssistantMessageComponent, ToolExecutionComponent, type ExtensionUIContext, type Theme } from "@earendil-works/pi-coding-agent";
-import { Container, Markdown, ScrollView, Spacer, truncateToWidth, wrapTextWithAnsi, type Component, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { Container, Markdown, ScrollView, Spacer, foregroundAnsi, mixColors, parseColor, truncateToWidth, wrapTextWithAnsi, type Component, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 
 import { mcpName, type Activity } from "./summary.ts";
 
@@ -16,12 +16,25 @@ export type Row = Activity & {
   host?: ToolExecutionComponent;
 };
 
+// Branches include pre-styled headers from Pi. Fade their normal foregrounds
+// together, leaving status colors and the expanded output alone.
+export function quietBranch(theme: Theme, text: string) {
+  const background = parseColor(theme.appearance === "light" ? "#ffffff" : "#000000");
+  const tokens = ["dim", "muted", "toolTitle", "accent"] as const;
+  return text.replace(/\x1b\[(?:38;[25];[\d;]+|3[0-7]|9[0-7])m(?:\x1b\[2m)?/g, ansi => {
+    const token = tokens.find(key => theme.getFgAnsi(key) === ansi);
+    if (!token) return ansi;
+    return foregroundAnsi(mixColors(theme.colors[token], background, 0.45, "srgb"), theme.getColorMode());
+  });
+}
+
 export function branchLines(label: string, branch: string, theme: Theme, pad: number, width: number, open = false) {
   const room = Math.max(1, width - 2 * pad - 7);
   const prefix = " ".repeat(pad + 2);
   return wrapTextWithAnsi(label, room).map((text, i) => {
     const guide = i ? "│    " : `${branch}─ ${open ? "▾" : "▸"} `;
-    return truncateToWidth(prefix + theme.fg("dim", guide) + text, width);
+    const line = prefix + theme.fg("dim", guide) + text;
+    return truncateToWidth(open ? line : quietBranch(theme, line), width);
   });
 }
 

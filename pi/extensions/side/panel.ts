@@ -174,7 +174,7 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
       } else if (active.running) lines.push(dim("Thinking…"));
     }
     if (active.error) lines.push(...wrapTextWithAnsi(theme.fg("warning", clean(active.error)), width));
-    if (lines.length) lines.push("");
+    if (lines.length && page > 1) lines.push("");
     return lines;
   }
 
@@ -217,7 +217,7 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
     },
     render(width) {
       targets.length = 0;
-      const height = tui.terminal.rows - 2;
+      const height = Math.min(tui.terminal.rows - 2, Math.round(tui.terminal.rows * .8));
       if (width < 20 || height < 7) return [truncateToWidth("Resize · esc hide", width)];
       const pad = width < 44 ? 2 : 3;
       const room = width - 2 * pad;
@@ -238,7 +238,7 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
           const name = ` ${truncateToWidth(action.label, room - 2)} `;
           rows.push(line(start + i === index ? selected(name) : name));
         });
-        rows.push(line());
+        while (rows.length < height - 2) rows.push(line());
         targets.push({ x: pad, y: rows.length, width: 8, run() { menu = []; } });
         return [...rows, line(key("esc") + dim(" back    ↑↓ select    ↵ open")), end];
       }
@@ -252,16 +252,16 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
         const hint = active.turns.length || active.running ? "Ask a follow-up…" : "Ask a side question…";
         input[0] = CURSOR_MARKER + theme.inverse(" ") + dim(truncateToWidth(hint, inputWidth - 1));
       }
-      const body = history(room);
       const error = notice ? wrapTextWithAnsi(theme.fg("warning", notice), room).slice(0, height - 6) : [];
-      const limit = Math.max(1, height - 6 - error.length);
+      // A warning replaces the lower divider. Reserve one row each for history and input.
+      const available = height - 4 - Math.max(1, error.length);
+      const limit = available - 1;
       if (input.length > limit) {
         const start = Math.max(0, input.findIndex(line => line.includes(CURSOR_MARKER)) - limit + 1);
         input = input.slice(start, start + limit);
       }
-      const max = Math.max(1, Math.min(height - 5 - input.length - error.length, Math.floor(height * .65)));
-      // Reserve space for a short reply so the input stays put as it streams.
-      page = Math.min(max, body.length ? Math.max(9, body.length) : 3);
+      page = available - input.length;
+      const body = history(room);
       bottom = Math.max(0, body.length - page);
       const top = Math.min(active.scroll ?? bottom, bottom);
       for (let i = 0; i < page; i++) rows.push(line(body[top + i]));
@@ -271,7 +271,8 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
       targets.push({ x: width - pad - visibleWidth(button), y: rows.length, width: visibleWidth(button),
         run: action?.run ?? (() => editor.handleInput("\r")) });
       input.forEach((s, i) => rows.push(line((i ? "  " : key("› ")) + s, i ? "" : button)));
-      rows.push(rule(), ...error.map(s => line(s)));
+      if (error.length) rows.push(...error.map(s => line(s)));
+      else rows.push(rule());
       const compact = room < 44;
       const hide = key("esc") + dim(compact ? "" : " hide");
       const chats = key("alt+t") + dim(compact ? "" : " chats");

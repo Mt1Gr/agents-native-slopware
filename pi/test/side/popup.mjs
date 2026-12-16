@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { sandbox, until } from "../subagents/support/pi.mjs";
@@ -10,7 +11,14 @@ async function setup(t) {
   const pane = () => pi.tm("parent", "capture-pane", "-p", "-t", "main");
   const keys = (...args) => pi.tm("parent", "send-keys", "-t", "main", ...args);
   const see = text => until(text, () => pane().includes(text));
-  return { ...pi, pane, keys, see };
+  function frame() {
+    // Count from the bottom because the test driver trims leading whitespace.
+    const lines = pane().split("\n").reverse();
+    const bottom = lines.findIndex(line => line.includes("╰"));
+    const top = lines.findIndex(line => line.includes("╭"));
+    return { width: lines[bottom].match(/╰─+╯/)[0].length, height: top - bottom + 1, bottom };
+  }
+  return { ...pi, pane, keys, see, frame };
 }
 
 test("side tabs run independently while main works and only append the requested completed turns", async t => {
@@ -70,6 +78,8 @@ test("hide preserves drafts, Stop and Retry isolate cancelled text, and close co
   await see("Ready.");
   keys("/side", "Enter");
   await see("Ask a side question");
+  const initial = pi.frame();
+  assert.ok(initial.height >= 18);
   keys("Explain", "Escape");
   await until("hidden", () => !pane().includes("alt+t"));
   keys("/side", "Enter");
@@ -77,6 +87,7 @@ test("hide preserves drafts, Stop and Retry isolate cancelled text, and close co
   keys("Enter");
   (await pi.input("Explain")).stream("Cancelled fragment");
   await see("Cancelled fragment");
+  assert.deepEqual(pi.frame(), initial);
   keys("M-t", "Down", "Down", "Enter");
   await see("Stopped");
   assert.doesNotMatch(pane(), /Append context/);
@@ -94,6 +105,45 @@ test("hide preserves drafts, Stop and Retry isolate cancelled text, and close co
   assert.doesNotMatch(pane(), /Recovered/);
 });
 
+test("a multiline draft leaves the streaming answer visible in a short pane", async t => {
+  const pi = await setup(t);
+  pi.start.say("Ready.");
+  await pi.see("Ready.");
+  pi.tm("parent", "resize-window", "-t", "main", "-x", "80", "-y", "13");
+  pi.keys("/side Why jitter?", "Enter");
+  const q = await pi.input("Why jitter?");
+  q.stream("Spread retries");
+  await pi.see("Spread retries");
+  const initial = pi.frame();
+  pi.keys("What", "C-j", "about", "C-j", "the", "C-j", "limit?");
+  await pi.see("limit?");
+  assert.match(pi.pane(), /Spread retries.*What.*about.*the.*limit\?/s);
+  assert.deepEqual(pi.frame(), initial);
+  q.say(" over time.");
+});
+
+test("a wrapped append warning fits without moving the footer", async t => {
+  const pi = await setup(t);
+  pi.start.say("Ready.");
+  await pi.see("Ready.");
+  const path = resolve(pi.dir, "models.json");
+  const config = JSON.parse(readFileSync(path, "utf8"));
+  config.providers.fixture.models.push({ id: "tiny", contextWindow: 256 });
+  writeFileSync(path, JSON.stringify(config));
+  pi.tm("parent", "new-window", "pi", "--no-session", "--model", "fixture/tiny");
+  await pi.see("tiny");
+  pi.keys("/side Why jitter?", "Enter");
+  (await pi.input("Why jitter?")).say("Spread retries. ".repeat(70));
+  await pi.see("Append context");
+  pi.tm("parent", "resize-window", "-t", "main", "-x", "22", "-y", "13");
+  await pi.see("╰──────────────────╯");
+  const initial = pi.frame();
+  pi.keys("M-a");
+  await pi.see("Not enough room");
+  assert.deepEqual(pi.frame(), initial);
+  assert.match(pi.pane(), /\/compact.*then retry\..*alt\+a/s);
+});
+
 test("click targets follow tab overflow and scrolling survives hide and resize", async t => {
   const pi = await setup(t);
   const { keys, see, pane } = pi;
@@ -107,19 +157,33 @@ test("click targets follow tab overflow and scrolling survives hide and resize",
   }
   pi.start.say("Ready.");
   await see("Ready.");
-  keys("/side Explain the retry limit", "Enter");
-  (await pi.input("Explain the retry limit")).say(Array.from({ length: 30 }, (_, i) => `Line ${i}`).join("\n\n"));
+  pi.tm("parent", "resize-window", "-t", "main", "-x", "100", "-y", "24");
+  keys("/side", "Enter");
+  await see("Ask a side question");
+  const wide = pi.frame();
+  assert.equal(wide.width, 88);
+  keys("Explain the retry limit", "Enter");
+  const q = await pi.input("Explain the retry limit");
+  q.stream(Array.from({ length: 30 }, (_, i) => `Line ${i}`).join("\n\n"));
   await see("Line 29");
+  assert.deepEqual(pi.frame(), wide);
+  q.say(".");
+  await see("Append context");
   keys("M-u", "M-u", "M-u", "M-u", "M-u");
   await see("Line 0");
   click("+ ──╮");
   await see("Ask a side question");
+  assert.deepEqual(pi.frame(), wide);
   pi.tm("parent", "resize-window", "-t", "main", "-x", "32", "-y", "16");
   await see("+1");
+  const narrow = pi.frame();
+  assert.equal(narrow.width, 30);
   click("+1");
   await see("New chat");
+  assert.deepEqual(pi.frame(), narrow);
   click("Explain the retry");
   await see("Line 0");
+  assert.deepEqual(pi.frame(), narrow);
   keys("Escape");
   await until("hidden", () => !pane().includes("alt+t"));
   keys("/side", "Enter");

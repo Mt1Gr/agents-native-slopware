@@ -93,7 +93,7 @@ export default function side(pi: ExtensionAPI) {
           done,
           dispose() { hide = refresh = undefined; },
         });
-      }, { overlay: true, overlayOptions: { width: 66, margin: 1 } });
+      }, { overlay: true, overlayOptions: { width: "88%", minWidth: 66, margin: 1 } });
     },
   });
 }

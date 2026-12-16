@@ -1,18 +1,45 @@
-import { AssistantMessageComponent, ToolExecutionComponent, type ExtensionUIContext } from "@earendil-works/pi-coding-agent";
-import { Container, ScrollView, type Component, type TUI } from "@earendil-works/pi-tui";
+import { AssistantMessageComponent, ToolExecutionComponent, type ExtensionUIContext, type Theme } from "@earendil-works/pi-coding-agent";
+import { Container, Markdown, ScrollView, Spacer, truncateToWidth, wrapTextWithAnsi, type Component, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 
-import type { Activity } from "./summary.ts";
+import { mcpName, type Activity } from "./summary.ts";
 
 export type Row = Activity & {
+  branch?: string;
+  standalone?: boolean;
   failures: number;
   saved?: string;
-  label?: (width: number) => string;
+  label?: Component["render"];
   detail?: { view: Component; includesTitle: boolean };
   group?: Row[];
   open?: boolean;
   globalExpanded?: boolean;
   host?: ToolExecutionComponent;
 };
+
+export function branchLines(label: string, branch: string, theme: Theme, pad: number, width: number, open = false) {
+  const room = Math.max(1, width - 2 * pad - 7);
+  const prefix = " ".repeat(pad + 2);
+  return wrapTextWithAnsi(label, room).map((text, i) => {
+    const guide = i ? "│    " : `${branch}─ ${open ? "▾" : "▸"} `;
+    return truncateToWidth(prefix + theme.fg("dim", guide) + text, width);
+  });
+}
+
+// Pi's self-rendered tools hard-code a leading blank line and subtract it
+// from mouse coordinates. Drop both offsets together for sibling branches.
+function attach(host: ToolExecutionComponent, row: Row) {
+  if (row.host === host) return;
+  row.host = host;
+  const render = host.render.bind(host);
+  const mouse = host.handleMouse.bind(host);
+  let joined = false;
+  host.render = width => {
+    const lines = render(width);
+    joined = row.branch === "├" && lines[0] === "";
+    return joined ? lines.slice(1) : lines;
+  };
+  host.handleMouse = event => mouse(joined ? {...event, y:event.y + 1, height:event.height + 1} : event);
+}
 
 // Pi 1.10 doesn't expose transcript order or the host of a renderer. Only
 // group recognized rows: a notice, compaction or unknown renderer ends a run.
@@ -21,8 +48,23 @@ function rowFor(child: Component): Row | undefined {
   return Reflect.get(child, "rendererState")?.toolPreviewRow;
 }
 
+function actionKind(name: string) {
+  const server = mcpName.exec(name)?.[1];
+  return server ? `mcp:${server}` : name;
+}
+
+function groupKind({tasks, actions}: Row) {
+  if (tasks) return "tasks";
+  if (!actions?.length) return;
+  // A mixed Code Mode result owns one output and cannot be split.
+  const kind = actionKind(actions[0].name);
+  if (actions.every(a => actionKind(a.name) === kind)) return kind;
+}
+
 function groupRows(children: Component[]) {
   let run: Row[] = [];
+  let kind: string | undefined;
+  let joined = false;
   function finish() {
     if (run.length > 1) {
       const open = run.some(row => row.open);
@@ -32,6 +74,7 @@ function groupRows(children: Component[]) {
       }
     }
     run = [];
+    kind = undefined;
   }
   for (const child of children) {
     if (child instanceof AssistantMessageComponent) {
@@ -40,19 +83,39 @@ function groupRows(children: Component[]) {
         child.setHiddenThinkingLabel("");
       }
       if (child.children.every(c => c instanceof Container && !c.children.length)) continue;
+      const body = child.children[0];
+      if (body instanceof Container && body.children[0] instanceof Spacer && body.children[1] instanceof Markdown) {
+        body.children[0].setLines(joined ? 0 : 1);
+      }
+    }
+    if (child instanceof Container && child.children[0] instanceof Spacer) {
+      const incoming = Reflect.get(child, "customComponent")?.toolPreviewMessage;
+      if (incoming) {
+        finish();
+        incoming.branch = incoming.expanded ? undefined : joined ? "├" : "┌";
+        child.children[0].setLines(incoming.branch === "├" ? 0 : 1);
+        joined = !incoming.expanded;
+        continue;
+      }
     }
     const row = rowFor(child);
     if (row && child instanceof ToolExecutionComponent) {
-      row.host = child;
+      attach(child, row);
       row.group = undefined;
-      if (row.actions || row.tasks) {
+      row.branch = undefined;
+      if (row.actions || row.tasks || row.standalone) {
+        const key = groupKind(row);
         const previous = run.at(-1)?.wait;
-        if (previous && row.wait && previous.key !== row.wait.key) finish();
+        if (!key || key !== kind || (previous && row.wait && previous.key !== row.wait.key)) finish();
+        kind = key;
+        row.branch = joined ? "├" : "┌";
+        joined = true;
         run.push(row);
         continue;
       }
     }
     finish();
+    joined = false;
   }
   finish();
 }
@@ -61,23 +124,27 @@ export function mountTranscript(ui: ExtensionUIContext) {
   let terminal: TUI | undefined;
   ui.setWidget("tool-preview", tui => {
     terminal = tui;
-    return new Container();
+    const document = tui.children[0];
+    if (!(document instanceof Container)) return new Container();
+    // Scan before layout, including when a message precedes the first tool.
+    const scan = {
+      invalidate() {},
+      render() {
+        for (const section of document.children) {
+          if (section instanceof Container && section.children.some(c => rowFor(c) || Reflect.get(c, "customComponent")?.toolPreviewMessage)) {
+            groupRows(section.children);
+          }
+        }
+        return [];
+      },
+    };
+    document.children.unshift(scan);
+    return {render: () => [], invalidate() {}, dispose: () => document.removeChild(scan)};
   });
-  let scanned = false;
-  return function refresh() {
-    const document = terminal?.children[0];
-    if (!(document instanceof Container) || scanned) return terminal;
-    // All rows render synchronously. Scan once even for a long transcript.
-    scanned = true;
-    queueMicrotask(() => { scanned = false; });
-    for (const section of document.children) {
-      if (section instanceof Container && section.children.some(rowFor)) groupRows(section.children);
-    }
-    return terminal;
-  };
+  return terminal;
 }
 
-export function anchor(tui: TUI | undefined, y: number, added: number) {
+export function anchor(tui: TUI | undefined, event: TuiMouseEvent, added: number) {
   if (tui?.mode !== "fullscreen") return;
   const primary = Reflect.get(tui, "getPrimaryScrollView");
   if (typeof primary !== "function") return;
@@ -87,6 +154,7 @@ export function anchor(tui: TUI | undefined, y: number, added: number) {
   // when the output alone is taller than the viewport.
   scroll.scrollTo(scroll.scrollTop, {disableFollow:true});
   tui.renderNow();
+  const y = Math.max(0, event.screenY - event.y);
   const shift = Math.min(y, Math.max(0, y + added + 2 - scroll.viewportHeight));
   scroll.scrollTo(scroll.scrollTop + shift);
 }

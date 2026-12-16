@@ -5,13 +5,14 @@ import { relaySenderName } from "pi-intercom/cross-machine-envelope.ts";
 import type { Message, SessionInfo } from "pi-intercom/types.ts";
 import { InlineMessageComponent } from "pi-intercom/ui/inline-message.ts";
 import { line } from "../tool-preview/extensions.ts";
+import { branchLines } from "../tool-preview/transcript.ts";
 
 type Incoming = { from: SessionInfo; message: Message; replyCommand?: string; bodyText?: string };
 
 export default function setup(pi: ExtensionAPI) {
   intercom(pi);
   // Pi rebuilds the component on resize. Only a global toggle resets local clicks.
-  const states = new WeakMap<object, { global: boolean; expanded: boolean }>();
+  const states = new WeakMap<object, { global: boolean; expanded: boolean; branch?: string }>();
   pi.registerMessageRenderer<Incoming>("intercom_message", (entry, options, theme) => {
     if (!entry.details) return;
     const { from, message, replyCommand, bodyText } = entry.details;
@@ -29,9 +30,12 @@ export default function setup(pi: ExtensionAPI) {
     ].filter(Boolean).join(" · ");
     const preview = new TruncatedText(theme.fg("success", "┃ ") + theme.fg("muted", label), options.outputPad);
     return {
+      toolPreviewMessage: state,
       invalidate: () => full.invalidate(),
       handleMouse: event => full.handleMouse(event),
-      render: width => (state.expanded ? full : preview).render(width),
+      render: width => state.expanded ? full.render(width) : state.branch
+        ? branchLines(theme.fg("muted", label), state.branch, theme, options.outputPad, width)
+        : preview.render(width),
     };
   });
 }

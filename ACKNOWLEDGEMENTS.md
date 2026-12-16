@@ -19,6 +19,7 @@ The [Pi bundle](pi/README.md#extensions) loads these upstream packages directly.
 
 | Extension | What informed our implementation |
 | --- | --- |
+| Side chat | [T3 Code](https://github.com/pingdotgg/t3code) inspired the short side conversations and reference-only handoff. [Amp](https://ampcode.com/) inspired the terminal popup. |
 | Tool Preview | [Amp](https://ampcode.com/) inspired the expandable summaries of completed tool calls. [pi-codemode-compact](https://github.com/iamxeph/pi-codemode-compact) highlighted how much space Code Mode output can take up. |
 | Thread Picker and Schedule | Amp’s `@@` thread mentions and its terminal workflow for scheduling prompts. |
 | Skill Picker | The `$` skill picker in the [Codex CLI](https://github.com/openai/codex). |

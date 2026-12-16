@@ -25,7 +25,7 @@ Keep `mise` and `uv` side by side so their cross-references resolve. The Pi bund
 
 | Agent | What's included |
 | --- | --- |
-| [Pi](pi/README.md) | [Twelve extensions](pi/README.md#extensions), the five shared skills, and the [Pi Intercom skill](pi/README.md#skills). |
+| [Pi](pi/README.md) | [Thirteen extensions](pi/README.md#extensions), the five shared skills, and the [Pi Intercom skill](pi/README.md#skills). |
 
 ## Install the Pi bundle
 

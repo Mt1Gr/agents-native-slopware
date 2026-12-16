@@ -115,7 +115,8 @@ export async function sandbox(t, options = {}) {
   if (options.keybindings) writeFileSync(join(dir,"keybindings.json"),JSON.stringify(options.keybindings));
   function parent(prompt) {
     tm("parent","new-session","-d","-s","main","-c",dir,
-      "pi",...(options.subagents === false ? [] : ["-e",resolve(import.meta.dirname,"../../../extensions/subagents/index.ts")]),"--session-id",id,"--model","fixture/fake",
+      "pi",...(options.subagents === false ? [] : ["-e",resolve(import.meta.dirname,"../../../extensions/subagents/index.ts")]),
+      ...(options.freshSession ? [] : ["--session-id",id]),"--model","fixture/fake",
       "--tools","+codemode",...(prompt ? [prompt] : []));
     record("parent-start",{prompt});
   }

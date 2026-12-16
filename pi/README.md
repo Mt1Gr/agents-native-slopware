@@ -1,6 +1,6 @@
 # Pi extensions and skills
 
-Install eleven Pi extensions and six skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
+Install twelve Pi extensions and six skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
 
 ## Prerequisites
 
@@ -40,11 +40,13 @@ To load only Pi Web from the first launch, add this entry to the `packages` arra
 }
 ```
 
-Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `claude-code`, `intercom`, `notify`, `project-path`, `skill-picker`, `subagents`, `thinking-arrows`, `thread-picker`, or `tool-preview`.
+Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `claude-code`, `intercom`, `notify`, `project-path`, `schedule`, `skill-picker`, `subagents`, `thinking-arrows`, `thread-picker`, or `tool-preview`.
 
 For Intercom with its companion skill, replace `web` with `intercom` and set `"skills": ["node_modules/pi-intercom/skills/pi-intercom/SKILL.md"]`.
 
 ### Update or remove
+
+If you enabled the Schedule service, [stop it before updating or uninstall it before removing the package](docs/schedule/README.md#update-or-remove).
 
 | Action | Command |
 | --- | --- |
@@ -84,6 +86,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | Thread Picker | Type `@@` in a prompt to search Pi history by title, project, branch, or session ID. Open Pi terminals appear first (●), then saved sessions (○), newest first. Each row shows the project and, when space allows, the checkout’s current branch and time since the last message. The picker skips this session and bundled subagents. Use ↑ ↓ and Tab or Enter to insert `@pi:<id>`. Esc dismisses the list. When you submit, the agent gets the session ID, live status and transcript path if available. Mentions never send messages or require Intercom. |
 | [Intercom](https://github.com/nicobailon/pi-intercom) | Incoming messages show the sender on one line. Click a message in fullscreen to read it, or press Ctrl+O to expand all output. Press Alt+M or run `/intercom` to message another local Pi session. Agents can use the `intercom` tool with a live `childId` from `task_status`. |
 | [Claude Code](https://github.com/earendil-works/pi-claude-code) | Run `/claude-code-status` to check your login, then select a model under **Claude Code Subscription (Experimental)**. Claude Code handles model requests while Pi runs the tools. |
+| [Schedule](docs/schedule/README.md) | Schedule a future prompt in the original saved session. Run `/schedules setup` to enable the Linux user service. |
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
 | Project Path | In fullscreen, click the underlined project name or branch on the prompt border to show the working directory. Click again to collapse it. Long paths wrap below the prompt when needed. On Omarchy, the label stays on the right and the compact footer stays enabled. |
 | Skill Picker | Type `$` to browse loaded skills. Keeps skills out of `/` suggestions without changing Pi settings. |

@@ -1,0 +1,71 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { connect } from "node:net";
+
+export const version = 1;
+export const runtime = join(process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.()}`, "pi-schedule");
+export const socketPath = join(runtime, "scheduler.sock");
+export const state = join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "pi-schedule");
+const limit = 1024 * 1024;
+
+export function send(socket, message) {
+  const line = JSON.stringify({ ...message, version }) + "\n";
+  if (Buffer.byteLength(line) > limit || socket.writableLength > limit * 2) return socket.destroy();
+  socket.write(line);
+}
+
+export function receive(socket, handle) {
+  let buffer = "";
+  socket.setEncoding("utf8");
+  socket.on("data", chunk => {
+    buffer += chunk;
+    let end;
+    while ((end = buffer.indexOf("\n")) !== -1) {
+      const line = buffer.slice(0, end);
+      buffer = buffer.slice(end + 1);
+      if (Buffer.byteLength(line) > limit) return socket.destroy();
+      let message;
+      try { message = JSON.parse(line); } catch { return socket.destroy(); }
+      if (message?.version !== version) return socket.destroy();
+      handle(message);
+    }
+    if (Buffer.byteLength(buffer) > limit) socket.destroy();
+  });
+}
+
+export function client(path, changed, closed) {
+  const socket = connect(path);
+  const requests = new Map();
+  let serial = 0;
+  let reason = "Schedule disconnected. Check /schedules before trying again.";
+  socket.on("error", error => { reason = error.message; });
+  socket.on("close", () => {
+    for (const { reject, timer } of requests.values()) {
+      clearTimeout(timer);
+      reject(new Error(reason));
+    }
+    requests.clear();
+    closed();
+  });
+  receive(socket, message => {
+    if (message.changed) return changed();
+    const pending = requests.get(message.id);
+    if (!pending) return;
+    requests.delete(message.id);
+    clearTimeout(pending.timer);
+    if (message.error) pending.reject(new Error(message.error));
+    else pending.resolve(message.result);
+  });
+  return {
+    close: () => socket.destroy(),
+    request(op, data = {}) {
+      return new Promise((resolve, reject) => {
+        if (socket.destroyed) return reject(new Error(reason));
+        const id = ++serial;
+        const timer = setTimeout(() => socket.destroy(new Error("Scheduler timed out. Check /schedules.")), 10000);
+        requests.set(id, { resolve, reject, timer });
+        send(socket, { ...data, id, op });
+      });
+    },
+  };
+}

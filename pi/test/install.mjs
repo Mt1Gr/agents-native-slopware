@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -38,9 +38,21 @@ test("Pi installs the Git package and loads its extensions and skills", async (t
   const { extensions, errors, runtime } = loader.getExtensions();
   assert.deepEqual(errors, []);
   assert.deepEqual(extensions.map((e) => basename(dirname(e.path))).sort(), [
-    "auto-rename", "claude-code", "intercom", "notify", "project-path", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "tool-preview", "web",
+    "auto-rename", "claude-code", "intercom", "notify", "project-path", "schedule", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "tool-preview", "web",
   ]);
   assert.ok(runtime.pendingNativeProviderRegistrations.some(({ provider }) => provider.id === "claude-code"));
   assert.ok(extensions.some((e) => e.commands.has("claude-code-status")));
   assert.deepEqual(loader.getSkills().skills.map((s) => s.name).sort(), ["commit", "github", "mise", "pi-intercom", "review", "uv"]);
+
+  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ packages: [
+    { source: `git:${source}`, extensions: ["pi/extensions/schedule/index.ts"], skills: [] },
+  ] }));
+  const filtered = new DefaultResourceLoader({ cwd, agentDir });
+  await filtered.reload();
+  const alone = filtered.getExtensions();
+  assert.deepEqual(alone.errors, []);
+  assert.equal(alone.extensions.length, 1);
+  assert.ok(alone.extensions[0].commands.has("schedules"));
+  assert.ok(alone.extensions[0].tools.has("schedule"));
+  assert.deepEqual(filtered.getSkills().skills, []);
 });

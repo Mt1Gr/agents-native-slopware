@@ -2,7 +2,7 @@
   "name": "agents-native-slopware",
   "private": true,
   "license": "MIT",
-  "workspaces": ["pi", "pi/extensions/web"],
+  "workspaces": ["pi", "pi/extensions/web", "pi/extensions/schedule"],
   "overrides": {
     "@earendil-works/pi-coding-agent@1.10.0": { "minimatch": "11.0.13" }
   },

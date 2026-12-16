@@ -1,6 +1,6 @@
 # Pi extensions and skills
 
-Install thirteen Pi extensions and six skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
+Install fourteen Pi extensions and seven skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
 
 ## Prerequisites
 
@@ -41,6 +41,8 @@ To load only Pi Web from the first launch, add this entry to the `packages` arra
 ```
 
 Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `claude-code`, `intercom`, `notify`, `project-path`, `schedule`, `side`, `skill-picker`, `subagents`, `thinking-arrows`, `thread-picker`, or `tool-preview`.
+
+For Browser with its companion skill, replace `web` with `browser` and set `"skills": ["skills/browsing-web/SKILL.md"]`.
 
 For Intercom with its companion skill, replace `web` with `intercom` and set `"skills": ["node_modules/pi-intercom/skills/pi-intercom/SKILL.md"]`.
 
@@ -89,6 +91,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | [Claude Code](https://github.com/earendil-works/pi-claude-code) | Run `/claude-code-status` to check your login, then select a model under **Claude Code Subscription (Experimental)**. Claude Code handles model requests while Pi runs the tools. |
 | [Schedule](docs/schedule/README.md) | Schedule a future prompt in the original saved session. Run `/schedules setup` to enable the Linux user service. |
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
+| [Browser](docs/browser/README.md) | Interact with a site in headless Chromium. Say “show me” to take over or “let me watch you work” to follow along. |
 | Project Path | In fullscreen, click the underlined project name or branch on the prompt border to show the working directory. Click again to collapse it. Long paths wrap below the prompt when needed. On Omarchy, the label stays on the right and the compact footer stays enabled. |
 | Skill Picker | Type `$` to browse loaded skills. Keeps skills out of `/` suggestions without changing Pi settings. |
 | Thinking Arrows | Change thinking effort with Shift+↑ or Shift+↓. Save the default with Ctrl+S. |
@@ -116,7 +119,7 @@ In Pi’s interactive editor, type `$gh` and press Tab or Enter to insert `$gith
 
 Pi still chooses skills from ordinary requests. You can also type `/skill:github` in full, even with Skill Picker disabled.
 
-Pi includes the [shared skills](../README.md#shared-skills): `$commit`, `$github`, `$mise`, `$review`, and `$uv`.
+Pi includes the [shared skills](../README.md#shared-skills): `$browsing-web`, `$commit`, `$github`, `$mise`, `$review`, and `$uv`.
 
 In Pi, [`$review`](../skills/review/SKILL.md) uses [Subagents](docs/subagents/README.md) to start one reviewer by default. If the parent splits the review by domain, each reviewer starts with fresh context. Enable the extension and use a persistent Pi session with tmux available. Try `$review uncommitted`, `$review branch main`, `$review commit HEAD`, `$review pr 123`, or `$review folder pi/extensions`. With Skill Picker disabled, use `/skill:review`.
 
@@ -129,6 +132,8 @@ The skills guide the agent. Pi no longer redirects Python commands or blocks pip
 Run `npm test` from `pi/` for Pi's offline tests. See [Subagents tests](test/subagents/README.md) for optional checks and [Web development](docs/web/README.md#development) for type checks and live requests.
 
 Run `npm run test:install` to test the GitHub install command against the local Git HEAD in a temporary Pi profile. This may need npm registry access. Uncommitted edits are excluded.
+
+Run `BROWSER_LIVE=1 npm run test:install` to also download Chromium, exercise the dashboard handoff from Pi and the standalone skill, and check profile isolation and dummy credential fills.
 
 ### Amp orbs
 

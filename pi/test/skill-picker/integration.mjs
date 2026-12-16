@@ -53,7 +53,9 @@ test("fenced examples stay literal even when a comment contains backticks", asyn
 test("the picker submits the same instructions as Pi's native skill command", async t => {
   const { pi, pane, keys, request } = await picker(t);
   keys("$");
-  await until("all skills", () => /\$commit.*\$github.*\$mise.*\$uv/s.test(pane()));
+  await until("first page of skills", () => /\$browsing-web.*\$commit.*\$github.*\$mise/s.test(pane()));
+  keys("Up");
+  await until("last skill", () => pane().includes("$uv"));
   keys("gh");
   await until("fuzzy match", () => pane().includes("$github") && !pane().includes("$commit"));
   keys("Tab", "check CI", "Enter");

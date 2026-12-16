@@ -1,0 +1,12 @@
+{
+  "name": "@agents-native-slopware/browser",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=22.19.0" },
+  "dependencies": {
+    "@playwright/cli": "0.1.26",
+    "proper-lockfile": "4.1.2"
+  }
+}

@@ -38,7 +38,7 @@ test("Pi installs the Git package and loads its extensions and skills", async (t
   const { extensions, errors, runtime } = loader.getExtensions();
   assert.deepEqual(errors, []);
   assert.deepEqual(extensions.map((e) => basename(dirname(e.path))).sort(), [
-    "auto-rename", "claude-code", "intercom", "notify", "project-path", "schedule", "side", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "tool-preview", "web",
+    "auto-rename", "browser", "claude-code", "intercom", "notify", "project-path", "schedule", "side", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "tool-preview", "web",
   ]);
   assert.ok(extensions.some((e) => e.commands.has("side")));
   assert.ok(runtime.pendingNativeProviderRegistrations.some(({ provider }) => provider.id === "claude-code"));
@@ -55,7 +55,13 @@ test("Pi installs the Git package and loads its extensions and skills", async (t
   assert.equal(notifications.length, 1);
   assert.match(notifications[0][0], /Claude Code is not installed/);
   assert.equal(notifications[0][1], "error");
-  assert.deepEqual(loader.getSkills().skills.map((s) => s.name).sort(), ["commit", "github", "mise", "pi-intercom", "review", "uv"]);
+  assert.deepEqual(loader.getSkills().skills.map((s) => s.name).sort(), ["browsing-web", "commit", "github", "mise", "pi-intercom", "review", "uv"]);
+  const browser = extensions.find(e => e.tools.has("browser"));
+  assert.ok(browser);
+  if (process.env.BROWSER_LIVE === "1") {
+    const { verifyBrowser } = await import("./browser-live.mjs");
+    await verifyBrowser(browser, cwd);
+  }
 
   await writeFile(join(agentDir, "settings.json"), JSON.stringify({ packages: [
     { source: `git:${source}`, extensions: ["pi/extensions/schedule/index.ts"], skills: [] },

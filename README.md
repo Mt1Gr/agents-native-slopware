@@ -6,6 +6,7 @@ Shared skills for coding agents and agent-specific extensions.
 
 These skills work across coding harnesses that support `SKILL.md` and shell commands. None requires Pi. **Review also requires a subagent that starts with fresh context.**
 
+- [browsing-web](skills/browsing-web/SKILL.md) drives headless Chromium with Playwright CLI, including saved logins and live takeover. Keep its `scripts` directory with the skill. Outside Pi, use Node.js 22.19+ and run `npm install --prefix ~/.agents/skills/browsing-web/scripts --ignore-scripts` after copying it there.
 - [commit](skills/commit/SKILL.md) creates scoped Git commits while preserving unrelated staged changes.
 - [github](skills/github/SKILL.md) uses `gh` for issues, pull requests, reviews, and CI failures.
 - [mise](skills/mise/SKILL.md) manages project tools and runs tasks with `mise`.
@@ -25,7 +26,7 @@ Keep `mise` and `uv` side by side so their cross-references resolve. The Pi bund
 
 | Agent | What's included |
 | --- | --- |
-| [Pi](pi/README.md) | [Thirteen extensions](pi/README.md#extensions), the five shared skills, and the [Pi Intercom skill](pi/README.md#skills). |
+| [Pi](pi/README.md) | [Fourteen extensions](pi/README.md#extensions), the six shared skills, and the [Pi Intercom skill](pi/README.md#skills). |
 
 ## Install the Pi bundle
 

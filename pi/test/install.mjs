@@ -38,7 +38,7 @@ test("Pi installs the Git package and loads its extensions and skills", async (t
   const { extensions, errors, runtime } = loader.getExtensions();
   assert.deepEqual(errors, []);
   assert.deepEqual(extensions.map((e) => basename(dirname(e.path))).sort(), [
-    "auto-rename", "bandwidth", "claude-code", "intercom", "notify", "project-path", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "tool-preview", "web",
+    "auto-rename", "claude-code", "intercom", "notify", "project-path", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "tool-preview", "web",
   ]);
   assert.ok(runtime.pendingNativeProviderRegistrations.some(({ provider }) => provider.id === "claude-code"));
   assert.ok(extensions.some((e) => e.commands.has("claude-code-status")));

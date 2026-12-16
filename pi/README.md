@@ -1,6 +1,6 @@
 # Pi extensions and skills
 
-Install twelve Pi extensions and six skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
+Install eleven Pi extensions and six skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
 
 ## Prerequisites
 
@@ -40,7 +40,7 @@ To load only Pi Web from the first launch, add this entry to the `packages` arra
 }
 ```
 
-Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `bandwidth`, `claude-code`, `intercom`, `notify`, `project-path`, `skill-picker`, `subagents`, `thinking-arrows`, `thread-picker`, or `tool-preview`.
+Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `claude-code`, `intercom`, `notify`, `project-path`, `skill-picker`, `subagents`, `thinking-arrows`, `thread-picker`, or `tool-preview`.
 
 For Intercom with its companion skill, replace `web` with `intercom` and set `"skills": ["node_modules/pi-intercom/skills/pi-intercom/SKILL.md"]`.
 
@@ -78,7 +78,6 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 
 | Extension | What it does |
 | --- | --- |
-| Bandwidth | Run `/bandwidth` to preview replies. Use ← → to choose Minimal (1 short sentence), Brief (bullet outline), Medium (short paragraphs) or Full (default, unrestricted). A scrollbar appears when the preview overflows. Scroll with ↑ ↓. Enter saves for this branch; Esc cancels. |
 | Auto Rename | Name a saved interactive session from the first prompt while Pi works. Existing names stay put. Run `/auto-rename` to replace the name using the current conversation. Each title uses one extra request to the selected model. |
 | Tool Preview | Adjacent completed shell, file, search, Web, Subagents, MCP and compatible Code Mode calls share one line. The summary counts MCP calls by server (e.g. `playwright × 6`) and other Code Mode tools by name. Changed files and task status take priority. Running calls, failures, stalled tasks and Intercom messages stay visible. In fullscreen, click the summary to list calls, then a call to inspect Pi’s original output. Each Code Mode script expands as one call and shows only output the script emitted or returned. Ctrl+O toggles all output and Ctrl+T shows or hides reasoning. Disable and `/reload` to return to Pi’s normal view. |
 | [Subagents](docs/subagents/README.md) | Run up to four agents that share your files and permissions. Use `/tasks` to inspect, steer, or resume them. |
@@ -98,14 +97,6 @@ When Pi runs directly in Herdr Core (`HC_TERMINAL_ID`) or Rex (`REX_BLOCK`), Sub
 Other terminals, including nested tmux and screen sessions, keep the OSC 777 fallback. Start Pi with `PI_PROGRAM_STATUS=1` to force status reporting, or `PI_PROGRAM_STATUS=0` to disable it. A multiplexer can still filter these sequences.
 
 To control only the reply previews, use `PI_NOTIFY=always pi` to keep them alongside status reports or `PI_NOTIFY=never pi` to turn them off. Detached children never send previews.
-
-## Choosing reply length
-
-Minimal gives the outcome. Brief starts with the answer, gives each blocker or action its own bullet and nests evidence one level below. Medium explains causes and consequences in short paragraphs, using headings for distinct topics. Neither has a sentence cap. If you request a specific format, such as a table or numbered plan, the mode applies only to the surrounding explanation. Pi always shows the complete response.
-
-If you change modes while Pi is working, the new mode takes effect once Pi finishes the current run, including queued prompts.
-
-Opening `/bandwidth` sends the last completed reply’s text to the selected model in one extra request. You can read the original or press Esc to cancel while all three previews generate. Once they’re ready, switch between them instantly. Reopening with the same reply and model reuses the previews in memory. Full shows the original. Without a reply or if generation fails, the picker labels sample text as an example.
 
 ## Skills
 

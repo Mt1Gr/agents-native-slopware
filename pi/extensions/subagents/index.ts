@@ -1,26 +1,32 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { MouseRegion, Text } from "@earendil-works/pi-tui";
 import { clean } from "./ui/format.ts";
-import { root, startTask, type UpdateRuns } from "./launch.ts";
 import { inventory } from "./runtime/runs.ts";
-import { steer } from "./runtime/steering.ts";
 import { registerSupervisor } from "./supervisor.ts";
-import { registerTools } from "./tools.ts";
-import { taskPanel } from "./ui/panel.ts";
+import { registerTools, root, type UpdateRuns } from "./tools.ts";
+import type { taskPanel } from "./ui/panel.ts";
 import { taskStatus } from "./runtime/status.ts";
 import { usesProgramStatus } from "../../program-status.ts";
 
 export default function subagents(pi: ExtensionAPI) {
   if (process.env.PI_TASK_RUN) return;
+  let session: ExtensionContext | undefined;
   let panel: ReturnType<typeof taskPanel> | undefined;
   let report: UpdateRuns | undefined;
   const update: UpdateRuns = runs => {
-    panel?.update(runs);
+    if (panel) panel.update(runs);
+    else if (session && runs.length) {
+      const ctx = session;
+      void getPanel(ctx).then(view => view?.update(runs)).catch(error => ctx.ui.notify(String(error), "error"));
+    }
     report?.(runs);
   };
 
-  registerTools(pi, update);
-  registerSupervisor(pi, update);
+  const supervise = registerSupervisor(pi, update);
+  registerTools(pi, runs => {
+    supervise();
+    update(runs);
+  });
 
   const open = new WeakSet<object>();
   pi.registerMessageRenderer<{preview?:string}>("pi-tasks", (msg, options, theme) => {
@@ -45,27 +51,42 @@ export default function subagents(pi: ExtensionAPI) {
   pi.registerCommand("tasks", {
     description: "Inspect this session’s live and saved tasks",
     handler: async (_, ctx) => {
-      if (!panel) return;
-      panel.update(inventory(root(ctx)));
-      await panel.open();
+      if (!session) return;
+      const view = await getPanel(session);
+      view?.update(inventory(root(ctx)));
+      await view?.open();
     },
   });
   pi.on("session_start", (_, ctx) => {
-    if (ctx.mode === "tui" && usesProgramStatus()) report = taskStatus();
-    if (ctx.mode === "tui") panel = taskPanel(ctx, async (run, prompt) => {
+    if (ctx.mode !== "tui") return;
+    session = ctx;
+    // Reserve the panel's empty row so the first task never moves a draft.
+    ctx.ui.setWidget("pi-tasks", () => ({
+      render: width => width < 8 ? [] : [""], invalidate() {},
+    }), { placement: "belowEditor" });
+    if (usesProgramStatus()) report = taskStatus();
+  });
+  async function getPanel(ctx: ExtensionContext) {
+    const { taskPanel } = await import("./ui/panel.ts");
+    if (session !== ctx) return;
+    return panel ??= taskPanel(ctx, async (run, prompt) => {
       if (run.result) {
+        const { startTask } = await import("./launch.ts");
         const resumed = startTask(ctx, { resume: run.id, prompt }, "user", update);
         if (resumed.state === "failed") throw Error(resumed.text || "Resume failed.");
         return resumed.id;
       }
+      const { steer } = await import("./runtime/steering.ts");
       await steer(run.dir, prompt);
       return run.id;
     });
-  });
+  }
   pi.on("session_shutdown", () => {
     report?.([]);
     report = undefined;
-    panel?.dispose();
+    if (panel) panel.dispose();
+    else session?.ui.setWidget("pi-tasks", undefined);
     panel = undefined;
+    session = undefined;
   });
 }

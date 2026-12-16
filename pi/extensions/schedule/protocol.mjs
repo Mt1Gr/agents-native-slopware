@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { connect } from "node:net";
 
 export const version = 1;
+export const unit = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "systemd/user/pi-schedule.service");
 export const runtime = join(process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.()}`, "pi-schedule");
 export const socketPath = join(runtime, "scheduler.sock");
 export const state = join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "pi-schedule");

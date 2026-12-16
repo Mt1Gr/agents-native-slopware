@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { once } from "node:events";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
@@ -49,6 +49,13 @@ async function fixture(t) {
     wake(time) { now = time; service.resume(); },
     async restart(time) { await service.close(); now = time; service = await start(); },
   };
+}
+
+function anchoredJob(monitor) {
+  return until("persisted approval anchor", async () => {
+    const [job] = (await monitor.request("list")).jobs;
+    return job?.anchor && job;
+  });
 }
 
 test("Warsaw gaps, overlaps, offsets and day boundaries", () => {
@@ -179,6 +186,15 @@ test("failed systemctl removal releases the service without restoring approvals"
   await until("reconnected", () => pane().includes("1/1"));
 });
 
+test("cancelling while the schedule panel loads does not open a consent overlay", async () => {
+  const controller = new AbortController();
+  const loading = import("../../extensions/schedule/panel.ts");
+  controller.abort();
+  const { choose } = await loading;
+  const ui = { custom: () => assert.fail("Opened a cancelled overlay"), select: () => assert.fail("Opened a cancelled selector") };
+  assert.equal(await choose({ ui }, "Review project notes\n".repeat(100), ["Run if idle", "Cancel"], controller.signal), undefined);
+});
+
 test("Pi requests consent in tool-call order", async t => {
   const f = await fixture(t);
   const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
@@ -194,7 +210,7 @@ test("Pi requests consent in tool-call order", async t => {
   (await pi.tool()).say("Cancelled");
 });
 
-for (const scenario of ["fresh project", "another writer", "follow-up", "model selector", "compaction", "changed worktree", "intercepted input"]) {
+for (const scenario of ["fresh project", "reload", "another writer", "follow-up", "model selector", "compaction", "changed worktree", "intercepted input"]) {
   test(`real Pi TUI: Run if idle with ${scenario}`, async t => {
     const f = await fixture(t);
     const monitor = await f.peer("observer");
@@ -224,9 +240,18 @@ for (const scenario of ["fresh project", "another writer", "follow-up", "model s
       (await pi.input("Change the task")).say("Changed");
     } else result.say("Saved");
     await until("settled", () => pane().includes(scenario === "follow-up" ? "Changed" : "Saved"));
-    const [job] = (await monitor.request("list")).jobs;
+    const job = scenario === "follow-up" ? (await monitor.request("list")).jobs[0] : await anchoredJob(monitor);
+    if (scenario === "reload") {
+      // The installed service's socket may not be ready until after Pi starts.
+      const units = join(pi.dir, ".config/systemd/user");
+      await mkdir(units, { recursive: true });
+      await writeFile(join(units, "pi-schedule.service"), "# Managed by Pi Schedule\n");
+      await rename(f.path, f.path + ".offline");
+      send("/reload", "Enter");
+      await until("extensions reloaded", () => pane().includes("Reloaded keybindings"));
+      await rename(f.path + ".offline", f.path);
+    }
     if (scenario === "another writer") {
-      assert.ok(job.anchor);
       await appendFile(job.file, JSON.stringify({ type: "message", id: "different", parentId: job.anchor,
         message: { role: "user", content: "Change the task", timestamp: Date.now() } }) + "\n");
     }
@@ -248,7 +273,7 @@ for (const scenario of ["fresh project", "another writer", "follow-up", "model s
       assert.equal(pi.queue.length, 0);
       return;
     }
-    if (scenario === "fresh project") {
+    if (scenario === "fresh project" || scenario === "reload") {
       (await pi.input("[Scheduled")).say("Reviewed");
       await monitor.job(job.key, "finished");
       return;
@@ -289,9 +314,8 @@ test("real Pi TUI: draft at deadline holds preapproval, then Run now starts one 
   assert.match(result.input, /Run if idle/);
   result.say("Saved");
   await until("settled", () => pane().includes("Saved"));
-  const [job] = (await monitor.request("list")).jobs;
+  const job = await anchoredJob(monitor);
   assert.equal(job.dependsOnCodeChanges, false);
-  assert.ok(job.anchor);
   send("Draft to preserve");
   await until("draft", () => pane().includes("Draft to preserve"));
   f.wake(job.at);

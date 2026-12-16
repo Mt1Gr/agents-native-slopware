@@ -13,7 +13,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 export async function until(description, check, timeout = 15_000) {
   const end = Date.now() + timeout;
   do {
-    const value = check();
+    const value = await check();
     if (value) return value;
     await sleep(60);
   } while (Date.now() < end);

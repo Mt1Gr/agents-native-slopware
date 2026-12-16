@@ -1,25 +1,13 @@
 import { getAgentDir, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Type, type Static } from "typebox";
+import type { Static } from "typebox";
 import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inventory, sessionFile, summary } from "./runtime/runs.ts";
 import { launch } from "./runtime/tmux.ts";
+import { root, type taskParams, type UpdateRuns } from "./tools.ts";
 
 const bridge = fileURLToPath(new URL("./bridge.ts", import.meta.url));
-export const root = (ctx: ExtensionContext) => join(getAgentDir(), "tasks", ctx.sessionManager.getSessionId());
-
-export const taskParams = Type.Object({
-  prompt: Type.String({ minLength: 1 }),
-  name: Type.Optional(Type.String({ pattern: "^[a-zA-Z0-9_-]{1,48}$" })),
-  context: Type.Optional(Type.Enum(["fresh", "fork"], { type: "string" })),
-  resume: Type.Optional(Type.String()),
-  cwd: Type.Optional(Type.String()),
-  model: Type.Optional(Type.String({ description: "Model ID or provider/model" })),
-  thinking: Type.Optional(Type.Enum(["off","minimal","low","medium","high","xhigh","max"], { type: "string" }))
-});
-
-export type UpdateRuns = (runs: ReturnType<typeof inventory>) => void;
 
 export function startTask(ctx: ExtensionContext, p: Static<typeof taskParams>, author: "parent" | "user", update: UpdateRuns) {
   if (!ctx.sessionManager.getSessionFile()) throw Error("Tasks require a persistent parent session.");

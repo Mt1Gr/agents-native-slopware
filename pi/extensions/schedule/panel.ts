@@ -13,6 +13,7 @@ const date = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", 
 
 // The native dialog wraps its title but cannot scroll it. Keep actions visible even for a full prompt or unit file.
 export function choose(ctx: ExtensionContext, text: string, actions: string[], signal?: AbortSignal) {
+  if (signal?.aborted) return Promise.resolve(undefined);
   const width = Math.max(1, process.stdout.columns - 2);
   if (wrapTextWithAnsi(text, width).length + actions.length + 11 <= process.stdout.rows) {
     return ctx.ui.select(text, actions, { signal });

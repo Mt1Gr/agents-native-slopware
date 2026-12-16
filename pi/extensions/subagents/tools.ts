@@ -1,10 +1,23 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { root, startTask, taskParams, type UpdateRuns } from "./launch.ts";
 import { inventory, summary } from "./runtime/runs.ts";
 import { stop } from "./runtime/tmux.ts";
 import { taskResult } from "./ui/format.ts";
+
+export const root = (ctx: ExtensionContext) => join(getAgentDir(), "tasks", ctx.sessionManager.getSessionId());
+export type UpdateRuns = (runs: ReturnType<typeof inventory>) => void;
+
+export const taskParams = Type.Object({
+  prompt: Type.String({ minLength: 1 }),
+  name: Type.Optional(Type.String({ pattern: "^[a-zA-Z0-9_-]{1,48}$" })),
+  context: Type.Optional(Type.Enum(["fresh", "fork"], { type: "string" })),
+  resume: Type.Optional(Type.String()),
+  cwd: Type.Optional(Type.String()),
+  model: Type.Optional(Type.String({ description: "Model ID or provider/model" })),
+  thinking: Type.Optional(Type.Enum(["off","minimal","low","medium","high","xhigh","max"], { type: "string" }))
+});
 
 const response = <T>(data: T) => ({ content: [{ type: "text" as const, text: JSON.stringify(data) }], details: data });
 
@@ -14,6 +27,7 @@ export function registerTools(pi: ExtensionAPI, update: UpdateRuns) {
     description: "Delegate to a detached Pi session. Returns immediately. Results and stalls wake this session automatically. Use intercom with childId for live communication. Resume using a previous run id.",
     parameters: taskParams,
     async execute(_, p, signal, _update, ctx) {
+      const { startTask } = await import("./launch.ts");
       signal?.throwIfAborted();
       return response(startTask(ctx, p, "parent", update));
     }

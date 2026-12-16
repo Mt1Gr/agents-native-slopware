@@ -66,6 +66,10 @@ test("Pi loads the real extension; codemode receives structured data through nes
     const refreshed = await fetch.execute("refresh", { url, refresh: true })
     assert.partialDeepStrictEqual(refreshed.structuredContent, { cached: false, title: "SDK probe" })
     assert.equal(requests, 2)
+    await session.prompt("/web reset")
+    const afterReset = await fetch.execute("after-reset", { url })
+    assert.partialDeepStrictEqual(afterReset.structuredContent, { cached: false, title: "SDK probe" })
+    assert.equal(requests, 3)
   } finally {
     session?.dispose()
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))

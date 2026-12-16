@@ -1,17 +1,22 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { root, type UpdateRuns } from "./launch.ts";
+import { existsSync, watch, type FSWatcher } from "node:fs";
+import { basename, dirname } from "node:path";
+import { root, type UpdateRuns } from "./tools.ts";
 import { inventory, pending } from "./runtime/runs.ts";
 import { compact } from "./ui/format.ts";
 
 export function registerSupervisor(pi: ExtensionAPI, update: UpdateRuns) {
-  let timer: ReturnType<typeof setInterval>, nextWake = 0;
+  let timer: NodeJS.Timeout | undefined, nextWake = 0;
+  let watcher: FSWatcher | undefined;
+  let activate: (() => void) | undefined;
   const attempts = new Map<string, number>();
   pi.on("session_start", (_, ctx) => {
     attempts.clear();
     nextWake = 0;
+    const dir = root(ctx);
     const refresh = () => {
       try {
-        const runs = inventory(root(ctx));
+        const runs = inventory(dir);
         update(runs);
         if (!runs.length || !ctx.isIdle() || ctx.hasPendingMessages() || Date.now() < nextWake) return;
         // Retry one missed/failed wake, never the child assignment. Do not
@@ -40,9 +45,42 @@ export function registerSupervisor(pi: ExtensionAPI, update: UpdateRuns) {
         }
       }
     };
-    timer = setInterval(refresh, 2000);
-    timer.unref();
+    function start() {
+      if (activate !== start) return;
+      activate = undefined;
+      watcher?.close();
+      watcher = undefined;
+      timer = setInterval(refresh, 2000).unref();
+    }
+    // Another Pi process can create the first run for this session. Watch for
+    // its directory without polling an empty registry or creating it ourselves.
+    function waitForTasks() {
+      if (activate !== start) return;
+      watcher?.close();
+      if (existsSync(dir)) return start();
+      const tasks = dirname(dir);
+      const target = existsSync(tasks) ? dir : tasks;
+      try {
+        watcher = watch(dirname(target), { persistent: false }, (_, name) => {
+          // A rename of the watched directory itself reports its own name.
+          if (!name || name === basename(tasks) || name === basename(target)) waitForTasks();
+        });
+        watcher.once("error", start);
+      } catch {
+        return start(); // Filesystem without watch support: retain normal supervision.
+      }
+      if (existsSync(target)) waitForTasks();
+    }
+    activate = start;
+    waitForTasks();
   });
   pi.on("agent_settled", () => { nextWake = 0; });
-  pi.on("session_shutdown", () => { clearInterval(timer); });
+  pi.on("session_shutdown", () => {
+    activate = undefined;
+    watcher?.close();
+    watcher = undefined;
+    clearInterval(timer);
+    timer = undefined;
+  });
+  return () => activate?.();
 }

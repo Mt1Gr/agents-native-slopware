@@ -16,7 +16,8 @@ test("setup repairs a packaged Pi unit using the Node executable behind the PATH
     await rm(dir, { recursive: true, force: true });
   });
   process.env.XDG_CONFIG_HOME = dir;
-  const { setup, unit } = await import("../../extensions/schedule/setup.ts");
+  const { unit } = await import("../../extensions/schedule/protocol.mjs");
+  const { setup } = await import("../../extensions/schedule/setup.ts");
   await symlink(node, join(dir, "node"));
   await writeFile(join(dir, "systemctl"), '#!/bin/sh\necho "$@" >> "$XDG_CONFIG_HOME/calls"\n', { mode: 0o700 });
   process.env.PATH = `${dir}:${PATH}`;

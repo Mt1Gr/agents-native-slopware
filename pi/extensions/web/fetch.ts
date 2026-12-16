@@ -29,8 +29,6 @@ export class FetchService {
   private directory?: Promise<string>
   constructor(private fetcher: Fetch = globalThis.fetch) {}
 
-  reset() { this.cache.clear() }
-
   async fetch(url: string, options: { query?: string; maxChars?: number; refresh?: boolean; signal?: AbortSignal } = {}): Promise<FetchResponse> {
     options.signal?.throwIfAborted()
     // Validate before performing network work.

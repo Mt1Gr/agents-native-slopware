@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { sandbox, until } from "./support/pi.mjs";
@@ -40,6 +40,29 @@ test("pinned rows leave a slot for every selection at every panel height", () =>
       assert.deepEqual(visible.slice(0,-1),live.slice(0,height-1));
     }
   }
+});
+
+test("an idle parent discovers a restored tasks directory without another reload", async t => {
+  const pi = await sandbox(t);
+  const tasks = resolve(pi.dir, "tasks");
+  mkdirSync(tasks);
+  pi.start.say("Ready for restore");
+  const pane = () => pi.tm("parent", "capture-pane", "-p");
+  await until("idle", () => pane().includes("Ready for restore"));
+  pi.tm("parent", "send-keys", "/reload", "Enter");
+  await until("watching tasks", () => pane().includes("Reloaded keybindings"));
+
+  const id = randomUUID();
+  const restored = resolve(pi.dir, "restored");
+  const dir = resolve(restored, pi.id, id);
+  mkdirSync(dir, { recursive: true });
+  save(dir, "job", { id, name: "audit", session: id, started: Date.now(), model: "fixture/fake" });
+  finish(dir, "completed", "Restored audit result");
+  renameSync(tasks, tasks + ".old");
+  renameSync(restored, tasks);
+  const { q, row } = await pi.wake({ id }, "completed", 6000);
+  assert.equal(row.text, "Restored audit result");
+  q.say("Received");
 });
 
 test("history expands below pinned live tasks and stays reachable from a hidden strip", async t => {

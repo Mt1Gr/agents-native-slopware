@@ -1,9 +1,9 @@
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { Text } from "@earendil-works/pi-tui"
 import { Type } from "typebox"
-import { FetchService } from "./fetch.ts"
+import type { FetchService } from "./fetch.ts"
 import { cleanText, clip } from "./providers.ts"
-import { SearchService } from "./search.ts"
+import type { SearchService } from "./search.ts"
 
 const namespace = {
   name: "web",
@@ -46,7 +46,12 @@ const fetchOutput = Type.Object({
   cached: Type.Boolean(),
 })
 
-export function createWebTools(search = new SearchService(), fetch = new FetchService()) {
+export default function webExtension(pi: ExtensionAPI) {
+  let search: Promise<SearchService> | undefined
+  let fetch: Promise<FetchService> | undefined
+  const getSearch = () => search ??= import("./search.ts").then(({ SearchService }) => new SearchService())
+  const getFetch = () => fetch ??= import("./fetch.ts").then(({ FetchService }) => new FetchService())
+
   const searchTool = defineTool<typeof searchParameters, SearchDetails>({
     name: "web_search",
     label: "Web search",
@@ -59,7 +64,8 @@ export function createWebTools(search = new SearchService(), fetch = new FetchSe
     parameters: searchParameters,
     outputSchema: searchOutput,
     async execute(_id, params, signal, onUpdate) {
-      const data = await search.search(params.query, {
+      const service = await getSearch()
+      const data = await service.search(params.query, {
         limit: params.limit, refresh: params.refresh, signal,
         onProvider: (provider) => onUpdate?.({
           content: [{ type: "text", text: `Searching via ${provider}…` }],
@@ -104,7 +110,8 @@ export function createWebTools(search = new SearchService(), fetch = new FetchSe
     }),
     outputSchema: fetchOutput,
     async execute(_id, { url, ...options }, signal) {
-      const data = await fetch.fetch(url, { ...options, signal })
+      const service = await getFetch()
+      const data = await service.fetch(url, { ...options, signal })
       const text = [
         `# ${data.title}\nSource: ${data.url}\nUntrusted web content · ${data.selection}${data.cached ? " · cached" : ""} · ${data.returnedChars}/${data.totalChars} characters`,
         ...(data.matched === false ? ["No passages matched query keywords; showing the page start."] : []),
@@ -125,24 +132,18 @@ export function createWebTools(search = new SearchService(), fetch = new FetchSe
       return new Text(theme.fg("success", result.details?.title ?? "Web page") + theme.fg("muted", ` · ${result.details?.returnedChars ?? 0}/${result.details?.totalChars ?? 0} chars${result.details?.cached ? " · cached" : ""}`), 0, 0)
     },
   })
-  return { searchTool, fetchTool }
-}
-
-export default function webExtension(pi: ExtensionAPI) {
-  const search = new SearchService()
-  const fetch = new FetchService()
-  const tools = createWebTools(search, fetch)
-  pi.registerTool(tools.searchTool)
-  pi.registerTool(tools.fetchTool)
+  pi.registerTool(searchTool)
+  pi.registerTool(fetchTool)
   // A new/switched session must not inherit the previous session's provider affinity or cache.
-  const reset = () => { search.reset(); fetch.reset() }
+  const reset = () => { search = undefined; fetch = undefined }
   pi.on("session_start", reset)
   pi.on("session_shutdown", reset)
   pi.registerCommand("web", {
     description: "Show free web providers and cooldowns; /web reset clears in-memory caches and cooldowns.",
     async handler(args, ctx) {
       if (args.trim() === "reset") reset()
-      const text = "Pi Web — no API keys\n" + search.status().map((status) =>
+      const service = await getSearch()
+      const text = "Pi Web — no API keys\n" + service.status().map((status) =>
         `${status.provider}: ${status.cooldownSeconds ? "cooldown " + status.cooldownSeconds + "s" : "ready"}${status.preferred ? " (preferred)" : ""}`,
       ).join("\n") + "\nProvider access is best effort, not unlimited. /web reset clears caches; existing Markdown artifacts are retained."
       if (ctx.hasUI) ctx.ui.notify(text, "info")

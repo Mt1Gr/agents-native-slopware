@@ -2,8 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { parseSessionEntries, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { client, socketPath } from "./protocol.mjs";
-import { unit } from "./setup.ts";
+import { client, socketPath, unit } from "./protocol.mjs";
 
 export type Job = {
   key: string; revision: number; order: number; session: string; cwd: string; file: string; tree: string;

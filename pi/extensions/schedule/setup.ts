@@ -1,16 +1,14 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { VERSION, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { connection } from "./connection.ts";
 import { choose } from "./panel.ts";
-import { runtime, state } from "./protocol.mjs";
+import { runtime, state, unit } from "./protocol.mjs";
 
-const name = "pi-schedule.service";
-export const unit = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "systemd/user", name);
+const name = basename(unit);
 const marker = "# Managed by Pi Schedule";
 const execute = promisify(execFile);
 const ctl = (...args: string[]) => execute("systemctl", ["--user", ...args], { timeout: 15000 });

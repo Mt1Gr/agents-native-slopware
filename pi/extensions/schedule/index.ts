@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { ExtensionAPI, ExtensionContext, SessionMessageEntry } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { connection, git, identity, transcriptMatches, type Job } from "./connection.ts";
-import { choose, schedulesPanel, status } from "./panel.ts";
-import { setup, uninstall } from "./setup.ts";
+import type { schedulesPanel } from "./panel.ts";
+import { socketPath, unit } from "./protocol.mjs";
 import { display, when } from "./time.mjs";
 
 const due = (job: Job) => job.status === "due" || job.status === "waiting";
@@ -46,13 +47,19 @@ export default function schedule(pi: ExtensionAPI) {
     refreshTimer = setTimeout(() => check().catch(warn), delay).unref();
   }
 
-  function current() {
+  function current(ctx?: ExtensionContext) {
+    if (!live && ctx?.mode === "tui" && ctx.sessionManager.getSessionFile()) connect(ctx);
     if (!live) throw new Error("Open a saved interactive Pi session to use Schedule.");
     return live;
   }
 
   pi.on("session_start", (_, ctx) => {
     if (ctx.mode !== "tui" || !ctx.sessionManager.getSessionFile()) return;
+    // Restored jobs need delivery even before /schedules is opened. The service may still be starting.
+    if (existsSync(socketPath) || existsSync(unit)) connect(ctx);
+  });
+
+  function connect(ctx: ExtensionContext) {
     context = ctx;
     // Native selectors such as /model take focus without emitting ui_prompt_start.
     ctx.ui.setWidget("schedule-focus", tui => {
@@ -72,7 +79,7 @@ export default function schedule(pi: ExtensionAPI) {
       active = undefined;
       ctx.ui.setStatus("schedule", "Schedule offline");
     });
-  });
+  }
   pi.on("session_shutdown", () => {
     inspecting?.controller.abort();
     live?.close();
@@ -97,8 +104,9 @@ export default function schedule(pi: ExtensionAPI) {
       dependsOnCodeChanges: Type.Optional(Type.Boolean({ description: "True if editing or depending on local changes, or unsure" })),
     }),
     async execute(callId, args, signal, _update, ctx) {
-      const peer = current();
+      const peer = current(ctx);
       if (!peer.token) throw new Error("Schedule is offline. Run /schedules setup first.");
+      const { choose } = await import("./panel.ts");
       const zone = args.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
       const at = when(args.when, zone);
       const user = ctx.sessionManager.getBranch().findLast(e => e.type === "message" && e.message.role === "user");
@@ -238,6 +246,8 @@ export default function schedule(pi: ExtensionAPI) {
     inspecting = { job, controller };
     const { signal } = controller;
     try {
+      const { choose, status } = await import("./panel.ts");
+      if (signal.aborted) return;
       const choice = await choose(context, `${status[job.status]}${label}${mode}\n${summary(job, !!panel)}`, choices, signal);
       if (live !== peer || token !== peer.token || signal.aborted) return;
       if (choice === "Run now") {
@@ -302,10 +312,11 @@ export default function schedule(pi: ExtensionAPI) {
     description: "Review scheduled prompts, setup or uninstall the user service",
     getArgumentCompletions: prefix => ["setup", "uninstall"].filter(value => value.startsWith(prefix)).map(value => ({ value, label: value })),
     async handler(args, ctx) {
-      const peer = current();
+      const peer = current(ctx);
       reviewing = true;
       try {
         if (args.trim() === "setup") {
+          const { setup } = await import("./setup.ts");
           if (!await setup(ctx)) return;
           for (let i = 0; i < 50 && !peer.token; i++) { peer.start(); await sleep(100); }
           await peer.list();
@@ -313,11 +324,13 @@ export default function schedule(pi: ExtensionAPI) {
           return;
         }
         const { jobs } = await peer.list();
+        const { choose, schedulesPanel } = await import("./panel.ts");
         if (args.trim() === "uninstall") {
           const pending = jobs.filter(j => due(j) || j.status === "scheduled");
           const title = `Remove Pi Schedule service?\n${pending.length} pending. Retain data and require review on reinstall.\n` +
             pending.map(j => `${display(j.at, j.zone)} · ${j.prompt}`).join("\n");
           if (await choose(ctx, title, ["Back", "Remove service"]) === "Remove service") {
+            const { uninstall } = await import("./setup.ts");
             await uninstall(peer);
             ctx.ui.notify("Schedule service removed. Jobs retained for review.", "info");
           }

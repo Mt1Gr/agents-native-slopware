@@ -16,6 +16,8 @@ Use Linux with Pi 1.10+, Node 22.19+, Git, `flock` and a working `systemctl --us
 
 Already using the bundle? Keep it. No sibling extension, Intercom, tmux or additional model account is required. Loading Schedule installs no service. Start Pi and run `/schedules setup`. Review the paths and confirm. Repeat setup to repair the unit. Reload other open sessions with `/reload`.
 
+Even with standalone Pi, `node` must be on Pi's `PATH` during setup. Setup saves the absolute Node executable path so systemd doesn't need to load your shell or version manager. If an older unit starts `pi` instead of `node`, run `systemctl --user disable --now pi-schedule` to prevent unintended model requests. After updating, run `/reload` and `/schedules setup` to replace and re-enable the unit.
+
 If setup fails, check `systemctl --user status pi-schedule` and `journalctl --user -u pi-schedule`. Run setup in a normal login session with a user bus. Schedule never enables lingering. The user manager may stop at logout.
 
 ## Schedule a turn

@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { VERSION, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { connection } from "./connection.ts";
@@ -20,12 +20,25 @@ function quote(value: string) {
   return JSON.stringify(value.replaceAll("%", "%%").replaceAll("$", () => "$$"));
 }
 
+// Packaged Pi is its own executable. Ask Node for the path behind any version-manager shim.
+async function resolveNode(): Promise<string> {
+  try {
+    const { stdout } = await execute("node", ["-p", "JSON.stringify([process.execPath, process.versions.node])"], { timeout: 15000 });
+    const [path, version] = JSON.parse(stdout);
+    const [major, minor] = version.split(".").map(Number);
+    if (isAbsolute(path) && (major > 22 || major === 22 && minor >= 19)) return path;
+  } catch (cause) {
+    throw new Error("Schedule could not run node. Make sure Node 22.19+ is on Pi's PATH.", { cause });
+  }
+  throw new Error("Schedule requires Node 22.19+ on Pi's PATH.");
+}
+
 export async function setup(ctx: ExtensionContext) {
-  const [major, minor] = process.versions.node.split(".").map(Number);
   const [piMajor, piMinor] = VERSION.split(".").map(Number);
-  if (process.platform !== "linux" || major < 22 || major === 22 && minor < 19 || piMajor < 1 || piMajor === 1 && piMinor < 10) {
+  if (process.platform !== "linux" || piMajor < 1 || piMajor === 1 && piMinor < 10) {
     throw new Error("Schedule requires Linux, Node 22.19+ and Pi 1.10+.");
   }
+  const node = await resolveNode();
   await execute("flock", ["--version"]);
   await ctl("show-environment");
   const service = fileURLToPath(new URL("./service.mjs", import.meta.url));
@@ -34,7 +47,7 @@ export async function setup(ctx: ExtensionContext) {
 Description=Pi scheduled prompts
 
 [Service]
-ExecStart=${quote(process.execPath)} ${quote(service)}
+ExecStart=${quote(node)} ${quote(service)}
 UMask=0077
 Restart=on-failure
 

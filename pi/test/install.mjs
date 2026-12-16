@@ -41,7 +41,19 @@ test("Pi installs the Git package and loads its extensions and skills", async (t
     "auto-rename", "claude-code", "intercom", "notify", "project-path", "schedule", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "tool-preview", "web",
   ]);
   assert.ok(runtime.pendingNativeProviderRegistrations.some(({ provider }) => provider.id === "claude-code"));
-  assert.ok(extensions.some((e) => e.commands.has("claude-code-status")));
+  const status = extensions.find((e) => e.commands.has("claude-code-status")).commands.get("claude-code-status");
+  const notifications = [];
+  const command = process.env.PI_CLAUDE_CODE_COMMAND;
+  try {
+    process.env.PI_CLAUDE_CODE_COMMAND = join(cwd, "missing-claude");
+    await status.handler("", { ui: { notify: (...args) => notifications.push(args) } });
+  } finally {
+    if (command === undefined) delete process.env.PI_CLAUDE_CODE_COMMAND;
+    else process.env.PI_CLAUDE_CODE_COMMAND = command;
+  }
+  assert.equal(notifications.length, 1);
+  assert.match(notifications[0][0], /Claude Code is not installed/);
+  assert.equal(notifications[0][1], "error");
   assert.deepEqual(loader.getSkills().skills.map((s) => s.name).sort(), ["commit", "github", "mise", "pi-intercom", "review", "uv"]);
 
   await writeFile(join(agentDir, "settings.json"), JSON.stringify({ packages: [

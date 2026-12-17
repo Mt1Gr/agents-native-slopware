@@ -7,6 +7,7 @@ export default function fixture(pi: ExtensionAPI) {
   for (const name of ["mcp__playwright__browser_tabs", "mcp__playwright__browser_evaluate", "mcp__docs__lookup", "lint_project"]) {
     pi.registerTool({
       name, label:name, description:name, parameters:Type.Object({fail:Type.Optional(Type.Boolean())}),
+      renderResult: name === "lint_project" ? result => new Text(`Lint report: ${result.content.find(c => c.type === "text")?.text}`, 0, 0) : undefined,
       async execute(_, {fail}) {
         if (fail) throw new Error("evaluation failed");
         return {content:[{type:"text",text:`result from ${name}`}], details:{}};

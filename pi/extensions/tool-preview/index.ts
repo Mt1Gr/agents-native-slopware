@@ -2,7 +2,7 @@ import { createEditToolDefinition, createReadToolDefinition, createWriteToolDefi
   createGrepToolDefinition, createFindToolDefinition, createLsToolDefinition,
   type BashToolDetails, type CodemodeToolDetails, type ExtensionAPI,
   type ReadToolDetails, type Theme, type ToolRenderers } from "@earendil-works/pi-coding-agent";
-import { Box, Container, HStack, MouseRegion, Text, TruncatedText, stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type TUI } from "@earendil-works/pi-tui";
+import { Box, Container, HStack, MouseRegion, Text, TruncatedText, getCapabilities, imageFallback, stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type TUI } from "@earendil-works/pi-tui";
 import { homedir } from "node:os";
 import { extensionPaths, extensionPreview, line } from "./extensions.ts";
 import { groupAction, groupLabels, mcpName } from "./summary.ts";
@@ -148,7 +148,21 @@ function wrappedTitle(mark: string, text: string) {
     truncateToWidth((i ? "  " : mark) + line, width));
 }
 
-function directPreview(name: string, result: Result, theme: Theme, ctx: Context, row: Row) {
+const fallbackResult: NonNullable<ToolRenderers["renderResult"]> = (result, _options, theme, ctx) => {
+  const lines = result.content.flatMap(block => {
+    if (block.type === "image") return ctx.showImages && getCapabilities().images ? [] : [imageFallback(block.mimeType)];
+    return stripTerminalSequences(block.text).replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\ufff9-\ufffb]/g, "");
+  });
+  return new Text(theme.fg("toolOutput", lines.join("\n")), 0, 0);
+};
+
+function customLabel(name: string, args: unknown) {
+  const argv = (args as {args?: unknown})?.args;
+  const command = name === "browser" && Array.isArray(argv) && line(argv[0]);
+  return command ? `${name} ${command}` : name;
+}
+
+function directPreview(name: string, result: Result, theme: Theme, ctx: Context, row: Row, custom: boolean) {
   const details = result.details as (ReadToolDetails & BashToolDetails) | undefined;
   if (details?.truncation?.truncated || details?.imageUnsupportedByModel ||
     details?.fullOutputPath || details?.fullOutputError || result.content.some(block => block.type !== "text")) return;
@@ -166,9 +180,9 @@ function directPreview(name: string, result: Result, theme: Theme, ctx: Context,
     const collapsed = wrappedTitle(mark, status + theme.fg("dim", "· ") + theme.fg("muted", "1 command"));
     return (width: number) => row.group ? title(width) : collapsed(width);
   }
-  if (mcpName.test(name)) {
+  if (custom || mcpName.test(name)) {
     const status = ctx.isError ? theme.fg("error", "✗ ") : "";
-    return wrappedTitle(mark, status + theme.fg("toolTitle", toolLabel(name)));
+    return wrappedTitle(mark, status + theme.fg("toolTitle", custom ? customLabel(name, ctx.args) : toolLabel(name)));
   }
   if (ctx.isError) return;
   if (name === "grep" || name === "find" || name === "ls") {
@@ -285,25 +299,26 @@ export default function toolPreview(pi: ExtensionAPI) {
     createFindToolDefinition(cwd), createGrepToolDefinition(cwd), createLsToolDefinition(cwd)];
   pi.registerToolRenderer((name, next) => {
     const base = next();
-    if (!base?.renderResult || (base.renderShell === "self" && name !== "edit")) return base;
+    if (!base || (base.renderShell === "self" && name !== "edit")) return base;
     const native = files.find(tool => tool.name === name);
     if (native && (base.renderCall !== native.renderCall || base.renderResult !== native.renderResult)) return base;
     const owner = extensionPaths.get(name);
     const shell = name === "bash" || name === "powershell";
     const mcp = mcpName.test(name);
-    if (!native && !owner && !shell && !mcp && name !== "codemode") return base;
-    if (owner || shell || mcp) {
+    const custom = !native && !owner && !shell && !mcp && name !== "codemode";
+    if (!native && name !== "codemode") {
       const source = pi.getAllTools().find(tool => tool.name === name)?.sourceInfo;
+      if (custom && (!source || source.source === "builtin")) return base;
       // Pi supplies MCP renderers for replay even before the server connects.
       if (mcp && source && source.path !== "builtin:mcp") return base;
       if (owner && source?.path !== owner) return base;
       if (shell && source?.source !== "builtin") return base;
     }
-    if (!base.renderCall && name !== "task" && name !== "task_status") return base;
-    // Subagents supplies only a result renderer. Keep all arguments available on expansion.
+    if (!custom && (!base.renderResult || (!base.renderCall && name !== "task" && name !== "task_status"))) return base;
+    // Extensions can omit either renderer. Keep the arguments and every text block available on expansion.
     const renderCall = base.renderCall ?? ((args, theme) => new Text(
       theme.fg("toolTitle", theme.bold(name)) + " " + theme.fg("muted", JSON.stringify(args)), 0, 0));
-    const {renderResult} = base;
+    const renderResult = base.renderResult ?? fallbackResult;
     return {
       renderShell:"self",
       renderCall(args, theme, ctx) {
@@ -327,6 +342,7 @@ export default function toolPreview(pi: ExtensionAPI) {
           // Pi leaves a restored call partial when no result was saved.
           view.addChild(!ctx.executionStarted && ctx.args && typeof ctx.args === "object" && restored.has(ctx.args)
             ? new TruncatedText(theme.fg("muted", "▸ No result recorded"), ctx.outputPad)
+            : custom ? new TruncatedText(theme.fg("muted", `▸ ${customLabel(name, args)}…`), ctx.outputPad)
             : pending(name, ctx, theme));
           state.toolPreviewView = view;
           return view;
@@ -422,7 +438,7 @@ export default function toolPreview(pi: ExtensionAPI) {
             row.label = wrappedTitle(mark, theme.fg("toolTitle", line(info.text)));
           }
         } else if (!ctx.isPartial && !owner) {
-          const direct = expanded ? undefined : directPreview(name, result, theme, ctx, row);
+          const direct = expanded ? undefined : directPreview(name, result, theme, ctx, row, custom);
           render = direct;
           if (direct) {
             row.actions = [groupAction(name, ctx.cwd, safeTarget(name, ctx.args))];

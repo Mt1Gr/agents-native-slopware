@@ -62,6 +62,35 @@ function readBatch(request, calls) {
     function:{name:args.code ? "codemode" : "read",arguments:JSON.stringify(args)}})),true);
 }
 
+test("direct browser and other extension results collapse by tool and expand independently", async t => {
+  const extensions = [preview, resolve(import.meta.dirname,"../../extensions/browser/index.ts"), resolve(import.meta.dirname,"fixture.ts")];
+  const s = await session(t,{fullscreen:true,settings:{extensions,codemode:{mode:"on"}}});
+  s.request.call("browser",{args:["--version"]});
+  const version = await s.pi.tool();
+  assert.match(version.input,/^\d+\.\d+\.\d+/);
+  version.call("browser",{args:["--help"]});
+  const help = await s.pi.tool();
+  assert.match(help.input,/playwright-cli/i);
+  help.call("lint_project",{});
+  const next = await s.pi.tool();
+  next.call("lint_project",{fail:true});
+  (await s.pi.tool()).say("Finished checking.");
+  const closed = await s.see(/Finished checking\./,"extensions-closed");
+  assert.match(closed,/┌─ ▸ browser × 2\n +├─ ▸ 1 failed · lint_project × 2/);
+  assert.doesNotMatch(closed,/playwright-cli|result from lint_project|evaluation failed/i);
+  s.click(/▸ browser × 2/);
+  const list = await s.see(/▸ browser --help/,"extensions-list");
+  assert.ok(!list.includes(version.input));
+  s.click(/▸ browser --version/);
+  const detail = await s.see(/▾ browser --version/,"extensions-detail");
+  assert.ok(detail.includes(version.input));
+  assert.doesNotMatch(detail,/playwright-cli/i);
+  s.click(/▾ browser × 2/);
+  await s.see(/▸ browser × 2/);
+  s.press("C-o");
+  assert.match(await s.see(/evaluation failed/),/Lint report: result from lint_project/);
+});
+
 test("mixed history branches in order across web, ranged reads and review, keeping warnings separate", async t => {
   const extensions = [preview, ...["web","subagents"].map(name => resolve(import.meta.dirname,`../../extensions/${name}/index.ts`))];
   const s = await session(t,{fullscreen:true,settings:{extensions,codemode:{mode:"on"}}});

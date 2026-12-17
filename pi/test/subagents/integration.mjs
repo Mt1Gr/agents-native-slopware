@@ -61,11 +61,15 @@ test("real Pi parent wakes for a result and a killed tmux child", async t => {
   const bridge = resolve(import.meta.dirname,"../../extensions/subagents/bridge.ts");
   const parent = () => tm("-f","/dev/null","new-session","-d","-s","parent","-c",agentDir,
     "pi","-e",resolve(import.meta.dirname,"../../extensions/subagents/index.ts"),"--session-id",id,"--model",spec.model);
+  // The first child can exit just as the parent connects to the same server.
+  const serverStart = tm("-f","/dev/null","start-server",";","set-option","-s","exit-empty","off");
+  assert.equal(serverStart.status,0,serverStart.stderr);
   const a = launch(root,{...spec,prompt:"CHILD_TEST"},bridge);
   const first = await until(()=>read(join(root,a),"result"));
   assert.equal(first.text,"FIXTURE_OK");
   assert.equal(first.state,"completed");
-  assert.equal(parent().status,0);
+  const parentStart = parent();
+  assert.equal(parentStart.status,0,parentStart.stderr);
   await until(()=>calls.some(c=>c.includes(a)));
   await until(()=>existsSync(join(root,a,"acked-done.json")));
   const original = read(join(root,a),"pulse");

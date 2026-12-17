@@ -33,6 +33,8 @@ type Records = {
   pulse: Pulse;
   result: { state: "completed" | "failed" | "interrupted" | "stopped"; text: string; ended: number };
   claimed: true;
+  stopping: number;
+  pending: Records["result"];
   [key: `acked-${string}`]: true;
   [key: `steer-${string}`]: { message: string; expires: number };
   [key: `receipt-${string}`]: { error?: string };
@@ -54,6 +56,16 @@ export function save<K extends keyof Records>(dir: string, key: K, data: Records
   finally { unlinkSync(temp); }
 }
 
+export function stopping(dir: string, now: number) {
+  const started = read(dir, "stopping");
+  // Allow for tmux's two-second timeout, but recover if the parent dies.
+  return started !== undefined && now - started < 5000;
+}
+
 export function finish(dir: string, state: Records["result"]["state"], text: string) {
-  return save(dir, "result", { state, text, ended: Date.now() }, true);
+  const ended = Date.now();
+  const defer = (state === "failed" || state === "interrupted") && stopping(dir, ended);
+  // Shutdown can follow a failed settlement just after the stop attempt ends.
+  const prior = state === "interrupted" ? read(dir, "pending") : undefined;
+  return save(dir, defer ? "pending" : "result", prior ?? { state, text, ended }, true);
 }

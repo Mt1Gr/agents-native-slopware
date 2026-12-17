@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { appendFile, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { once } from "node:events";
-import { connect } from "node:net";
+import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { serve } from "../../extensions/schedule/service.mjs";
-import { client, version } from "../../extensions/schedule/protocol.mjs";
+import { client, receive, send, version } from "../../extensions/schedule/protocol.mjs";
 import { when } from "../../extensions/schedule/time.mjs";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 
@@ -193,6 +193,67 @@ test("cancelling while the schedule panel loads does not open a consent overlay"
   const { choose } = await loading;
   const ui = { custom: () => assert.fail("Opened a cancelled overlay"), select: () => assert.fail("Opened a cancelled selector") };
   assert.equal(await choose({ ui }, "Review project notes\n".repeat(100), ["Run if idle", "Cancel"], controller.signal), undefined);
+});
+
+test("the first schedule call waits for the service handshake before asking for consent", async t => {
+  let socket, upstream;
+  t.after(() => {
+    socket?.destroy();
+    upstream?.destroy();
+  });
+  const f = await fixture(t);
+  const dir = join(f.dir, "startup");
+  await mkdir(join(dir, "pi-schedule"), { recursive: true });
+  const proxy = createServer(client => { socket = client; });
+  proxy.listen(join(dir, "pi-schedule/scheduler.sock"));
+  await once(proxy, "listening");
+  t.after(() => proxy.close());
+  const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
+    env: { XDG_RUNTIME_DIR: dir } });
+  const pane = () => pi.tm("parent", "capture-pane", "-p");
+  pi.start.call("schedule", { prompt: "Cancel me", when: "in 1 minute" });
+  await until("first call", () => socket && pane().includes("Cancel me"));
+  pi.tm("parent", "send-keys", "Escape");
+  await until("cancel before hello", () => !pane().includes("Working"), 3000);
+  pi.tm("parent", "send-keys", "Try again", "Enter");
+  (await pi.input("Try again", 3000)).call("schedule", { prompt: "Review notes", when: "in 1 minute" });
+  await until("retry", () => pane().includes("Review notes"));
+  assert.doesNotMatch(pane(), /Run if idle/);
+
+  // Only now let the real service receive hello and return its token.
+  upstream = connect(f.path);
+  socket.pipe(upstream).pipe(socket);
+  await until("consent or error", () => pane().includes("Run if idle") || pi.queue.length);
+  assert.match(pane(), /Run if idle/);
+  pi.tm("parent", "send-keys", "Enter");
+  const result = await pi.tool();
+  assert.match(result.input, /^Scheduled /);
+  result.say("Saved");
+  await until("settled", () => pane().includes("Saved"));
+});
+
+test("reload while a schedule refresh is pending leaves the new session usable", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "pi-refresh-"));
+  await mkdir(join(dir, "pi-schedule"));
+  let lists = 0;
+  const server = createServer(socket => receive(socket, message => {
+    if (message.op === "hello") send(socket, { id: message.id, result: "connected" });
+    // Leave the first request pending until shutdown closes its socket.
+    if (message.op === "list" && ++lists > 1) send(socket, { id: message.id, result: { jobs: [], unique: true } });
+  }));
+  server.listen(join(dir, "pi-schedule/scheduler.sock"));
+  await once(server, "listening");
+  t.after(async () => { server.close(); await rm(dir, { recursive: true, force: true }); });
+  const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
+    env: { XDG_RUNTIME_DIR: dir } });
+  pi.start.say("Ready");
+  const pane = () => pi.tm("parent", "capture-pane", "-p");
+  await until("pending refresh", () => lists === 1 && pane().includes("Ready"));
+  pi.tm("parent", "send-keys", "/reload", "Enter");
+  await until("reconnected", () => lists > 1 && pane().includes("Reloaded keybindings"));
+  pi.tm("parent", "send-keys", "Continue after reload", "Enter");
+  (await pi.input("Continue after reload")).say("Resumed");
+  await until("next turn", () => pane().includes("Resumed"));
 });
 
 test("Pi requests consent in tool-call order", async t => {

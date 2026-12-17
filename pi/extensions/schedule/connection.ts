@@ -47,6 +47,7 @@ export function connection(ctx: ExtensionContext, changed: () => void, disconnec
   const owner = identity(ctx);
   let tree: string;
   let socket: ReturnType<typeof client> | undefined;
+  let handshake: Promise<void> | undefined;
   let retry: NodeJS.Timeout | undefined;
   let token = "", backoff = 250, stopped = false;
   function start() {
@@ -61,12 +62,12 @@ export function connection(ctx: ExtensionContext, changed: () => void, disconnec
       token = "";
       reconnect();
     });
-    peer.request("hello", { ...owner, tree }).then((value: string) => {
+    handshake = peer.request("hello", { ...owner, tree }).then((value: string) => {
       if (stopped) return;
       token = value;
       backoff = 250;
       changed();
-    }).catch(() => peer.close());
+    }).catch(() => { peer.close(); });
   }
   function reconnect() {
     if (stopped || !existsSync(unit)) return;
@@ -81,9 +82,11 @@ export function connection(ctx: ExtensionContext, changed: () => void, disconnec
   return {
     owner, start, request,
     sameTree: (expected = tree) => expected === tree && worktree(owner.cwd) === tree,
+    get handshake() { return handshake; },
     get token() { return token; },
     owns: (j: Pick<Job, "session" | "file" | "cwd">) => j.session === owner.session && j.file === owner.file && j.cwd === owner.cwd,
     async list(focus = false) {
+      if (!token) await handshake;
       const jobs: Job[] = [];
       for (;;) {
         const page = await request("list", { offset: jobs.length, focus });

@@ -38,7 +38,10 @@ export default function schedule(pi: ExtensionAPI) {
   let active: { key: string; attempt: string; revision: number; timer: NodeJS.Timeout; marker: string } | undefined;
   const created = new Map<string, string>();
   const offered = new Set<string>();
-  const warn = (error: unknown) => context.ui.notify(String(error), "warning");
+  function warn(error: unknown) {
+    // Closing the socket on reload rejects pending requests after Pi retires this context.
+    if (live) context.ui.notify(String(error), "warning");
+  }
   let editorFocused = () => false;
   const idle = () => !dialogs && !active && context.isIdle() && !context.hasPendingMessages() && !context.ui.getEditorText() && editorFocused();
 
@@ -105,6 +108,16 @@ export default function schedule(pi: ExtensionAPI) {
     }),
     async execute(callId, args, signal, _update, ctx) {
       const peer = current(ctx);
+      signal?.throwIfAborted();
+      if (!peer.token && peer.handshake) {
+        // Escape cancels this caller, not the shared connection.
+        const { promise, resolve } = Promise.withResolvers<void>();
+        const cancel = () => resolve();
+        signal?.addEventListener("abort", cancel);
+        try { await Promise.race([peer.handshake, promise]); }
+        finally { signal?.removeEventListener("abort", cancel); }
+        signal?.throwIfAborted();
+      }
       if (!peer.token) throw new Error("Schedule is offline. Run /schedules setup first.");
       const { choose } = await import("./panel.ts");
       const zone = args.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
-import { read, save, finish } from "./store.ts";
+import { read, save, finish, stopping } from "./store.ts";
 import { liveSessions } from "./tmux.ts";
 
 export function inventory(root: string, live?: Set<string>, now = Date.now()) {
@@ -18,8 +18,11 @@ export function inventory(root: string, live?: Set<string>, now = Date.now()) {
     let attention;
     if (!result) {
       sessions ??= liveSessions();
-      if (!sessions.has(job.session) && now - job.started > 5000) {
-        finish(dir, "interrupted", "tmux session disappeared without a result. Inspect partial changes before resuming.");
+      const child = read(dir, "pending");
+      const missing = !sessions.has(job.session) && now - job.started > 5000;
+      if ((child || missing) && !stopping(dir, now)) {
+        if (child) save(dir, "result", child, true);
+        else finish(dir, "interrupted", "tmux session disappeared without a result. Inspect partial changes before resuming.");
         result = read(dir, "result");
       } else if (now - (pulse?.heartbeat ?? job.started) > 30_000) {
         attention = "missing heartbeat";

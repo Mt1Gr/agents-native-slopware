@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -43,7 +43,13 @@ export function liveSessions() {
 }
 
 export function stop(run: {session: string; dir: string}) {
-  const p = tmux("kill-session", "-t", "=" + run.session);
-  if (p.status !== 0) throw Error(p.stderr || "Cannot confirm stop");
-  finish(run.dir, "stopped", "Stopped by parent.");
+  // Pi can settle the aborted child before kill-session returns to the parent.
+  save(run.dir, "stopping", Date.now());
+  try {
+    const p = tmux("kill-session", "-t", "=" + run.session);
+    if (p.status !== 0) throw Error(p.stderr || "Cannot confirm stop");
+    finish(run.dir, "stopped", "Stopped by parent.");
+  } finally {
+    rmSync(join(run.dir, "stopping.json"), { force: true });
+  }
 }

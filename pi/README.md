@@ -131,6 +131,8 @@ The skills guide the agent. Pi no longer redirects Python commands or blocks pip
 
 Run `npm test` from `pi/` for Pi's offline tests. See [Subagents tests](test/subagents/README.md) for optional checks and [Web development](docs/web/README.md#development) for type checks and live requests.
 
+The [Pi CI workflow](../.github/workflows/pi.yml) runs the terminal tests on both Node and the matching Linux x64 binary. When upgrading Pi, update the archive SHA-256 in the workflow. To reproduce the standalone run from the repository root, put the extracted directory containing `pi` first on `PATH` and run `PI_TASK_LONG=1 node --test --test-concurrency=2 pi/test/*/*.mjs`. `npm test` puts the workspace's Node CLI first instead.
+
 Run `npm run test:install` to test the GitHub install command against the local Git HEAD in a temporary Pi profile. This may need npm registry access. Uncommitted edits are excluded.
 
 Run `BROWSER_LIVE=1 npm run test:install` to also download Chromium, exercise the dashboard handoff from Pi and the standalone skill, and check profile isolation and dummy credential fills.

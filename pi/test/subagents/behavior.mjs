@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { sandbox, until } from "./support/pi.mjs";
@@ -263,8 +264,39 @@ test("unseen outcomes wake the parent in one batch and stay acknowledged", async
   assert.equal(pi.queue.length,0);
 });
 
+test("a failed stop preserves the child's own error", async t => {
+  const bin = mkdtempSync(join(tmpdir(), "failed-stop-"));
+  t.after(() => rmSync(bin, { recursive: true, force: true }));
+  writeFileSync(join(bin, "tmux"), `#!/bin/sh
+real=$(PATH="\${PATH#*:}" command -v tmux)
+case " $* " in *' kill-session -t =task-'*)
+  touch "$HOME/stopping"
+  while "$real" -L pi-tasks has-session 2>/dev/null; do sleep 0.05; done;;
+esac
+exec "$real" "$@"
+`, { mode: 0o700 });
+  const pi = await sandbox(t, { env: { PATH: `${bin}:${process.env.PATH}` } });
+  const {run,response} = await delegate(pi,pi.start,{prompt:"FAIL_DURING_STOP"});
+  const child = await pi.input("FAIL_DURING_STOP");
+  response.call("task_status",{action:"stop",ids:[run.id]});
+  await until("stop requested",()=>existsSync(join(pi.dir,"stopping")));
+  child.fail();
+  (await pi.tool()).say("Checking the child result.");
+  const result = await pi.result(run);
+  assert.equal(result.state,"failed");
+  assert.match(result.text,/fixture refused request/);
+});
+
 test("wait-any and stop acknowledge only the returned terminal rows", async t => {
-  const pi = await sandbox(t);
+  // Let the child handle SIGHUP before the parent receives tmux's confirmation.
+  const bin = mkdtempSync(join(tmpdir(), "slow-tmux-"));
+  t.after(() => rmSync(bin, { recursive: true, force: true }));
+  writeFileSync(join(bin, "tmux"), `#!/bin/sh
+real=$(PATH="\${PATH#*:}" command -v tmux)
+"$real" "$@" || exit $?
+case " $* " in *' kill-session -t =task-'*) sleep 0.4;; esac
+`, { mode: 0o700 });
+  const pi = await sandbox(t, { env: { PATH: `${bin}:${process.env.PATH}` } });
   const a = await delegate(pi,pi.start,{prompt:"EARLY_FAILURE"});
   const b = await delegate(pi,a.response,{prompt:"STOP_ME"});
   const c = await delegate(pi,b.response,{prompt:"LATE_RESULT"});

@@ -1,11 +1,46 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { DefaultResourceLoader } from "@earendil-works/pi-coding-agent";
+import { sandbox, until } from "./subagents/support/pi.mjs";
+
+async function verifyCLI(t, root, names) {
+  const prompt = "Check the browser version";
+  const pi = await sandbox(t, {
+    subagents: false, prompt, env: { PI_CLAUDE_CODE_COMMAND: join(root, "missing-claude") },
+    settings: { packages: [root], codemode: { mode: "on" } },
+  });
+  const tm = (...args) => pi.tm("parent", ...args);
+  if (process.env.PI_TEST_EXECUTABLE) {
+    const pid = tm("display-message", "-p", "#{pane_pid}");
+    const executable = await realpath(`/proc/${pid}/exe`);
+    t.diagnostic(`Pi process ${pid}: ${executable}`);
+    assert.equal(executable, await realpath(process.env.PI_TEST_EXECUTABLE));
+  }
+  const pane = () => tm("capture-pane", "-p", "-S", "-");
+  tm("resize-window", "-x", "140", "-y", "60");
+  const second = await pi.input(prompt);
+  const [agent, title] = pi.start.names.length ? [pi.start, second] : [second, pi.start];
+  title.say("Browser version");
+  const loaded = await until("installed extensions", () =>
+    pane().match(/\[Extensions\]\s+([\w-]+(?:,\s+[\w-]+)*)/)?.[1]);
+  assert.deepEqual(loaded.split(/,\s+/).sort(), names);
+  t.diagnostic(`Loaded: ${names.join(", ")}`);
+  agent.call("browser", { args: ["--version"] });
+  const result = await pi.tool();
+  const manifest = await import("../../skills/browsing-web/scripts/package.json", { with: { type: "json" } });
+  assert.equal(result.input, manifest.default.dependencies["@playwright/cli"]);
+  result.say("Version checked");
+  await until("reply", () => pane().includes("Version checked"));
+  tm("send-keys", "/claude-code-status", "Enter");
+  await until("Claude Code status", () => pane().includes("Claude Code is not installed"));
+  tm("send-keys", "/web reset", "Enter");
+  await until("web providers", () => pane().includes("Pi Web — no API keys"));
+}
 
 test("Pi installs the Git package and loads its extensions and skills", async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), "pi-install-"));
@@ -37,9 +72,11 @@ test("Pi installs the Git package and loads its extensions and skills", async (t
   await loader.reload();
   const { extensions, errors, runtime } = loader.getExtensions();
   assert.deepEqual(errors, []);
-  assert.deepEqual(extensions.map((e) => basename(dirname(e.path))).sort(), [
+  const names = extensions.map((e) => basename(dirname(e.path))).sort();
+  assert.deepEqual(names, [
     "auto-rename", "browser", "claude-code", "intercom", "notify", "project-path", "schedule", "side", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "tool-preview", "web",
   ]);
+  await verifyCLI(t, join(agentDir, "git", source), names);
   assert.ok(extensions.some((e) => e.commands.has("side")));
   assert.ok(runtime.pendingNativeProviderRegistrations.some(({ provider }) => provider.id === "claude-code"));
   const status = extensions.find((e) => e.commands.has("claude-code-status")).commands.get("claude-code-status");

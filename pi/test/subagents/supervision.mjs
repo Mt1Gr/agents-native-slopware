@@ -14,8 +14,25 @@ function fixture(t) {
   const dir = join(root,id);
   mkdirSync(dir);
   save(dir,"job",{id, session:id, started:0});
-  return {dir, inspect: now => inventory(root,new Set([id]),now)};
+  return {dir, inspect: (now, live = new Set([id])) => inventory(root,live,now)};
 }
+
+test("a second supervisor defers crash detection only while stop is pending", t => {
+  const {dir,inspect} = fixture(t);
+  save(dir,"stopping",10000);
+  assert.equal(inspect(10500,new Set())[0].result,undefined);
+  assert.equal(inspect(20000,new Set())[0].result.state,"interrupted");
+});
+
+test("an abandoned stop retains the original failure across shutdown", t => {
+  const {dir,inspect} = fixture(t);
+  const now = Date.now();
+  save(dir,"stopping",now);
+  finish(dir,"failed","provider error");
+  assert.equal(inspect(now,new Set())[0].result,undefined);
+  finish(dir,"interrupted","shutdown");
+  assert.equal(inspect(now+10000,new Set())[0].result.text,"provider error");
+});
 
 test("a responsive but stalled child wakes the parent without being killed", t => {
   const {dir,inspect} = fixture(t);

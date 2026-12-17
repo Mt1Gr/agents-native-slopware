@@ -404,9 +404,9 @@ test("a standalone failed command keeps its exit code and opens at the first lin
   s.click(/failed|exit 7/);
   const open = await s.see(/\n +\d+\n +\d+\n/,"single-open");
   assert.match(open,/seq 1 100; exit 7[\s\S]*\n +1\n +2\n +3\n/);
-  assert.match(closed,/▸ ✗ exit 7 \$ seq 1 100; exit 7\n   ├─ ▸ read notes/);
+  assert.match(closed,/▸ ✗ exit 7 · 1 command\n   ├─ ▸ read notes/);
   s.click(/seq 1 100/);
-  await s.see(/▸ ✗ exit 7/);
+  await s.see(/▸ ✗ exit 7 · 1 command/);
 });
 
 test("wrapped call titles expose the full path and accept continuation clicks", async t => {

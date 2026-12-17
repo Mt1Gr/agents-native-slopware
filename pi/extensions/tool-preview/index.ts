@@ -148,7 +148,7 @@ function wrappedTitle(mark: string, text: string) {
     truncateToWidth((i ? "  " : mark) + line, width));
 }
 
-function directPreview(name: string, result: Result, theme: Theme, ctx: Context) {
+function directPreview(name: string, result: Result, theme: Theme, ctx: Context, row: Row) {
   const details = result.details as (ReadToolDetails & BashToolDetails) | undefined;
   if (details?.truncation?.truncated || details?.imageUnsupportedByModel ||
     details?.fullOutputPath || details?.fullOutputError || result.content.some(block => block.type !== "text")) return;
@@ -161,7 +161,10 @@ function directPreview(name: string, result: Result, theme: Theme, ctx: Context)
     const {command} = ctx.args as {command:string};
     const first = safeTarget("bash", {command:command.split("\n",1)[0]});
     const label = first ? `${name === "bash" ? "$" : "PS>"} ${first}${first === command ? "" : " …"}` : "1 command";
-    return wrappedTitle(mark, status + theme.fg("toolTitle", theme.bold(label)));
+    const title = wrappedTitle(mark, status + theme.fg("toolTitle", theme.bold(label)));
+    if (!exit) return title;
+    const collapsed = wrappedTitle(mark, status + theme.fg("dim", "· ") + theme.fg("muted", "1 command"));
+    return (width: number) => row.group ? title(width) : collapsed(width);
   }
   if (mcpName.test(name)) {
     const status = ctx.isError ? theme.fg("error", "✗ ") : "";
@@ -419,7 +422,7 @@ export default function toolPreview(pi: ExtensionAPI) {
             row.label = wrappedTitle(mark, theme.fg("toolTitle", line(info.text)));
           }
         } else if (!ctx.isPartial && !owner) {
-          const direct = expanded ? undefined : directPreview(name, result, theme, ctx);
+          const direct = expanded ? undefined : directPreview(name, result, theme, ctx, row);
           render = direct;
           if (direct) {
             row.actions = [groupAction(name, ctx.cwd, safeTarget(name, ctx.args))];

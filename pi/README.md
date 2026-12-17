@@ -135,9 +135,13 @@ The skills guide the agent. Pi no longer redirects Python commands or blocks pip
 
 Run `npm test` from `pi/` for Pi's offline tests. See [Subagents tests](test/subagents/README.md) for optional checks and [Web development](docs/web/README.md#development) for type checks and live requests.
 
-The [Pi CI workflow](../.github/workflows/pi.yml) runs installation and terminal tests together on both Node and the matching Linux x64 binary. The Node job also runs the shared unit tests. Web tests, type checking and the dependency audit run in a separate job. When upgrading Pi, update the archive SHA-256 in the workflow.
+The [Pi CI workflow](../.github/workflows/pi.yml) runs installation and terminal tests together on both Node and the matching Linux x64 binary. The Node job also runs the shared unit tests. When upgrading Pi, update the archive SHA-256 in the workflow.
 
-Pull requests and pushes to `main` run the three-minute stall scenario with a 3× clock. The 60-second wait and heartbeat checks still use real time. Nightly (02:17 UTC) and manual runs use real time throughout. Changes limited to the listed documentation paths skip push and PR runs.
+Markdown-only changes skip CI, including edits to `SKILL.md`. The `select` job compares the whole push or PR and lists the selected tests in the run summary. An extension change runs its own tests, affected integrations and the Git installation test on both runtimes. Web TypeScript test edits alone run only web checks (tests, type checking and dependency audit). Node-only tests skip the compiled runner.
+
+When adding an extension or cross-extension dependency, update [the selection rules](test/selection.mjs). Shared helpers, unknown inputs, missing Git history, nightly runs and manual runs select the full suite. To replay a selection locally, pass the JSON array of test names from the `files` output as `PI_TEST_FILES` to `node pi/test/ci.mjs`.
+
+On pull requests and pushes to `main`, the Pi suite runs the three-minute stall scenario with a 3× clock. The 60-second wait and heartbeat checks still use real time. Nightly (02:17 UTC) and manual runs use real time throughout.
 
 To reproduce the standalone suite from the repository root, put the extracted directory containing `pi` first on `PATH` and run `PI_RUNTIME=compiled PI_TASK_LONG=fast node pi/test/ci.mjs`. Use `PI_TASK_LONG=1` for the nightly suite. Both include the Git installation test. `npm test` puts the workspace's Node CLI first instead.
 

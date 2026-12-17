@@ -73,33 +73,6 @@ test("SIGKILL without child cleanup → parent detects loss and writes recovery 
   await pi.ack(run);
 });
 
-test("blocked child event loop → heartbeat warning → same child recovers", async t => {
-  const pi = await sandbox(t,{extensions:[resolve(import.meta.dirname, "support/freeze.ts")]});
-  const {run,response} = await delegate(pi,pi.start,{prompt:"WAIT_FOR_CONTINUE"});
-  response.say("Yielding.");
-  const child = await pi.input("WAIT_FOR_CONTINUE");
-  child.call("read",{path:"blocked"});
-  await until("child blocked in tool",()=>existsSync(join(pi.dir,"blocked")));
-  pi.record("blocked",{id:run.id});
-  const started = Date.now();
-  try {
-    const {q,row} = await pi.wake(run,"running",42_000);
-    assert.equal(row.attention,"missing heartbeat");
-    t.diagnostic("Heartbeat warning after "+(Date.now()-started)+" ms");
-    await pi.receipt(q,row.attention);
-  } finally {
-    writeFileSync(join(pi.dir,"release"),"resume");
-  }
-  const continued = await pi.tool();
-  assert.match(continued.input,/^\d+$/);
-  continued.say("Recovered without relaunching.");
-  const {q,row} = await pi.wake(run,"completed");
-  assert.equal(row.text,"Recovered without relaunching.");
-  await pi.receipt(q,row.text);
-  await pi.ack(run);
-  assert.deepEqual(pi.runIds(),[run.id]);
-});
-
 test("parent gone during completion → restart same Pi session → recover exactly one result", async t => {
   const pi = await sandbox(t);
   const {run,response} = await delegate(pi,pi.start,{prompt:"OUTLIVE_PARENT"});

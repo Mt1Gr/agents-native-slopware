@@ -1,13 +1,13 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
-import { sandbox } from "./support/pi.mjs";
+import { existsSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { sandbox, until } from "./support/pi.mjs";
 
 const mode = process.env.PI_TASK_LONG;
-describe("subagent deadlines", {
-  concurrency:true, skip:mode !== "1" && mode !== "fast" && "set PI_TASK_LONG=1",
-}, () => {
-  test("live heartbeat but no model progress for three minutes wakes the parent", async t => {
+const long = { skip: mode !== "1" && mode !== "fast" && "set PI_TASK_LONG=1" };
+describe("subagent deadlines", { concurrency: true }, () => {
+  test("live heartbeat but no model progress for three minutes wakes the parent", long, async t => {
     const fast = mode === "fast";
     const pi = await sandbox(t, fast ? {
       extensions: [resolve(import.meta.dirname,"support/clock.ts")],
@@ -31,7 +31,7 @@ describe("subagent deadlines", {
     await pi.ack(run);
   });
 
-  test("60 second wait timeout returns control without terminating the child", async t => {
+  test("60 second wait timeout returns control without terminating the child", long, async t => {
     const pi = await sandbox(t);
     pi.start.call("task",{prompt:"SLOW_JOB"});
     const response = await pi.tool();
@@ -47,5 +47,35 @@ describe("subagent deadlines", {
     child.say("Done after wait.");
     const {q,row} = await pi.wake(run,"completed");
     await pi.receipt(q,row.text);
+  });
+
+  test("blocked child event loop → heartbeat warning → same child recovers", async t => {
+    const pi = await sandbox(t,{extensions:[resolve(import.meta.dirname, "support/freeze.ts")]});
+    pi.start.call("task",{prompt:"WAIT_FOR_CONTINUE"});
+    const response = await pi.tool();
+    const run = JSON.parse(response.input);
+    assert.equal(run.state,"starting");
+    response.say("Yielding.");
+    const child = await pi.input("WAIT_FOR_CONTINUE");
+    child.call("read",{path:"blocked"});
+    await until("child blocked in tool",()=>existsSync(join(pi.dir,"blocked")));
+    pi.record("blocked",{id:run.id});
+    const started = Date.now();
+    try {
+      const {q,row} = await pi.wake(run,"running",42_000);
+      assert.equal(row.attention,"missing heartbeat");
+      t.diagnostic("Heartbeat warning after "+(Date.now()-started)+" ms");
+      await pi.receipt(q,row.attention);
+    } finally {
+      writeFileSync(join(pi.dir,"release"),"resume");
+    }
+    const continued = await pi.tool();
+    assert.match(continued.input,/^\d+$/);
+    continued.say("Recovered without relaunching.");
+    const {q,row} = await pi.wake(run,"completed");
+    assert.equal(row.text,"Recovered without relaunching.");
+    await pi.receipt(q,row.text);
+    await pi.ack(run);
+    assert.deepEqual(pi.runIds(),[run.id]);
   });
 });

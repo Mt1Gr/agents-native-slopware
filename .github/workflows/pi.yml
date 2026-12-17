@@ -3,20 +3,18 @@ name: Pi extensions
 on:
   push:
     branches: [main]
-    paths-ignore: &docs
-      - README.md
-      - ACKNOWLEDGEMENTS.md
-      - pi/README.md
+    paths-ignore: &ignored
+      - '**/*.md'
       - pi/docs/**
-      - pi/test/subagents/README.md
   pull_request:
-    paths-ignore: *docs
+    paths-ignore: *ignored
   workflow_dispatch:
   schedule:
     - cron: '17 2 * * *'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  # Only PRs include earlier changes in the next diff. Each push needs its own checks.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -26,7 +24,28 @@ env:
   PI_OFFLINE: '1'
 
 jobs:
+  select:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      web: ${{ steps.plan.outputs.web }}
+      runtimes: ${{ steps.plan.outputs.runtimes }}
+      files: ${{ steps.plan.outputs.files }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        env:
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node pi/test/plan.mjs
+
   web:
+    needs: select
+    if: needs.select.outputs.web == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -46,14 +65,17 @@ jobs:
       - run: npm run check:web
 
   test:
+    needs: select
+    if: needs.select.outputs.runtimes != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        runtime: [node, compiled]
+        runtime: ${{ fromJSON(needs.select.outputs.runtimes) }}
     env:
       PI_RUNTIME: ${{ matrix.runtime }}
+      PI_TEST_FILES: ${{ needs.select.outputs.files }}
       PI_TASK_LONG: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1' || 'fast' }}
     steps:
       - *checkout

@@ -463,6 +463,11 @@ test("narrow schedule manager keeps selection visible, filters, confirms cancell
   send(...Array(11).fill("Down"));
   await until("last row", () => pane().includes("12/12") && pane().includes("Review notes 12"));
   assert.match(pane(), /› .*Scheduled/);
+  pi.tm("parent", "resize-window", "-x", "32", "-y", "16");
+  await until("compact project and status", () => /› .*check… Planned/.test(pane()));
+  assert.match(pane(), /tab history +esc/);
+  pi.tm("parent", "resize-window", "-x", "52", "-y", "18");
+  await until("restored selection", () => /› .*Scheduled/.test(pane()) && pane().includes("12/12"));
   send("notes 7");
   await until("filter", () => pane().includes("1/1") && pane().includes("Review notes 7"));
   send("Enter");

@@ -11,6 +11,8 @@ Make the common path obvious, keep secondary complexity accessible and introduce
 
 ## Study precedents
 
+Before migrating or refactoring an existing UI, capture the affected states and interactions in real Pi so you can repeat them after the change.
+
 For substantial new designs and redesigns, inspect the actual Amp TUI whenever available. Find the closest analogous interaction. Do not design from memory alone.
 
 - Launch Amp in an isolated tmux session, interact with the relevant feature and capture its rendered output, including ANSI styling.
@@ -26,13 +28,13 @@ For incremental changes with established precedents, inspect the relevant local 
 
 ## Design with restraint
 
-- Establish a clear visual hierarchy. Make the primary content immediately apparent and let supporting information recede.
+- Reduce developer cognitive load with a clear visual hierarchy. Judge readability across the whole transcript: developers should spot the answer, failures and decisions without scanning every routine tool call.
 - Respect terminal real estate. Every permanent row, label, border and indicator should earn its place.
 - Reveal complexity progressively. Keep routine activity compact, details accessible and actionable failures visible.
 - Use alignment, spacing, indentation and grouping intentionally. Prefer structure over decoration.
 - Preserve context, chronology and spatial stability. Avoid unnecessary scrolling, layout jumps and focus changes.
 - Make keyboard interactions predictable and shortcuts discoverable. Reuse established interactions before introducing new ones.
-- Use Pi's native components and semantic theme colors. Avoid hardcoded palettes and unnecessary custom rendering.
+- Use Pi's native components and semantic theme colors. Avoid hardcoded palettes and unnecessary custom rendering. Preserve intentional blending of theme colors when it helps routine activity recede while keeping it legible and warnings and errors distinct.
 - Consider how the extension coexists with other extensions. A collection of individually polished features can still produce a cluttered interface.
 
 Before adding another element, ask whether removing or simplifying something would solve the same problem.
@@ -69,6 +71,7 @@ Check for visual noise, wasted space, clipping, flicker, unstable layouts and un
 
 Before shipping, provide both real screenshots and recordings captured from the working Pi TUI.
 
+- For migrations and refactors, show labeled Before and After screenshots side by side using the same content, terminal dimensions and theme. If behavior changed, show the same input sequence in both recordings.
 - Screenshots should show the finished interface and relevant visual states.
 - Recordings should demonstrate the actual interaction flow during representative work.
 - Inspect every screenshot and watch every recording before presenting them. Fix deficiencies and recapture.

@@ -5,8 +5,8 @@ import { test } from "node:test";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 
-async function setup(t, extensions = ["side"], settings = {}) {
-  const pi = await sandbox(t, { subagents: false, prompt: "Review retries",
+async function setup(t, extensions = ["side"], settings = {}, keybindings) {
+  const pi = await sandbox(t, { subagents: false, prompt: "Review retries", keybindings,
     extensions: extensions.map(name => resolve(import.meta.dirname, `../../extensions/${name}/index.ts`)), settings,
   });
   const pane = () => pi.tm("parent", "capture-pane", "-p", "-t", "main");
@@ -21,6 +21,26 @@ async function setup(t, extensions = ["side"], settings = {}) {
   }
   return { ...pi, pane, keys, see, frame };
 }
+
+test("side chat menu follows Pi selection bindings and returns to the draft", async t => {
+  const pi = await setup(t, ["side"], {}, {
+    "tui.select.down": "f4", "tui.select.confirm": "f5", "tui.select.cancel": "f6",
+  });
+  pi.start.say("Ready.");
+  await pi.see("Ready.");
+  pi.keys("/side", "Enter");
+  await pi.see("f6 hide");
+  pi.keys("Draft here", "M-t");
+  await pi.see("f5 open");
+  pi.keys("F4", "F5");
+  await pi.see("Ask a side question");
+  pi.keys("M-t", "Up", "F5");
+  await pi.see("Draft here");
+  pi.keys("M-t", "F6");
+  await pi.see("Draft here");
+  pi.keys("F6");
+  await until("hidden", () => !pi.pane().includes("alt+t"));
+});
 
 for (const order of [["side", "skill-picker"], ["skill-picker", "side"]]) {
   test(`only the user's draft activates mentions with ${order.join(" before ")}`, async t => {

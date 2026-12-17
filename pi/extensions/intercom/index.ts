@@ -1,16 +1,67 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { TruncatedText } from "@earendil-works/pi-tui";
+import type { ExtensionAPI, ExtensionContext, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
+import { stripTerminalSequences, TruncatedText, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import intercom from "pi-intercom";
 import { relaySenderName } from "pi-intercom/cross-machine-envelope.ts";
 import type { Message, SessionInfo } from "pi-intercom/types.ts";
 import { InlineMessageComponent } from "pi-intercom/ui/inline-message.ts";
+import { SessionListOverlay } from "pi-intercom/ui/session-list.ts";
 import { line } from "../tool-preview/extensions.ts";
 import { branchLines } from "../tool-preview/transcript.ts";
 
 type Incoming = { from: SessionInfo; message: Message; replyCommand?: string; bodyText?: string };
 
+// Intercom 0.19 only exposes a fixed peer count. Let its own windowing keep
+// whole peers together, including optional Herdr rows and the position counter.
+function fitPicker<T extends ExtensionContext>(ctx: T): T {
+  const custom: ExtensionUIContext["custom"] = (factory, options) => ctx.ui.custom(async (tui, theme, keys, done) => {
+    const view = await factory(tui, theme, keys, done);
+    if (!(view instanceof SessionListOverlay)) return view;
+    const render = view.render.bind(view);
+    const limit = view["maxVisible"];
+    view.render = width => {
+      const height = tui.terminal.rows;
+      view["maxVisible"] = limit;
+      let lines = render(width);
+      while (lines.length > height && view["maxVisible"] > 1) {
+        // Each additional peer takes at least three rows.
+        view["maxVisible"] = Math.max(1, view["maxVisible"] - Math.ceil((lines.length - height) / 3));
+        lines = render(width);
+      }
+      if (width >= 3 && width < 54) {
+        const enter = keys.getKeys("tui.select.confirm")[0]?.replace(/^enter$/, "↵") ?? "";
+        const cancel = keys.getKeys("tui.select.cancel")[0]?.replace(/^escape$/, "esc") ?? "";
+        const hint = truncateToWidth(` ${cancel} close  ${enter} chat  h handoff`, width - 2);
+        const bar = theme.fg("accent", "│");
+        lines[lines.length - 2] = bar + theme.fg("dim", hint) + " ".repeat(width - 2 - visibleWidth(hint)) + bar;
+      }
+      if (lines.length <= height) return lines;
+      // On very short screens even one peer plus the current session won't fit.
+      const selected = lines.findIndex(line => stripTerminalSequences(line).startsWith("│→"));
+      const focus = selected < 0 ? lines.length - 5 : selected;
+      if (height < 5) return lines.slice(focus, focus + height);
+      const page = height - 4;
+      const start = Math.max(1, Math.min(focus - Math.floor(page / 2), lines.length - 3 - page));
+      return [lines[0], ...lines.slice(start, start + page), ...lines.slice(-3)];
+    };
+    return view;
+  }, options);
+  return { ...ctx, ui: { ...ctx.ui, custom } };
+}
+
 export default function setup(pi: ExtensionAPI) {
-  intercom(pi);
+  intercom({
+    ...pi,
+    registerCommand(name, command) {
+      pi.registerCommand(name, name === "intercom" ? {
+        ...command, handler: (args, ctx) => command.handler(args, fitPicker(ctx)),
+      } : command);
+    },
+    registerShortcut(key, shortcut) {
+      pi.registerShortcut(key, key === "alt+m" ? {
+        ...shortcut, handler: ctx => shortcut.handler(fitPicker(ctx)),
+      } : shortcut);
+    },
+  });
   // Pi rebuilds the component on resize. Only a global toggle resets local clicks.
   const states = new WeakMap<object, { global: boolean; expanded: boolean; branch?: string }>();
   pi.registerMessageRenderer<Incoming>("intercom_message", (entry, options, theme) => {

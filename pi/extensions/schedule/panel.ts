@@ -10,6 +10,11 @@ export const status = {
 const history = (job: Job) => ["finished", "cancelled", "dismissed"].includes(job.status);
 const line = (value: string) => stripTerminalSequences(value).replace(/\s+/g, " ").trim();
 const date = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+const shortDate = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const shortStatus = {
+  scheduled: "Planned", due: "Due", waiting: "Waiting", running: "Sent",
+  review: "Review", finished: "Done", cancelled: "Stopped", dismissed: "Closed",
+};
 
 // The native dialog wraps its title but cannot scroll it. Keep actions visible even for a full prompt or unit file.
 export function choose(ctx: ExtensionContext, text: string, actions: string[], signal?: AbortSignal) {
@@ -51,7 +56,7 @@ export function choose(ctx: ExtensionContext, text: string, actions: string[], s
 }
 
 export function schedulesPanel(ctx: ExtensionContext) {
-  const search = new Input({ prompt: "› ", placeholder: "Filter by task, project or session",
+  const search = new Input({ prompt: "› ", placeholder: "Task, project or session",
     placeholderStyle: text => ctx.ui.theme.fg("dim", text) });
   let selected = "", past = false;
   let update: ((jobs: Job[]) => void) | undefined;
@@ -109,31 +114,39 @@ export function schedulesPanel(ctx: ExtensionContext) {
             return edge("│ ") + clipped + " ".repeat(Math.max(0, w - visibleWidth(clipped))) + edge(" │");
           }
           const count = rows.length ? `  ${index + 1}/${rows.length}` : "";
-          const title = truncateToWidth(` ${past ? "Schedule history" : "Schedules"}${count} · local time `, w);
+          const heading = `${past ? "Schedule history" : "Schedules"}${count}`;
+          const title = truncateToWidth(` ${heading}${heading.length + 15 <= w ? " · local time" : ""} `, w);
           const result = [edge("╭─") + theme.bold(title) + edge("─".repeat(Math.max(0, w - visibleWidth(title))) + "─╮"),
             row(search.render(w)[0]), row(dim("─".repeat(w)))];
           page = Math.max(1, Math.min(10, tui.terminal.rows - 8));
           const start = Math.max(0, Math.min(index - Math.floor(page / 2), rows.length - page));
           if (!rows.length) result.push(row(dim(search.getValue() ? "No matching schedules" : past ? "No history yet" : "No pending schedules")));
+          const compact = w < 41;
+          const gap = compact ? 1 : 2;
           for (const job of rows.slice(start, start + page)) {
             const current = job.key === selected;
-            const label = job.status === "scheduled" && w >= 54 ? (job.auto ? "Run if idle" : "Ask when due") : status[job.status];
+            const label = job.status === "scheduled" && w >= 54 ? (job.auto ? "Run if idle" : "Ask when due")
+              : (compact ? shortStatus : status)[job.status];
             const state = job.status === "review" || job.status === "waiting" ? theme.fg("warning", label) : dim(label);
-            const time = date.format(job.at).replace(",", "");
-            const room = Math.max(1, w - time.length - label.length - 6);
-            const id = room > 10 ? ` · ${job.session.slice(-6)}` : "";
+            const stamp = (compact ? shortDate : date).format(job.at).replace(",", "");
+            const time = w < 26 ? stamp.slice(-5) : stamp;
+            const room = Math.max(1, w - time.length - label.length - 2 - gap * 2);
+            const id = room >= 16 ? ` · ${job.session.slice(-6)}` : "";
             const name = truncateToWidth(line(basename(job.cwd)), room - id.length, "…") + dim(id);
             const prefix = current ? theme.fg("accent", "› ") : "  ";
-            const item = prefix + (current ? theme.fg("accent", time) : time) + "  " + name +
-              " ".repeat(Math.max(0, room - visibleWidth(name)) + 2) + state;
+            const item = prefix + (current ? theme.fg("accent", time) : time) + " ".repeat(gap) + name +
+              " ".repeat(Math.max(0, room - visibleWidth(name)) + gap) + state;
             result.push(row(current ? theme.bg("selectedBg", item) : item));
           }
           const job = rows[index];
           result.push(row(dim("─".repeat(w))), row(job ? theme.bold(line(job.prompt)) : dim("Type to filter · Times are local")));
           const cancel = keyText("tui.select.cancel").split("/")[0].replace(/^escape$/, "esc");
-          const hint = `${keyText("tui.select.confirm")} open · ${keyText("tui.input.tab")} ${past ? "pending" : "history"} · ${cancel} close`;
+          const open = keyText("tui.select.confirm"), tab = keyText("tui.input.tab");
+          const toggle = `${tab} ${past ? "pending" : "history"}`;
           const arrows = keyText("tui.select.up").replace(/^up$/, "↑") + keyText("tui.select.down").replace(/^down$/, "↓");
-          result.push(row(dim((w >= 46 ? `${arrows} select · ` : "") + hint)), edge("╰" + "─".repeat(w + 2) + "╯"));
+          const hint = `${open} open · ${toggle} · ${cancel} close`;
+          const hints = [`${arrows} select · ${hint}`, hint, `${open.replace(/^enter$/, "↵")} open  ${toggle}  ${cancel}`, `${cancel} close  ${tab}  ${open}`];
+          result.push(row(dim(hints.find(s => visibleWidth(s) <= w) ?? cancel)), edge("╰" + "─".repeat(w + 2) + "╯"));
           return result.map(s => truncateToWidth(s, width));
         },
       };

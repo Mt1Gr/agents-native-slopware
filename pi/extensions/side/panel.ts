@@ -1,5 +1,5 @@
-import { getMarkdownTheme, getSelectListTheme, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
-import { CURSOR_MARKER, Editor, isKeyRelease, Markdown, matchesKey, stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type TUI } from "@earendil-works/pi-tui";
+import { getMarkdownTheme, getSelectListTheme, keyText, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
+import { CURSOR_MARKER, Editor, getKeybindings, isKeyRelease, Markdown, matchesKey, stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type TUI } from "@earendil-works/pi-tui";
 import { createSideAgent } from "./agent.ts";
 
 export const clean = (s: string) => stripTerminalSequences(s).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, " ");
@@ -198,21 +198,22 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
     },
     handleInput(data) {
       if (isKeyRelease(data)) return;
+      const keys = getKeybindings();
       notice = "";
       if (menu.length) {
-        if (matchesKey(data, "escape") || matchesKey(data, "alt+t")) menu = [];
-        else if (matchesKey(data, "up")) index = (index + menu.length - 1) % menu.length;
-        else if (matchesKey(data, "down")) index = (index + 1) % menu.length;
-        else if (matchesKey(data, "enter")) {
+        if (keys.matches(data, "tui.select.cancel") || matchesKey(data, "alt+t")) menu = [];
+        else if (keys.matches(data, "tui.select.up")) index = (index + menu.length - 1) % menu.length;
+        else if (keys.matches(data, "tui.select.down")) index = (index + 1) % menu.length;
+        else if (keys.matches(data, "tui.select.confirm")) {
           const action = menu[index];
           menu = [];
           action.run();
         }
-      } else if (matchesKey(data, "escape")) actions.done();
+      } else if (keys.matches(data, "tui.select.cancel")) actions.done();
       else if (matchesKey(data, "alt+t")) picker();
       else if (matchesKey(data, "alt+a")) pin();
-      else if (matchesKey(data, "pageUp") || matchesKey(data, "alt+u")) scroll(-page);
-      else if (matchesKey(data, "pageDown") || matchesKey(data, "alt+i")) scroll(page);
+      else if (keys.matches(data, "tui.select.pageUp") || matchesKey(data, "alt+u")) scroll(-page);
+      else if (keys.matches(data, "tui.select.pageDown") || matchesKey(data, "alt+i")) scroll(page);
       else active.editor.handleInput(data);
       tui.requestRender();
     },
@@ -227,7 +228,8 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
     render(width) {
       targets.length = 0;
       const height = Math.min(tui.terminal.rows - 2, Math.round(tui.terminal.rows * .8));
-      if (width < 20 || height < 7) return [truncateToWidth("Resize · esc hide", width)];
+      const cancel = keyText("tui.select.cancel").split("/")[0].replace(/^escape$/, "esc");
+      if (width < 20 || height < 7) return [truncateToWidth(`Resize · ${cancel} hide`, width)];
       const pad = width < 44 ? 2 : 3;
       const room = width - 2 * pad;
       const inset = " ".repeat(pad - 1);
@@ -248,8 +250,12 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
           rows.push(line(start + i === index ? selected(name) : name));
         });
         while (rows.length < height - 2) rows.push(line());
-        targets.push({ x: pad, y: rows.length, width: 8, run() { menu = []; } });
-        return [...rows, line(key("esc") + dim(" back    ↑↓ select    ↵ open")), end];
+        const back = key(cancel) + dim(" back");
+        const up = keyText("tui.select.up"), down = keyText("tui.select.down");
+        const move = up === "up" && down === "down" ? "↑↓" : `${up}/${down}`;
+        const confirm = keyText("tui.select.confirm").replace(/^enter$/, "↵");
+        targets.push({ x: pad, y: rows.length, width: visibleWidth(back), run() { menu = []; } });
+        return [...rows, line(back + dim(`    ${move} select    ${confirm} open`)), end];
       }
       const action = extra();
       const button = action ? key(action.label) : key("↵");
@@ -283,7 +289,7 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
       if (error.length) rows.push(...error.map(s => line(s)));
       else rows.push(rule());
       const compact = room < 44;
-      const hide = key("esc") + dim(compact ? "" : " hide");
+      const hide = key(cancel) + dim(compact ? "" : " hide");
       const chats = key("alt+t") + dim(compact ? "" : " chats");
       const label = active.pinned ? "Unpin" : "Pin";
       const share = active.shared < active.turns.length ?

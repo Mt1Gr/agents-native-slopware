@@ -448,9 +448,8 @@ test("custom notices, warnings, approval and user messages stay visible", async 
   const s = await session(t,{fixture:true});
   await s.call('text("notice")', "Review required before release");
   await s.call('text("private-output")');
-  const notice = await s.see(/Review required before release[\s\S]*▸/,"notice");
+  const notice = await s.see(/▸ 1 script[\s\S]*Review required before release[\s\S]*▸ 1 script/,"notice");
   assert.doesNotMatch(notice,/private-output/);
-  assert.match(notice,/▸ 1 script[\s\S]*Review required before release[\s\S]*▸ 1 script/);
   s.request.call("codemode",{code:'text("confirm")'});
   await s.see(/Approve test operation\?/,"approval");
   s.press("Escape");

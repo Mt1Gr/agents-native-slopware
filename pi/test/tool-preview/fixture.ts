@@ -1,5 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
+import { Box, MouseRegion, Text } from "@earendil-works/pi-tui";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { Type } from "typebox";
 
@@ -27,6 +27,55 @@ export default function fixture(pi: ExtensionAPI) {
   });
   pi.on("session_start", (_, ctx) => ctx.ui.setHiddenThinkingLabel("Reasoning folded"));
   pi.registerEntryRenderer("checkpoint", () => new Text("Review checkpoint", 1, 0));
+  pi.registerEntryRenderer("trace", (entry, {expanded}) => new Text(`${expanded ? "Full" : "Short"} entry ${entry.data}`));
+  pi.registerMessageRenderer("trace", (msg, {expanded}) => {
+    if (!expanded) return new Text(`Short message ${msg.content}`,1,0);
+    const box = new Box(1,0);
+    box.addChild(new Text(`Full message ${msg.content}`,0,0));
+    return box;
+  });
+  pi.registerMessageRenderer("action", msg => {
+    const label = new Text(`Choose ${msg.content}`,1,0);
+    return new MouseRegion(label, event => {
+      if (event.type !== "click") return;
+      label.setText(`Selected ${msg.content}`);
+      return {handled:true};
+    });
+  });
+  pi.registerTool({
+    name:"report", label:"Report", description:"Generate report", renderShell:"self",
+    parameters:Type.Object({id:Type.String()}),
+    async execute(_, {id}) { return {content:[{type:"text",text:`raw ${id}`}], details:{id}}; },
+    renderCall(args) { return new Text(`Generating ${args.id}`); },
+    renderResult(result, {expanded}) { return new Text(`${expanded ? "Full" : "Short"} report ${result.details.id}`); },
+  });
+  pi.registerTool({
+    name:"diagnose", label:"Diagnose", description:"Run diagnostics", parameters:Type.Object({query:Type.String()}),
+    async execute() {
+      return {content:[{type:"text",text:"Warning: incomplete scan"},
+        {type:"text",text:Array.from({length:12},(_,i)=>`sample ${i+1}`).join("\n")}], details:{}};
+    },
+  });
+  pi.registerTool({
+    name:"inspect", label:"Inspect", description:"Inspect a job", parameters:Type.Object({retry:Type.Boolean()}),
+    async execute(_, {retry}) {
+      if (retry) throw new Error("job failed");
+      return {content:[{type:"text",text:"job details"}],details:{}};
+    },
+    renderCall(args, _theme, ctx) {
+      if (ctx.expanded && !args.retry) throw new Error("broken header");
+      return new Text("Inspect job",0,0);
+    },
+    renderResult(_result, _options, _theme, ctx) {
+      if (!ctx.isError) return new Text("Original job details",0,0);
+      const button = new Text("Retry job",0,0);
+      return Object.assign(button, {handleMouse(event: {type:string}) {
+        if (event.type !== "click") return;
+        button.setText("Retry selected");
+        return {handled:true};
+      }});
+    },
+  });
   pi.on("message_end", ({message}) => {
     if (message.role === "assistant" && message.content.some(c => c.type === "toolCall" && c.arguments.code === 'text("during stream")')) {
       pi.appendEntry("checkpoint");

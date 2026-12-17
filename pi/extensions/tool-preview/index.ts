@@ -6,7 +6,7 @@ import { Box, Container, HStack, MouseRegion, Text, TruncatedText, getCapabiliti
 import { homedir } from "node:os";
 import { extensionPaths, extensionPreview, line } from "./extensions.ts";
 import { groupAction, groupLabels, mcpName } from "./summary.ts";
-import { anchor, branchLines, mountTranscript, quietBranch, type Row } from "./transcript.ts";
+import { anchor, branchLines, mountTranscript, passiveOutput, quietBranch, type Row } from "./transcript.ts";
 
 type Call = CodemodeToolDetails["calls"][number];
 type Result = Parameters<NonNullable<ToolRenderers["renderResult"]>>[0];
@@ -148,12 +148,38 @@ function wrappedTitle(mark: string, text: string) {
     truncateToWidth((i ? "  " : mark) + line, width));
 }
 
-const fallbackResult: NonNullable<ToolRenderers["renderResult"]> = (result, _options, theme, ctx) => {
-  const lines = result.content.flatMap(block => {
+// Pi 1.10 keeps its fallback renderers private. Match their collapsed limits
+// when a partial result or a notice needs to stay outside a preview.
+function fallbackCall(name: string, args: unknown, theme: Theme, expanded: boolean) {
+  const title = theme.fg("toolTitle", theme.bold(name));
+  // Subagents supplies only a result renderer. Keep its compact argument header.
+  if (name === "task" || name === "task_status") {
+    return new Text(title + " " + theme.fg("muted", JSON.stringify(args)), 0, 0);
+  }
+  const entries = Object.entries(args ?? {});
+  if (!entries.length) return new Text(title,0,0);
+  if (expanded) {
+    const lines = entries.map(([key,value]) => {
+      const text = typeof value === "string" ? value : JSON.stringify(value,null,2) ?? String(value);
+      return `  ${key}: ${stripTerminalSequences(text).replace(/\r/g, "").replace(/\n/g, "\n    ")}`;
+    });
+    return new Text(title + "\n" + theme.fg("muted",lines.join("\n")),0,0);
+  }
+  const pairs = entries.map(([key,value]) => `${key}=${JSON.stringify(value)}`).join(" ");
+  return new Text(title + " " + theme.fg("muted",pairs.length > 100 ? pairs.slice(0,97) + "..." : pairs),0,0);
+}
+
+const fallbackResult: NonNullable<ToolRenderers["renderResult"]> = (result, {expanded}, theme, ctx) => {
+  const output = result.content.flatMap(block => {
     if (block.type === "image") return ctx.showImages && getCapabilities().images ? [] : [imageFallback(block.mimeType)];
     return stripTerminalSequences(block.text).replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\ufff9-\ufffb]/g, "");
-  });
-  return new Text(theme.fg("toolOutput", lines.join("\n")), 0, 0);
+  }).join("\n");
+  const lines = output.split("\n");
+  const remaining = expanded ? 0 : lines.length - 10;
+  if (remaining <= 0) return new Text(theme.fg("toolOutput",output),0,0);
+  const hint = ctx.keyHint("app.tools.expand", "to expand");
+  return new Text(theme.fg("toolOutput",lines.slice(0,10).join("\n")) +
+    theme.fg("muted",`\n... (${remaining} more lines, ${hint})`),0,0);
 };
 
 function customLabel(name: string, args: unknown) {
@@ -282,11 +308,12 @@ function groupView(row: Row, view: Component, theme: Theme, pad: number, tui: TU
 
 export default function toolPreview(pi: ExtensionAPI) {
   const restored = new WeakSet<object>();
+  const selfFramed = new Set<string>();
   let toolsExpanded = () => false;
   let tui: TUI | undefined;
   pi.on("session_start", (_, {ui,sessionManager}) => {
     toolsExpanded = () => ui.getToolsExpanded();
-    tui = mountTranscript(ui);
+    tui = mountTranscript(ui, selfFramed);
     for (const entry of sessionManager.getBranch()) {
       if (entry.type !== "message" || entry.message.role !== "assistant") continue;
       for (const block of entry.message.content) {
@@ -299,7 +326,7 @@ export default function toolPreview(pi: ExtensionAPI) {
     createFindToolDefinition(cwd), createGrepToolDefinition(cwd), createLsToolDefinition(cwd)];
   pi.registerToolRenderer((name, next) => {
     const base = next();
-    if (!base || (base.renderShell === "self" && name !== "edit")) return base;
+    if (!base) return base;
     const native = files.find(tool => tool.name === name);
     if (native && (base.renderCall !== native.renderCall || base.renderResult !== native.renderResult)) return base;
     const owner = extensionPaths.get(name);
@@ -314,10 +341,12 @@ export default function toolPreview(pi: ExtensionAPI) {
       if (owner && source?.path !== owner) return base;
       if (shell && source?.source !== "builtin") return base;
     }
+    if (base.renderShell === "self" && name !== "edit") {
+      if (custom) selfFramed.add(name);
+      return base;
+    }
     if (!custom && (!base.renderResult || (!base.renderCall && name !== "task" && name !== "task_status"))) return base;
-    // Extensions can omit either renderer. Keep the arguments and every text block available on expansion.
-    const renderCall = base.renderCall ?? ((args, theme) => new Text(
-      theme.fg("toolTitle", theme.bold(name)) + " " + theme.fg("muted", JSON.stringify(args)), 0, 0));
+    const renderCall = base.renderCall ?? ((args, theme, ctx) => fallbackCall(name,args,theme,ctx.expanded));
     const renderResult = base.renderResult ?? fallbackResult;
     return {
       renderShell:"self",
@@ -330,13 +359,16 @@ export default function toolPreview(pi: ExtensionAPI) {
         // Pi starts terminal rows before execution. Export starts with an
         // already-running call and renders each slot separately, without a box.
         if (!state.toolPreviewRow && ctx.executionStarted && ctx.isPartial) return renderCall(args, theme, ctx);
+        // Pi recovers each slot independently. If the call throws, its old
+        // view is detached and the result must render in Pi's own slot.
         const row: Row = state.toolPreviewRow ??= {};
+        state.toolPreviewView = undefined;
+        const call = renderCall(args, theme, {...ctx, lastComponent:state.toolPreviewCall});
         const globalExpanded = toolsExpanded();
         if (row.globalExpanded !== globalExpanded) row.open = false;
         row.globalExpanded = globalExpanded;
-        const call = renderCall(args, theme, {...ctx, lastComponent:state.toolPreviewCall});
         state.toolPreviewCall = call;
-        if (ctx.isPartial && !ctx.expanded) {
+        if (ctx.isPartial && !ctx.expanded && !(custom && ctx.executionStarted)) {
           const view = ctx.lastComponent instanceof Container ? ctx.lastComponent : new Container();
           view.clear();
           // Pi leaves a restored call partial when no result was saved.
@@ -356,13 +388,13 @@ export default function toolPreview(pi: ExtensionAPI) {
       renderResult(result, options, theme, ctx) {
         const {state} = ctx;
         const row: Row = state.toolPreviewRow;
-        if (!row) return renderResult(result, options, theme, ctx);
+        if (!state.toolPreviewView) return renderResult(result, options, theme, ctx);
         const expanded = ctx.expanded;
         // Pi needs the final result to stop its progress timer even when we show a summary.
         const detail = renderResult(result, options, theme, {...ctx, lastComponent:state.toolPreviewResult});
         state.toolPreviewResult = detail;
         const view: Box | Container = state.toolPreviewView;
-        if (ctx.isPartial && !expanded) {
+        if (ctx.isPartial && !expanded && !custom) {
           if (name === "codemode") {
             view.clear();
             view.addChild(pending(name, ctx, theme, (result.details as CodemodeToolDetails | undefined)?.calls));
@@ -437,8 +469,10 @@ export default function toolPreview(pi: ExtensionAPI) {
             }
             row.label = wrappedTitle(mark, theme.fg("toolTitle", line(info.text)));
           }
-        } else if (!ctx.isPartial && !owner) {
-          const direct = expanded ? undefined : directPreview(name, result, theme, ctx, row, custom);
+        } else if (!ctx.isPartial && !owner && !expanded) {
+          const passive = !custom || passiveOutput(theme, [state.toolPreviewCall,detail], result.details,
+            [name,...result.content.map(c => c.type === "text" ? c.text : undefined)], ctx.isError);
+          const direct = passive ? directPreview(name, result, theme, ctx, row, custom) : undefined;
           render = direct;
           if (direct) {
             row.actions = [groupAction(name, ctx.cwd, safeTarget(name, ctx.args))];

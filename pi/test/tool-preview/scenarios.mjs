@@ -62,6 +62,103 @@ function readBatch(request, calls) {
     function:{name:args.code ? "codemode" : "read",arguments:JSON.stringify(args)}})),true);
 }
 
+test("passive messages and entries group separately without tools or hidden controls", async t => {
+  const s = await session(t,{fixture:true,fullscreen:true});
+  s.request.say("Ready for replay.");
+  await s.see(/Ready for replay/);
+  const history = SessionManager.create(s.pi.dir,globSync(s.pi.dir+"/sessions/*")[0]);
+  history.appendMessage({role:"user",content:"Inspect logs",timestamp:Date.now()});
+  for (const id of [1,2]) history.appendCustomMessageEntry("trace",`m${id}`,true);
+  for (const id of [1,2]) history.appendCustomEntry("trace",`e${id}`);
+  for (const id of [1,2]) history.appendCustomMessageEntry("action",`option ${id}`,true);
+  for (const id of [1,2]) history.appendCustomMessageEntry("trace",`risk ${id}`,true,{severity:"warning"});
+  for (const id of [1,2]) history.appendCustomMessageEntry("log",`raw ${id}`,true);
+  history.appendCustomMessageEntry("log","Approval required",true);
+  history.appendCustomMessageEntry("log","last record",true);
+  history.appendMessage(s.entries().find(e => e.message?.role === "assistant").message);
+  const file = history.getSessionFile();
+  s.tm("new-window","pi","--model","fixture/fake","--session",history.getSessionId());
+  s.resize(96);
+  await s.see(/last record/);
+  // The first restored frame can precede Pi's input handlers. Exercise a
+  // reload before clicking so the test also catches stale transcript hooks.
+  s.press("/reload","Enter");
+  const closed = await s.see(/Reloaded keybindings/,"blocks-closed");
+  const saved = readFileSync(file,"utf8");
+  assert.match(closed,/▸ trace × 2 messages[\s\S]*▸ trace × 2 entries[\s\S]*Choose option 1[\s\S]*Choose option 2[\s\S]*risk 1[\s\S]*risk 2[\s\S]*▸ log × 2[\s\S]*Approval required/);
+  assert.doesNotMatch(closed,/message m|entry e|raw 1/);
+  s.click(/Choose option 2/);
+  await s.see(/Selected option 2/);
+  s.click(/▸ trace/,true);
+  assert.doesNotMatch(await s.see(/Full message m1[\s\S]*Full message m2/,"blocks-open"),/entry e/);
+  s.click(/▾ trace/);
+  await s.see(/▸ trace × 2[\s\S]*▸ trace × 2/);
+  s.click(/▸ trace/);
+  assert.doesNotMatch(await s.see(/Full entry e1[\s\S]*Full entry e2/),/message m/);
+  s.press("C-o");
+  await s.see(/Full message m2[\s\S]*Full entry e1[\s\S]*raw 1[\s\S]*raw 2/,"blocks-all");
+  s.press("C-o");
+  assert.doesNotMatch(await s.see(/▸ log × 2/),/Full entry|Full message/);
+  assert.equal(readFileSync(file,"utf8"),saved);
+});
+
+test("self-framed reports expand with the extension's original renderer", async t => {
+  const s = await session(t,{fixture:true,fullscreen:true,settings:{codemode:{mode:"on"}}});
+  s.request.call("report",{id:"one"});
+  (await s.pi.tool()).call("report",{id:"two"});
+  const next = await s.pi.tool();
+  assert.match(next.input,/raw two/);
+  const closed = await s.see(/▸ report × 2/,"reports-closed");
+  assert.doesNotMatch(closed,/Generating|Short report/);
+  s.click(/▸ report/);
+  await s.see(/Generating one[\s\S]*Full report one[\s\S]*Generating two[\s\S]*Full report two/,"reports-open");
+  s.click(/Full report one/);
+  next.call("report",{id:"three"});
+  (await s.pi.tool()).say("Reports complete.");
+  const added = await s.see(/Reports complete/,"reports-added");
+  assert.match(added,/▾ report × 3[\s\S]*Full report one[\s\S]*Full report two[\s\S]*Full report three/);
+  s.click(/▾ report/);
+  await s.see(/▸ report × 3/);
+  s.press("C-o");
+  await s.see(/Full report three/);
+  s.press("C-o");
+  assert.doesNotMatch(await s.see(/▸ report × 3/),/Full report/);
+});
+
+test("failed tool controls and results with broken headers remain usable", async t => {
+  const s = await session(t,{fixture:true,fullscreen:true,settings:{codemode:{mode:"on"}}});
+  s.request.call("inspect",{retry:true});
+  (await s.pi.tool()).call("inspect",{retry:false});
+  (await s.pi.tool()).say("Inspected both jobs.");
+  const screen = await s.see(/Inspected both jobs/,"retry-visible");
+  assert.match(screen,/Retry job[\s\S]*▸ inspect/);
+  s.click(/Retry job/);
+  await s.see(/Retry selected/);
+  s.press("C-o");
+  assert.match(await s.see(/Tool output: expanded/,"broken-header"),/Original job details/);
+  s.press("C-o");
+  await s.see(/▸ inspect/);
+});
+
+test("renderer-less diagnostics retain Pi's collapsed limits and full multiline output", async t => {
+  const s = await session(t,{fixture:true,fullscreen:true,settings:{codemode:{mode:"on"}}});
+  s.request.call("diagnose",{query:"x".repeat(110)+"\nend of query"});
+  const next = await s.pi.tool();
+  assert.match(next.input,/sample 12/);
+  next.say("Scan completed.");
+  const closed = await s.see(/Scan completed/,"diagnostics-closed");
+  // The 100-character argument preview wraps inside Pi's padded box.
+  assert.match(closed.replace(/\s/g,""),/diagnosequery="x{90}\.\.\./);
+  assert.match(closed,/Warning: incomplete scan[\s\S]*sample 9\s+\.\.\. \(3 more lines,/);
+  assert.doesNotMatch(closed,/end of query|sample 10/);
+  s.press("C-o");
+  const expanded = await s.see(/sample 12/,"diagnostics-expanded");
+  assert.match(expanded.replace(/\s/g,""),/query:x{110}endofquery/);
+  assert.match(expanded,/\n +end of query/);
+  s.press("C-o");
+  assert.doesNotMatch(await s.see(/3 more lines/),/sample 12/);
+});
+
 test("direct browser and other extension results collapse by tool and expand independently", async t => {
   const extensions = [preview, resolve(import.meta.dirname,"../../extensions/browser/index.ts"), resolve(import.meta.dirname,"fixture.ts")];
   const s = await session(t,{fullscreen:true,settings:{extensions,codemode:{mode:"on"}}});
@@ -78,6 +175,12 @@ test("direct browser and other extension results collapse by tool and expand ind
   const closed = await s.see(/Finished checking\./,"extensions-closed");
   assert.match(closed,/┌─ ▸ browser × 2\n +├─ ▸ 1 failed · lint_project × 2/);
   assert.doesNotMatch(closed,/playwright-cli|result from lint_project|evaluation failed/i);
+  const saved = s.entries();
+  s.tm("new-window","pi","--model","fixture/fake","--session",s.pi.id);
+  s.resize(100);
+  const restored = await s.see(/Finished checking\./,"extensions-restored");
+  const transcript = text => text.slice(text.indexOf("Check the project."),text.indexOf("Finished checking."));
+  assert.equal(transcript(restored),transcript(closed));
   s.click(/▸ browser × 2/);
   const list = await s.see(/▸ browser --help/,"extensions-list");
   assert.ok(!list.includes(version.input));
@@ -89,6 +192,7 @@ test("direct browser and other extension results collapse by tool and expand ind
   await s.see(/▸ browser × 2/);
   s.press("C-o");
   assert.match(await s.see(/evaluation failed/),/Lint report: result from lint_project/);
+  assert.deepEqual(s.entries(),saved);
 });
 
 test("mixed history branches in order across web, ranged reads and review, keeping warnings separate", async t => {
@@ -145,6 +249,15 @@ test("mixed history branches in order across web, ranged reads and review, keepi
   assert.match(narrow.replaceAll("\n   │    ",""),/▸ docs\/lookup_deployment_instructions/);
   assert.match(narrow,/Wrote issue\.py[\s\S]*output-7[\s\S]*Wrote run\.py/);
   assert.match(narrow,/✗ failed · deploy/);
+  s.resize(96,160);
+  await s.see(/^─{96}$/m);
+  s.press("C-o");
+  const all = await s.see(/Tool output: expanded/,"mixed-expanded");
+  assert.match(all,/task \{"name":"review-provision","id":"review","model":"fixture\/fake","prompt":"Review"\}/);
+  assert.equal(all.match(/task_status \{"action":"list"\}/g)?.length,2);
+  s.press("C-o");
+  const again = await s.see(/Tool output: collapsed/);
+  assert.deepEqual(again.match(/[┌├]─ ▸ .*|✗ .*/g),closed.match(/[┌├]─ ▸ .*|✗ .*/g));
 });
 
 test("a narrow summary keeps a running child visible and counts path aliases once", async t => {

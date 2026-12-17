@@ -114,10 +114,13 @@ export async function sandbox(t, options = {}) {
   }));
   if (options.keybindings) writeFileSync(join(dir,"keybindings.json"),JSON.stringify(options.keybindings));
   function parent(prompt) {
+    // Pi checks these asynchronously. Its startup warning can otherwise land
+    // between two calls that a transcript test expects to be consecutive.
     tm("parent","new-session","-d","-s","main","-c",dir,
       "pi",...(options.subagents === false ? [] : ["-e",resolve(import.meta.dirname,"../../../extensions/subagents/index.ts")]),
       ...(options.freshSession ? [] : ["--session-id",id]),"--model","fixture/fake",
-      "--tools","+codemode",...(prompt ? [prompt] : []));
+      "--tools","+codemode",...(prompt ? [prompt] : []),
+      ";","set-option","-sq","extended-keys","on",";","set-option","-sq","extended-keys-format","csi-u");
     record("parent-start",{prompt});
   }
   const prompt = options.prompt ?? "PARENT_TEST_"+id;

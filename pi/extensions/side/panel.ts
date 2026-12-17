@@ -131,8 +131,12 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
   }
 
   function header(width: number) {
-    const max = Math.min(24, Math.max(3, width - 15));
-    const titles = tabs.map(tab => ` ${truncateToWidth(label(tab), max - 2)} `);
+    const closeButton = active.pending ? "" : "× ";
+    const titles = tabs.map(tab => {
+      const suffix = tab === active ? closeButton : "";
+      const max = Math.min(22, width - 17 - suffix.length);
+      return ` ${truncateToWidth(label(tab), max)} ${suffix}`;
+    });
     let first = tabs.indexOf(active), last = first;
     let free = width - 9 - visibleWidth(titles[first]);
     while (first > 0 || last < tabs.length - 1) {
@@ -147,7 +151,11 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
     for (let i = first; i <= last; i++) {
       row += border("──");
       const tab = tabs[i];
-      targets.push({ x: visibleWidth(row), y: 0, width: visibleWidth(titles[i]), run: () => select(tab) });
+      const x = visibleWidth(row);
+      const buttonWidth = tab === active ? closeButton.length : 0;
+      const width = visibleWidth(titles[i]) - buttonWidth;
+      targets.push({ x, y: 0, width, run: () => select(tab) });
+      if (buttonWidth) targets.push({ x: x + width, y: 0, width: buttonWidth, run: requestClose });
       row += tab === active ? selected(titles[i]) : theme.fg("muted", titles[i]);
     }
     const hidden = tabs.length - (last - first + 1);

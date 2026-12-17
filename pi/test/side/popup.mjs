@@ -149,6 +149,10 @@ test("click targets follow tab overflow and scrolling survives hide and resize",
   const { keys, see, pane } = pi;
   function click(label) {
     const lines = pane().split("\n").reverse();
+    // tm() trims the left margin when the header is the first visible line.
+    if (lines.at(-1).startsWith("╭")) {
+      lines[lines.length - 1] = " ".repeat(lines.find(line => line.includes("╰")).indexOf("╰")) + lines.at(-1);
+    }
     const i = lines.findIndex(line => line.includes(label));
     assert.ok(i >= 0, label);
     const x = lines[i].indexOf(label) + 1;
@@ -173,6 +177,12 @@ test("click targets follow tab overflow and scrolling survives hide and resize",
   await see("Line 0");
   click("+ ──╮");
   await see("Ask a side question");
+  assert.match(pane(), /Side ×/);
+  assert.equal(pane().split("×").length, 2);
+  click("×");
+  await see("Line 0");
+  click("+ ──╮");
+  await see("Ask a side question");
   assert.deepEqual(pi.frame(), wide);
   pi.tm("parent", "resize-window", "-t", "main", "-x", "32", "-y", "16");
   await see("+1");
@@ -184,6 +194,10 @@ test("click targets follow tab overflow and scrolling survives hide and resize",
   click("Explain the retry");
   await see("Line 0");
   assert.deepEqual(pi.frame(), narrow);
+  click("×");
+  await see("Discard chat");
+  click("Keep chat");
+  await see("Line 0");
   keys("Escape");
   await until("hidden", () => !pane().includes("alt+t"));
   keys("/side", "Enter");

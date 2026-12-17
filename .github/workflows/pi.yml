@@ -37,7 +37,7 @@ jobs:
       - &node
         uses: actions/setup-node@v6
         with:
-          node-version: 26
+          node-version-file: .node-version
           cache: npm
       - &install
         run: npm ci --ignore-scripts --prefer-offline --no-audit --no-fund

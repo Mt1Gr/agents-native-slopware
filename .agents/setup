@@ -31,9 +31,6 @@ if ! command -v tmux >/dev/null 2>&1; then
   sudo apt-get install -y tmux
 fi
 
-echo "Installing npm workspace dependencies ($(node --version))"
-time npm ci --ignore-scripts --no-audit --no-fund
-
 mkdir -p "$bin"
 link_cli() {
   local target=$1 cli=$2
@@ -44,9 +41,29 @@ link_cli() {
   fi
 }
 
-echo "Installing Herdr TUI and Core for Linux x86_64"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+version="v$(<.node-version)"
+if [[ $(node --version 2>/dev/null) != "$version" ]]; then
+  echo "Installing Node.js $version for Linux x86_64"
+  archive="node-$version-linux-x64"
+  time curl --compressed -fsSL --retry 3 -o "$tmp/node.tar.xz" \
+    "https://nodejs.org/dist/$version/$archive.tar.xz"
+  echo "382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae  $tmp/node.tar.xz" | sha256sum -c -
+  tar -xJf "$tmp/node.tar.xz" -C "$tmp" "$archive/bin/node"
+  install -D -m 755 "$tmp/$archive/bin/node" "$HOME/.local/lib/agents-native-slopware/node"
+  link_cli "$HOME/.local/lib/agents-native-slopware/node" "$bin/node"
+  hash -r
+fi
+if [[ $(node --version) != "$version" ]]; then
+  echo "Expected Node.js $version. Check that $bin comes first on PATH." >&2
+  exit 1
+fi
+
+echo "Installing npm workspace dependencies ($version)"
+time npm ci --ignore-scripts --no-audit --no-fund
+
+echo "Installing Herdr TUI and Core for Linux x86_64"
 if [[ ! -e "$bin/herdr" ]]; then
   time curl --compressed -fsSL --retry 3 -o "$tmp/herdr" \
     https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-linux-x86_64

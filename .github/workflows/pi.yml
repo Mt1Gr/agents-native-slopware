@@ -36,6 +36,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
       - id: plan
         env:
           BEFORE: ${{ github.event.before }}

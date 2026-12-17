@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { getAgentDir, SessionManager, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { fuzzyFilter, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { checkout } from "../project-path/project.ts";
+import { sideReferences } from "../side/reference.ts";
 import { line } from "../tool-preview/extensions.ts";
 
 type Thread = { id: string; title: string; project: string; branch?: string; path?: string; modified: number };
@@ -138,7 +139,9 @@ export default function threadPicker(pi: ExtensionAPI) {
 
   pi.on("before_agent_start", async (event, ctx) => {
     if (ctx.mode !== "tui" || event.messageType !== "user" || !event.prompt.includes("@pi:")) return;
-    const ids = new Set(Array.from(event.prompt.matchAll(/(?<!\S)@pi:([\w.-]*[\w-])/g), m => m[1]));
+    const draft = event.prompt.replace(sideReferences, "");
+    const ids = new Set(Array.from(draft.matchAll(/(?<!\S)@pi:([\w.-]*[\w-])/g), m => m[1]));
+    if (!ids.size) return;
     const { threads, live } = await sessions(ctx.sessionManager.getSessionId());
     const refs = [...ids].filter(id => threads.has(id)).map(id => ({
       id, live: live.has(id), transcript: threads.get(id)?.path,

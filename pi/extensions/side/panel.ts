@@ -14,7 +14,8 @@ export type Tab = {
   error?: string;
   unread?: boolean;
   shared: number;
-  pending?: boolean;
+  pinned?: number;
+  submitted?: { end: number; reference: string };
   scroll?: number;
 };
 
@@ -24,7 +25,7 @@ type Target = { x: number; y: number; width: number; run: () => void };
 export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionContext,
   tabs: Tab[], previous: Tab | undefined, question: string, actions: {
     select(tab?: Tab): void;
-    append(tab: Tab): string | undefined;
+    pin(tab: Tab): string | undefined;
     update(tab: Tab): void;
     done(): void;
     dispose(): void;
@@ -85,9 +86,9 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
   else if (question) void send(create(), question);
   else create();
 
-  function append() {
-    if (active.pending || active.shared === active.turns.length) return;
-    notice = actions.append(active) ?? "";
+  function pin() {
+    if (active.shared === active.turns.length) return;
+    notice = actions.pin(active) ?? "";
     if (!notice) actions.done();
   }
 
@@ -120,7 +121,7 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
     menu.push({ label: "+ New chat", run: create });
     const action = extra();
     if (action) menu.push(action);
-    if (!active.pending) menu.push({ label: "Close chat", run: requestClose });
+    if (!active.pinned) menu.push({ label: "Close chat", run: requestClose });
   }
   function scroll(delta: number) {
     if (menu.length) index = Math.max(0, Math.min(menu.length - 1, index + delta));
@@ -131,7 +132,7 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
   }
 
   function header(width: number) {
-    const closeButton = active.pending ? "" : "× ";
+    const closeButton = active.pinned ? "" : "× ";
     const titles = tabs.map(tab => {
       const suffix = tab === active ? closeButton : "";
       const max = Math.min(22, width - 17 - suffix.length);
@@ -209,7 +210,7 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
         }
       } else if (matchesKey(data, "escape")) actions.done();
       else if (matchesKey(data, "alt+t")) picker();
-      else if (matchesKey(data, "alt+a")) append();
+      else if (matchesKey(data, "alt+a")) pin();
       else if (matchesKey(data, "pageUp") || matchesKey(data, "alt+u")) scroll(-page);
       else if (matchesKey(data, "pageDown") || matchesKey(data, "alt+i")) scroll(page);
       else active.editor.handleInput(data);
@@ -284,11 +285,12 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
       const compact = room < 44;
       const hide = key("esc") + dim(compact ? "" : " hide");
       const chats = key("alt+t") + dim(compact ? "" : " chats");
-      const share = active.pending ? dim("Pending") : active.shared < active.turns.length ?
-        key("alt+a") + dim(compact ? (room < 24 ? "" : " append") : " Append context") : "";
+      const label = active.pinned ? "Unpin" : "Pin";
+      const share = active.shared < active.turns.length ?
+        key("alt+a") + dim(room < 24 ? "" : ` ${label}${compact ? "" : " context"}`) : "";
       targets.push({ x: pad, y: rows.length, width: visibleWidth(hide), run: actions.done },
         { x: pad + visibleWidth(hide) + 2, y: rows.length, width: visibleWidth(chats), run: picker },
-        { x: width - pad - visibleWidth(share), y: rows.length, width: visibleWidth(share), run: append });
+        { x: width - pad - visibleWidth(share), y: rows.length, width: visibleWidth(share), run: pin });
       return [...rows, line(hide + "  " + chats, share), end];
     },
   };

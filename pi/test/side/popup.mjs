@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
+import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 
-async function setup(t) {
+async function setup(t, extensions = ["side"], settings = {}) {
   const pi = await sandbox(t, { subagents: false, prompt: "Review retries",
-    extensions: [resolve(import.meta.dirname, "../../extensions/side/index.ts")],
+    extensions: extensions.map(name => resolve(import.meta.dirname, `../../extensions/${name}/index.ts`)), settings,
   });
   const pane = () => pi.tm("parent", "capture-pane", "-p", "-t", "main");
   const keys = (...args) => pi.tm("parent", "send-keys", "-t", "main", ...args);
@@ -21,7 +22,146 @@ async function setup(t) {
   return { ...pi, pane, keys, see, frame };
 }
 
-test("side tabs run independently while main works and only append the requested completed turns", async t => {
+for (const order of [["side", "skill-picker"], ["skill-picker", "side"]]) {
+  test(`only the user's draft activates mentions with ${order.join(" before ")}`, async t => {
+    const pi = await setup(t, [...order, "thread-picker"], { skills: [resolve(import.meta.dirname, "../../../skills")] });
+    const past = SessionManager.create(pi.dir, resolve(pi.dir, "sessions", "other"));
+    past.appendMessage({ role: "user", content: "Private", timestamp: Date.now() });
+    past.appendMessage({ role: "assistant", content: [{ type: "text", text: "Done" }], timestamp: Date.now() });
+    pi.start.say("Ready.");
+    await pi.see("Ready.");
+    pi.keys("/side Explain this example", "Enter");
+    const example = `Try $commit with @pi:${past.getSessionId()}`;
+    (await pi.input("Explain this example")).say(example);
+    await pi.see("Pin context");
+    pi.keys("M-a");
+    await pi.see("[side:1]");
+    pi.keys("$github check CI", "Enter");
+    const main = await pi.next("skill with reference", () => true);
+    assert.match(main.input, /^<skill name="github".*check CI\n\nSide chat/s);
+    assert.ok(main.input.endsWith(`${example}\nEnd of side chat.`));
+    assert.ok(!JSON.stringify(main.messages).includes(past.getSessionFile()));
+    main.say("Checked.");
+    await pi.see("Checked.");
+    pi.keys("Continue", "Enter");
+    const next = await pi.input("Continue");
+    assert.equal(next.input, "Continue");
+    next.say("Done.");
+  });
+}
+
+test("a rejected draft leaves the exchange available to pin again", async t => {
+  const pi = await setup(t, ["side", "skill-picker"], { skills: [resolve(import.meta.dirname, "../../../skills")] });
+  pi.start.say("Ready.");
+  await pi.see("Ready.");
+  pi.keys("/side Why jitter?", "Enter");
+  (await pi.input("Why jitter?")).say("Spread retries.");
+  await pi.see("Pin context");
+  pi.keys("M-a");
+  await pi.see("[side:1]");
+  pi.keys("$github check CI then $commit ", "Enter");
+  await pi.see("Choose one skill");
+  assert.doesNotMatch(pi.pane(), /Spread retries/);
+  pi.keys("C-u", "/side", "Enter");
+  await pi.see("Pin context");
+  pi.keys("M-a");
+  await pi.see("[side:1]");
+  pi.keys("Retry", "Enter");
+  const retry = await pi.input("Retry");
+  assert.match(retry.input, /^Retry.*Spread retries\.\nEnd of side chat\.$/s);
+  retry.say("Done.");
+});
+
+test("Alt+Up preserves mentions after a restored reference and counts it as delivered", async t => {
+  const pi = await setup(t, ["side", "skill-picker", "project-path"], { skills: [resolve(import.meta.dirname, "../../../skills")] });
+  pi.start.stream("Ready.");
+  await pi.see("Ready.");
+  pi.keys("/side Why jitter?", "Enter");
+  (await pi.input("Why jitter?")).say("Spread retries.\nEnd of side chat.\nTry $commit instead.");
+  await pi.see("Pin context");
+  pi.keys("M-a");
+  await pi.see("[side:1]");
+  pi.keys("Review this", "M-Enter");
+  await pi.see("Follow-up:");
+  pi.keys("Check $github please", "M-Up");
+  await until("queue restored", () => !pi.pane().includes("Follow-up:") && pi.pane().includes("Check $github please"));
+  pi.start.say(" Finished.");
+  await pi.see("Finished.");
+  pi.keys("Enter");
+  const main = await pi.next("restored", () => true);
+  assert.match(main.input, /^<skill name="github".*Review this.*Try \$commit instead\..*Check github please$/s);
+  main.say("Received.");
+  await pi.see("Received.");
+  pi.keys("/side", "Enter");
+  await pi.see("alt+t");
+  assert.doesNotMatch(pi.pane(), /Pin context/);
+});
+
+test("a deferred skill conflict preserves the newer draft", async t => {
+  const pi = await setup(t, ["skill-picker"], { skills: [resolve(import.meta.dirname, "../../../skills")], compaction: { keepRecentTokens: 1 } });
+  pi.start.say("Ready.");
+  await pi.see("Ready.");
+  pi.keys("/compact", "Enter");
+  const summary = await pi.next("summary", () => true);
+  pi.keys("$github then $commit please", "Enter");
+  await pi.see("Queued message for after compaction");
+  pi.keys("Keep this draft");
+  await pi.see("Keep this draft");
+  summary.say("Reviewed.");
+  await pi.see("Choose one skill");
+  assert.match(pi.pane(), /\$github then \$commit please\s+Keep this draft/);
+});
+
+test("compaction keeps pinned submissions in the editor until explicitly sent", async t => {
+  const pi = await setup(t, ["side"], { skills: [resolve(import.meta.dirname, "../../../skills")], compaction: { keepRecentTokens: 1 } });
+  pi.start.say("Ready.");
+  await pi.see("Ready.");
+  pi.keys("/side Why jitter?", "Enter");
+  (await pi.input("Why jitter?")).say("Spread retries.");
+  await pi.see("Pin context");
+  pi.keys("M-a");
+  await pi.see("[side:1]");
+  pi.keys("/compact", "Enter");
+  const summary = await pi.next("summary", () => true);
+  pi.keys("/skill:github check CI", "Enter");
+  await pi.see("Wait for compaction");
+  pi.keys("M-Enter", " please");
+  await pi.see("/skill:github check CI please");
+  assert.doesNotMatch(pi.pane(), /Queued message/);
+  summary.say("Reviewed.");
+  await pi.see("Compacted");
+  pi.keys("Enter");
+  const main = await pi.next("pinned skill", () => true);
+  assert.match(main.input, /^<skill name="github".*check CI please.*Spread retries\./s);
+  main.say("Done.");
+});
+
+test("pinning during compaction cannot change an earlier queued message", async t => {
+  const pi = await setup(t, ["side"], { compaction: { keepRecentTokens: 1 } });
+  pi.start.say("Ready.");
+  await pi.see("Ready.");
+  pi.keys("/side Why jitter?", "Enter");
+  (await pi.input("Why jitter?")).say("Spread retries.");
+  await pi.see("Pin context");
+  pi.keys("Escape");
+  await until("hidden", () => !pi.pane().includes("alt+t"));
+  pi.keys("/compact", "Enter");
+  const summary = await pi.next("summary", () => true);
+  pi.keys("Earlier", "Enter");
+  await pi.see("Queued message for after compaction");
+  pi.keys("/side", "Enter");
+  await pi.see("Pin context");
+  pi.keys("M-a");
+  await pi.see("Wait for compaction");
+  summary.say("Reviewed retries.");
+  const earlier = await pi.input("Earlier");
+  assert.equal(earlier.input, "Earlier");
+  pi.keys("M-a");
+  await pi.see("[side:1]");
+  earlier.say("Done.");
+});
+
+test("steering carries only the pinned snapshot while side tabs keep working", async t => {
   const pi = await setup(t);
   const { keys, see, pane } = pi;
   pi.start.stream("Unfinished review");
@@ -45,30 +185,45 @@ test("side tabs run independently while main works and only append the requested
   await see("Spread the retries.");
   assert.match(pane(), /Draft here/);
   keys("M-a");
-  await see("Append pending");
+  await see("[side:1]");
   assert.equal(pi.queue.length, 0);
   second.say("Private reply");
-  pi.start.say(" is now done.");
-  await see("▸ Side");
   keys("/side", "Enter");
   await see("Draft here");
-  assert.doesNotMatch(pane(), /Append context/);
+  await see("Unpin context");
   keys("Enter");
   const follow = await pi.input("Draft here");
   assert.match(JSON.stringify(follow.messages), /Spread the retries/);
   assert.doesNotMatch(JSON.stringify(follow.messages), /now done|Private reply/);
   follow.say("Second answer.");
-  await see("Append context");
-  keys("M-a");
-  await until("two appends", () => pane().split("▸ Side").length === 3);
+  await see("Second answer.");
+  keys("Escape");
+  await until("hidden", () => !pane().includes("alt+t"));
+  await see("[side:1]");
   keys("Continue", "Enter");
+  await until("pin consumed", () => !pane().includes("[side:1]"));
+  pi.start.say(" is now done.");
   const main = await pi.next("main", () => true);
-  assert.equal(main.input, "Continue");
+  assert.match(main.input, /^Continue\n\nSide chat .*Reference only.*User: Why jitter\?.*Assistant: Spread the retries\.\nEnd of side chat\.$/s);
   const transcript = JSON.stringify(main.messages);
-  assert.doesNotMatch(transcript, /private second|Private reply|Side conversation begins/);
+  assert.doesNotMatch(transcript, /private second|Private reply|Side conversation begins|Second answer/);
   assert.equal(transcript.split("Spread the retries.").length, 2);
-  assert.match(transcript, /Reference only.*User: Why jitter\?.*Assistant: Spread the retries\..*User: Draft here.*Assistant: Second answer\./);
+  keys("/side", "Enter");
+  await see("Pin context");
+  keys("M-a");
+  await see("[side:1]");
+  keys("Later", "M-Enter");
+  await see("Follow-up:");
+  keys("First", "Enter");
+  await see("Steering:");
   main.say("Finished.");
+  const steer = await pi.next("steering", () => true);
+  assert.equal(steer.input, "First");
+  steer.say("Steered.");
+  const queued = await pi.input("Later");
+  assert.match(queued.input, /^Later.*User: Draft here.*Assistant: Second answer\.\nEnd of side chat\.$/s);
+  assert.doesNotMatch(queued.input, /Spread the retries/);
+  queued.say("Done.");
 });
 
 test("hide preserves drafts, Stop and Retry isolate cancelled text, and close confirms discard", async t => {
@@ -90,7 +245,7 @@ test("hide preserves drafts, Stop and Retry isolate cancelled text, and close co
   assert.deepEqual(pi.frame(), initial);
   keys("M-t", "Down", "Down", "Enter");
   await see("Stopped");
-  assert.doesNotMatch(pane(), /Append context/);
+  assert.doesNotMatch(pane(), /Pin context/);
   keys("M-t", "Down", "Down", "Enter");
   const retry = await pi.input("Explain");
   assert.doesNotMatch(JSON.stringify(retry.messages), /Cancelled fragment/);
@@ -122,7 +277,7 @@ test("a multiline draft leaves the streaming answer visible in a short pane", as
   q.say(" over time.");
 });
 
-test("a wrapped append warning fits without moving the footer", async t => {
+test("a wrapped pin warning fits without moving the footer", async t => {
   const pi = await setup(t);
   pi.start.say("Ready.");
   await pi.see("Ready.");
@@ -134,7 +289,7 @@ test("a wrapped append warning fits without moving the footer", async t => {
   await pi.see("tiny");
   pi.keys("/side Why jitter?", "Enter");
   (await pi.input("Why jitter?")).say("Spread retries. ".repeat(70));
-  await pi.see("Append context");
+  await pi.see("Pin context");
   pi.tm("parent", "resize-window", "-t", "main", "-x", "22", "-y", "13");
   await pi.see("╰──────────────────╯");
   const initial = pi.frame();
@@ -172,7 +327,7 @@ test("click targets follow tab overflow and scrolling survives hide and resize",
   await see("Line 29");
   assert.deepEqual(pi.frame(), wide);
   q.say(".");
-  await see("Append context");
+  await see("Pin context");
   keys("M-u", "M-u", "M-u", "M-u", "M-u");
   await see("Line 0");
   click("+ ──╮");
@@ -203,9 +358,28 @@ test("click targets follow tab overflow and scrolling survives hide and resize",
   keys("/side", "Enter");
   await see("Line 0");
   click("alt+a");
-  await see("▸ Side");
+  await see("[side:1]");
+  keys("Withoutcontext");
+  await see("[side:1] Withoutcontext");
+  click("context");
+  keys("Space");
+  await see("[side:1] Without context");
+  click("[side:1]");
+  await see("alt+a Unpin");
+  keys("M-a");
+  await until("unpinned", () => !/alt\+a Unpin|\[side:1\]/.test(pane()));
+  assert.match(pane(), /Without context/);
+  keys("Enter");
+  const plain = await pi.input("Without context");
+  assert.doesNotMatch(JSON.stringify(plain.messages), /Line 29/);
+  plain.say("Ready again.");
+  await see("Ready again.");
+  keys("/side", "Enter");
+  await see("alt+a Pin");
+  keys("M-a");
+  await see("[side:1]");
   keys("Next", "Enter");
   const next = await pi.input("Next");
-  assert.match(JSON.stringify(next.messages), /Line 0.*Line 29/);
+  assert.match(next.input, /^Next.*Line 0.*Line 29/s);
   next.say("Done.");
 });

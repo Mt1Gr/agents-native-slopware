@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { fuzzyFilter } from "@earendil-works/pi-tui";
+import { sideReferences } from "../side/reference.ts";
 
 const command = /^\s*[!/]/;
 const mention = /(?<!\S)\$([\w-]+)(?=$|[\s,;:!?)]|\.(?=\s|$))/g;
@@ -69,7 +70,7 @@ export default function skillPicker(pi: ExtensionAPI) {
   pi.on("input", (event, ctx) => {
     if (ctx.mode !== "tui" || event.source !== "interactive" || !event.text.includes("$") || command.test(event.text)) return;
     const available = skills();
-    const prose = maskCode(event.text);
+    const prose = maskCode(event.text.replace(sideReferences, block => " ".repeat(block.length)));
     const selected = new Set<string>();
     const prompt = event.text.replace(mention, (token, name, offset) => {
       if (prose[offset] !== "$" || !available.has(name)) return token;
@@ -78,7 +79,8 @@ export default function skillPicker(pi: ExtensionAPI) {
     });
     if (!selected.size) return;
     if (selected.size > 1) {
-      ctx.ui.setEditorText(event.text);
+      const draft = event.text.replace(sideReferences, "").trimEnd();
+      ctx.ui.setEditorText([draft, ctx.ui.getEditorText()].filter(Boolean).join("\n\n"));
       ctx.ui.notify(`Choose one skill: $${[...selected].join(" or $")}.`, "warning");
       return { action: "handled" };
     }

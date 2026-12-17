@@ -16,6 +16,11 @@ interactive runtimes, tools, session files, tmux processes and timers are
 real. Each scenario uses private tmux sockets and temporary Pi storage.
 The bundled Intercom test uses a separate broker directory and routing scope.
 
+Use `PI_TASK_LONG=fast` to run the same cases as push and PR checks. Only the
+silent-model case loads `support/clock.ts` in the parent and child. It advances
+their timestamps at 3× speed while leaving heartbeat intervals and the test
+driver's clock alone. Nightly and manual runs use `PI_TASK_LONG=1`.
+
 - `test/subagents/behavior.mjs` and `test/subagents/timers.mjs` go through the public tool
   interface. Neither imports the extension or writes task state. To prove
   continuation the driver waits for a new parent model request, requests

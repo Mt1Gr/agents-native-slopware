@@ -1,24 +1,29 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { resolve } from "node:path";
 import { sandbox } from "./support/pi.mjs";
 
 const mode = process.env.PI_TASK_LONG;
-describe("real deadlines", {
-  concurrency:true, skip:mode !== "1" && mode !== "wait" && "set PI_TASK_LONG=1",
+describe("subagent deadlines", {
+  concurrency:true, skip:mode !== "1" && mode !== "fast" && "set PI_TASK_LONG=1",
 }, () => {
-  test("live heartbeat but no model progress for three minutes wakes the parent", {
-    skip: mode === "wait" && "set PI_TASK_LONG=1 for the three-minute deadline",
-  }, async t => {
-    const pi = await sandbox(t);
+  test("live heartbeat but no model progress for three minutes wakes the parent", async t => {
+    const fast = mode === "fast";
+    const pi = await sandbox(t, fast ? {
+      extensions: [resolve(import.meta.dirname,"support/clock.ts")],
+      env: {PI_TEST_EPOCH:String(Date.now())},
+    } : {});
+    const launched = Date.now();
     pi.start.call("task",{prompt:"SILENT_MODEL"});
     const response = await pi.tool();
     const run = JSON.parse(response.input);
     response.say("Yielding.");
     const child = await pi.input("SILENT_MODEL");
     const started = Date.now();
-    const {q,row} = await pi.wake(run,"running",200_000);
+    const {q,row} = await pi.wake(run,"running",fast ? 80_000 : 200_000);
     assert.equal(row.attention,"no progress for 3 minutes");
-    t.diagnostic("No progress warning after "+(Date.now()-started)+" ms");
+    assert.ok(Date.now() - launched >= (fast ? 60_000 : 180_000), "Premature stall warning");
+    t.diagnostic(`No progress warning after ${Date.now()-started} ms (${fast ? "3x" : "real"} clock)`);
     await pi.receipt(q,row.attention);
     child.say("The slow child still finished.");
     const done = await pi.wake(run,"completed");

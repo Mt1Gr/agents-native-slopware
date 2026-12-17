@@ -8,6 +8,8 @@ const files = new Set([
   "pi/test/subagents/behavior.mjs",
   "pi/test/subagents/panel.mjs",
   "pi/test/tool-preview/scenarios.mjs",
+  "pi/test/install.mjs",
+  "pi/test/schedule/service.mjs",
   ...globSync("pi/test/*/*.mjs"),
 ]);
 // These files use Node directly without launching the selected Pi CLI.

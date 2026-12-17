@@ -5,6 +5,32 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { DefaultResourceLoader } from "@earendil-works/pi-coding-agent";
 
+test("packaged Pi runs the pinned Playwright CLI with Node", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-browser-"));
+  const loader = new DefaultResourceLoader({ cwd, agentDir: cwd,
+    additionalExtensionPaths: [join(import.meta.dirname, "../../extensions/browser/index.ts")] });
+  await loader.reload();
+  const browser = loader.getExtensions().extensions.find(e => e.tools.has("browser"));
+  const node = process.execPath;
+  const dataHome = process.env.XDG_DATA_HOME;
+  t.after(async () => {
+    process.execPath = node;
+    if (dataHome === undefined) delete process.env.XDG_DATA_HOME;
+    else process.env.XDG_DATA_HOME = dataHome;
+    await rm(cwd, { recursive: true, force: true });
+  });
+  process.env.XDG_DATA_HOME = cwd;
+  process.execPath = join(import.meta.dirname, "../../../node_modules/.bin/pi");
+  try {
+    const tool = browser.tools.get("browser").definition;
+    const result = await tool.execute("test", { args: ["--version"] }, undefined, undefined, {});
+    const manifest = await import("../../../skills/browsing-web/scripts/package.json", { with: { type: "json" } });
+    assert.equal(result.content[0].text, manifest.default.dependencies["@playwright/cli"]);
+  } finally {
+    for (const handler of browser.handlers.get("session_shutdown")) await handler({}, {});
+  }
+});
+
 test("Pi and subagents can discover and unload Browser without its runtime installed", async t => {
   const cwd = await mkdtemp(join(tmpdir(), "pi-browser-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));

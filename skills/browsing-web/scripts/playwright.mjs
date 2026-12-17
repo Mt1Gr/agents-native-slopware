@@ -2,12 +2,32 @@ import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { open, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
 const cli = createRequire(import.meta.url).resolve('@playwright/cli/playwright-cli.js');
+
+// Packaged Pi's process.execPath launches Pi again, not a JavaScript interpreter.
+let node;
+async function nodePath() {
+  if (node) return node;
+  if (/^node(?:\.exe)?$/i.test(basename(process.execPath))) return process.execPath;
+  try {
+    const { stdout } = await execute('node', ['-p', 'JSON.stringify([process.execPath, process.versions.node])'], { timeout: 15000 });
+    const [path, version] = JSON.parse(stdout);
+    const [major, minor] = version.split('.').map(Number);
+    if (major > 22 || major === 22 && minor >= 19) {
+      node = path;
+      return node;
+    }
+  } catch (cause) {
+    throw new Error("Browser could not run node. Make sure Node 22.19+ is on Pi's PATH.", { cause });
+  }
+  throw new Error("Browser requires Node 22.19+ on Pi's PATH.");
+}
 
 export function playwright(cwd, sockets) {
   const env = { ...process.env, NO_UPDATE_NOTIFIER: '1', PWTEST_SOCKETS_DIR: sockets,
@@ -23,7 +43,7 @@ export function playwright(cwd, sockets) {
     const json = !args.includes('--help') && !args.includes('--version') && !args.includes('--raw');
     const flags = json ? ['--json'] : [];
     try {
-      const { stdout } = await execute(process.execPath, [cli, '-s=agent', ...args, ...flags], {
+      const { stdout } = await execute(await nodePath(), [cli, '-s=agent', ...args, ...flags], {
         ...options, signal, env: secretsFile ? { ...env, PLAYWRIGHT_MCP_SECRETS_FILE: secretsFile } : env,
       });
       if (!stdout.trim()) return 'Done.';
@@ -42,7 +62,14 @@ export function playwright(cwd, sockets) {
     const path = createRequire(cli)('playwright').chromium.executablePath();
     if (!existsSync(path)) {
       progress?.('Downloading Playwright Chromium for first use…');
-      await execute(process.execPath, [cli, 'install-browser', 'chromium', '--no-shell'], { ...options, signal });
+      const install = execute(await nodePath(), [cli, 'install-browser', 'chromium', '--no-shell'], { ...options, signal });
+      let component = 'Chromium';
+      createInterface({ input: install.child.stdout }).on('line', line => {
+        if (line.startsWith('Downloading FFmpeg')) component = 'FFmpeg';
+        const size = line.match(/\d+% of [\d.]+ \w+/);
+        if (size) progress?.(`Downloading ${component}: ${size[0]}`);
+      });
+      await install;
     }
     env.PLAYWRIGHT_MCP_EXECUTABLE_PATH = path;
   }
@@ -55,8 +82,9 @@ export function playwright(cwd, sockets) {
       } catch { delete state.url; }
     }
     if (!state.url) {
+      const executable = await nodePath();
       const file = await open(log, 'w', 0o600);
-      const child = spawn(process.execPath, [cli, '-s=agent', 'show', '--host=127.0.0.1', '--port=0'], {
+      const child = spawn(executable, [cli, '-s=agent', 'show', '--host=127.0.0.1', '--port=0'], {
         cwd, env, detached: true, stdio: ['ignore', file.fd, file.fd], windowsHide: true,
       });
       child.unref();

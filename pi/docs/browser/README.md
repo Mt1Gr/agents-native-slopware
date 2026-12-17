@@ -2,6 +2,8 @@
 
 Ask Pi to interact with a site. The [normal Git install](../../README.md#install) includes Playwright CLI and the [shared skill](../../../skills/browsing-web/SKILL.md). Pi registers the tool at startup, loads its runtime on first use and downloads the matching Chromium build on the first `open`. Later sessions reuse the download. Linux may need [system dependencies](https://playwright.dev/docs/browsers#install-system-dependencies). Pi never runs `sudo` for you.
 
+If you use a standalone Pi binary, make sure Pi can find Node.js 22.19+ on `PATH`. You don’t need a global Playwright install. To check the launcher without downloading Chromium, ask Pi to run the `browser` tool with `["--version"]`. It should report the [pinned Playwright CLI version](../../../skills/browsing-web/scripts/package.json). The first `open` reports download percentages separately for Chromium and FFmpeg.
+
 ## Watch or take over
 
 - “Let me watch you work” opens Playwright’s dashboard while Pi continues.

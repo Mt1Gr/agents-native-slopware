@@ -131,7 +131,11 @@ The skills guide the agent. Pi no longer redirects Python commands or blocks pip
 
 Run `npm test` from `pi/` for Pi's offline tests. See [Subagents tests](test/subagents/README.md) for optional checks and [Web development](docs/web/README.md#development) for type checks and live requests.
 
-The [Pi CI workflow](../.github/workflows/pi.yml) runs the terminal tests on both Node and the matching Linux x64 binary. When upgrading Pi, update the archive SHA-256 in the workflow. To reproduce the standalone run from the repository root, put the extracted directory containing `pi` first on `PATH` and run `PI_TASK_LONG=1 node --test --test-concurrency=2 pi/test/*/*.mjs`. `npm test` puts the workspace's Node CLI first instead.
+The [Pi CI workflow](../.github/workflows/pi.yml) runs installation and terminal tests on both Node and the matching Linux x64 binary. The Node job also runs the shared unit tests, web checks and dependency audit. When upgrading Pi, update the archive SHA-256 in the workflow.
+
+Pull requests run the real 60-second wait and check the three-minute stall threshold with a simulated clock. Pushes to `main` and manual runs also wait for a real three-minute stall. Changes limited to the listed documentation paths skip automatic runs.
+
+To reproduce the standalone extension suite from the repository root, put the extracted directory containing `pi` first on `PATH` and run `PI_RUNTIME=compiled PI_TASK_LONG=1 node pi/test/ci.mjs`. Use `PI_TASK_LONG=wait` for the PR suite. `npm test` puts the workspace's Node CLI first instead.
 
 Run `npm run test:install` to test the GitHub install command against the local Git HEAD in a temporary Pi profile. This may need npm registry access. Uncommitted edits are excluded.
 

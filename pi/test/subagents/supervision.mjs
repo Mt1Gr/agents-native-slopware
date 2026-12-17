@@ -36,11 +36,12 @@ test("an abandoned stop retains the original failure across shutdown", t => {
 
 test("a responsive but stalled child wakes the parent without being killed", t => {
   const {dir,inspect} = fixture(t);
-  save(dir,"pulse",{heartbeat:200000,progress:1000,tool:"bash"});
-  const stalled = inspect(200000);
+  save(dir,"pulse",{heartbeat:181000,progress:1000,tool:"bash"});
+  assert.equal(inspect(181000)[0].attention,undefined);
+  const stalled = inspect(181001);
   const [notice] = pending(stalled,[]);
   assert.equal(notice.item.state,"running");
-  assert.match(notice.item.attention,/progress/);
+  assert.equal(notice.item.attention,"no progress for 3 minutes");
   const message = {type:"custom_message",customType:"pi-tasks",details:{keys:[notice.key]}};
   assert.deepEqual(pending(stalled,[message]),[notice]);
   assert.deepEqual(pending(stalled,[message,{type:"message",message:{role:"assistant"}}]),[]);

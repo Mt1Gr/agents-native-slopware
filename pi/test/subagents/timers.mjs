@@ -2,10 +2,13 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { sandbox } from "./support/pi.mjs";
 
+const mode = process.env.PI_TASK_LONG;
 describe("real deadlines", {
-  concurrency:true, skip:process.env.PI_TASK_LONG !== "1" && "set PI_TASK_LONG=1",
+  concurrency:true, skip:mode !== "1" && mode !== "wait" && "set PI_TASK_LONG=1",
 }, () => {
-  test("live heartbeat but no model progress for three minutes wakes the parent", async t => {
+  test("live heartbeat but no model progress for three minutes wakes the parent", {
+    skip: mode === "wait" && "set PI_TASK_LONG=1 for the three-minute deadline",
+  }, async t => {
     const pi = await sandbox(t);
     pi.start.call("task",{prompt:"SILENT_MODEL"});
     const response = await pi.tool();

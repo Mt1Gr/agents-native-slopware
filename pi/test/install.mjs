@@ -74,7 +74,7 @@ test("Pi installs the Git package and loads its extensions and skills", async (t
   assert.deepEqual(errors, []);
   const names = extensions.map((e) => basename(dirname(e.path))).sort();
   assert.deepEqual(names, [
-    "auto-rename", "browser", "claude-code", "intercom", "notify", "project-path", "schedule", "side", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "tool-preview", "web",
+    "auto-rename", "browser", "claude-code", "intercom", "notify", "project-path", "prompt-box", "schedule", "side", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "tool-preview", "web",
   ]);
   await verifyCLI(t, join(agentDir, "git", source), names);
   assert.ok(extensions.some((e) => e.commands.has("side")));

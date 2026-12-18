@@ -351,9 +351,11 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
 
   const minWidth = 8;
   let decorated: CustomEditor | undefined;
-  function position() {
+  function position(room = Infinity) {
     const total = expanded || viewing ? list.runs.length : list.currentCount;
-    return list.selected === historyRow ? "Tasks" : `Tasks ${list.selectionIndex+1}/${total}`;
+    if (list.selected === historyRow) return "Tasks";
+    const index = `${list.selectionIndex+1}/${total}`;
+    return `Tasks ${index}`.length <= room ? `Tasks ${index}` : index;
   }
   function navigationHint(room: number) {
     if (viewing) return "";
@@ -381,43 +383,60 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
       const { runs, activeCount, currentCount } = list;
       const label = activeCount ? `Tasks ${activeCount} active` : theme.fg("muted",`Tasks ${currentCount} recent`);
       const warnings = runs.slice(0,activeCount).filter(run => run.attention).length;
-      if (!warnings) return truncateToWidth(label,width);
+      if (!warnings) {
+        if (visibleWidth(label) <= width) return label;
+        const n = String(activeCount || currentCount);
+        const short = `Tasks ${n}`.length <= width ? `Tasks ${n}` : truncateToWidth(n,width,"+");
+        return activeCount ? short : theme.fg("muted",short);
+      }
       const count = `! ${warnings}`;
       const alert = `${count} ${warnings === 1 ? "alert" : "alerts"}`;
       const full = label + theme.fg("warning",` · ${alert}`);
       const compact = label + theme.fg("warning",` · ${count}`);
-      return [full,compact].find(text => visibleWidth(text) <= width) ?? theme.fg("warning",truncateToWidth(alert,width));
+      const warning = alert.length <= width ? alert : count.length <= width ? count : "!";
+      return [full,compact].find(text => visibleWidth(text) <= width) ?? theme.fg("warning",warning.slice(0,width));
     }
     function inspectHint() {
       const down = keyText("tui.editor.cursorDown");
       return theme.fg("muted",down ? `${down === "down" ? "↓" : down} inspect` : "/tasks");
     }
-    // The above-editor widget renders first. Decorate only Pi's stock bottom
-    // border, leaving custom top borders and rows after it (autocomplete) alone.
+    function taskLabel(room: number) {
+      const label = list.selected ? truncateToWidth(position(room),room) : summary(room);
+      const hint = list.selected ? theme.fg("muted",navigationHint(room-visibleWidth(label)-3)) : inspectHint();
+      return { label, hint: viewing ? "" : hint };
+    }
+    // Prompt Box owns both borders. Other editors can still use Pi's stock bottom border.
     let restoreBorder: (() => void) | undefined;
     function decorate(editor?: CustomEditor) {
       if (editor === decorated) return;
       restoreBorder?.();
       if (!editor) return;
-      const original = editor["renderBottomBorder"];
-      if (!original || original !== CustomEditor.prototype["renderBottomBorder"]) return;
+      const original = CustomEditor.prototype["renderBottomBorder"];
       const border = (width: number, hidden: number) => {
         // Keep Pi's own scroll indicator in place of the shortcut.
         const reserve = hidden ? visibleWidth(`─ ↓ ${hidden} more ─`) : 1;
         const room = width - 4 - reserve;
         if (room < 3) return original.call(editor,width,hidden);
-        const label = list.selected ? truncateToWidth(position(),room) : summary(room);
+        const { label, hint } = taskLabel(room);
         const left = editor.borderColor("── ") + label + editor.borderColor(" ");
         const remaining = width - 4 - visibleWidth(label);
-        const hint = list.selected ? theme.fg("muted",navigationHint(remaining-4)) : inspectHint();
         const rule = remaining - visibleWidth(hint) - 3;
         if (hidden || viewing || rule < 1) return left + original.call(editor,remaining,hidden);
         return left + editor.borderColor("─".repeat(rule) + " ") + hint + editor.borderColor(" ─");
       };
+      let clear: () => void;
+      if ("setTaskSummary" in editor && typeof editor.setTaskSummary === "function") {
+        clear = editor.setTaskSummary({ label: taskLabel, border });
+      } else {
+        if (!original || editor["renderBottomBorder"] !== original) return;
+        editor["renderBottomBorder"] = border;
+        clear = () => {
+          if (editor["renderBottomBorder"] === border) editor["renderBottomBorder"] = original;
+        };
+      }
       decorated = editor;
-      editor["renderBottomBorder"] = border;
       restoreBorder = () => {
-        if (editor["renderBottomBorder"] === border) editor["renderBottomBorder"] = original;
+        clear();
         decorated = undefined;
         restoreBorder = undefined;
       };

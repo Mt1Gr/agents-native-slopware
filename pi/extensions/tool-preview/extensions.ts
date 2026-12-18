@@ -17,7 +17,7 @@ export function line(value: unknown) {
 }
 
 type Run = ReturnType<typeof summary>;
-type Preview = Activity & { text: string; shorter?: string[]; warning?: boolean; uncertain?: boolean };
+type Preview = Activity & { text: string; shorter?: string[]; warning?: boolean; caution?: boolean };
 
 function taskPreview(name: string, args: Record<string, unknown>, details: unknown): Preview | undefined {
   const runs = (Array.isArray(details) ? details : [details]) as Run[];
@@ -66,7 +66,7 @@ function taskPreview(name: string, args: Record<string, unknown>, details: unkno
 export function extensionPreview(name: string, args: Record<string, unknown>, details: unknown, failed: boolean, output?: string): Preview | undefined {
   const data = (details ?? {}) as Record<string, unknown>;
   const uncertain = data.delivery === "unknown" || data.outcomeKnown === false;
-  if (name === "contact_supervisor" && uncertain) return {uncertain, text:"Delivery uncertain · Supervisor"};
+  if (name === "contact_supervisor" && uncertain) return {caution:true, text:"Delivery uncertain · Supervisor"};
   const error = failed || data.error || data.delivered === false;
   if (error && name !== "intercom") return {warning:true, text:`Failed · ${name} ${line(args.action)}`};
   if (name === "task" || name === "task_status") return taskPreview(name, args, details);
@@ -76,6 +76,7 @@ export function extensionPreview(name: string, args: Record<string, unknown>, de
   }
   if (name === "web_fetch") {
     if (!data.title) return;
+    if (data.matched === false) return {caution:true, text:`No match · showing page start · ${data.title}${data.cached ? " · cached" : ""}`};
     const excerpt = data.returnedChars !== data.totalChars ? `Excerpt ${data.returnedChars}/${data.totalChars}` : "Fetched";
     return {text:`${excerpt}${data.cached ? " · cached" : ""} · ${data.title}`};
   }
@@ -98,5 +99,5 @@ export function extensionPreview(name: string, args: Record<string, unknown>, de
   if (attachments) parts.push(`${attachments} attachment${attachments === 1 ? "" : "s"}`);
   if (recipient) parts.push(recipient);
   if (roster) parts.push(`${roster.peers} other session${roster.peers === 1 ? "" : "s"}`);
-  return {text:parts.join(" · "), uncertain, warning:Boolean(error) && !cancelled};
+  return {text:parts.join(" · "), caution:uncertain, warning:Boolean(error) && !cancelled};
 }

@@ -1,26 +1,13 @@
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { getAgentDir, SessionManager, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { fuzzyFilter, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { decodePrintableKey, Editor, isKeyRelease } from "@earendil-works/pi-tui";
 import { checkout } from "../project-path/project.ts";
 import { sideReferences } from "../side/reference.ts";
 import { line } from "../tool-preview/extensions.ts";
-
-type Thread = { id: string; title: string; project: string; branch?: string; path?: string; modified: number };
-
-function age(modified: number) {
-  const minutes = Math.floor((Date.now() - modified) / 60_000);
-  if (minutes < 1) return "now";
-  if (minutes < 60) return `${minutes}m`;
-  if (minutes < 1440) return `${Math.floor(minutes / 60)}h`;
-  const days = Math.floor(minutes / 1440);
-  return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`;
-}
-
-function column(text: string, width: number) {
-  const clipped = truncateToWidth(text, width, "…");
-  return clipped + " ".repeat(width - visibleWidth(clipped));
-}
+import { publish, questionText, type Thread } from "./exchange.ts";
+import { openPicker } from "./popup.ts";
 
 async function location(cwd: string) {
   const { project, branch } = await checkout(cwd);
@@ -37,22 +24,24 @@ async function history(): Promise<Thread[]> {
     await Promise.all(dirs.slice(i, i + 8).map(async cwd => locations.set(cwd, await location(cwd))));
   }
   return sessions.map(s => ({
-    id: s.id, title: line(s.name || s.firstMessage).slice(0, 200), ...locations.get(s.cwd)!,
+    id: s.id, title: (line(s.name) || questionText(s.firstMessage)).slice(0, 200), ...locations.get(s.cwd)!,
     path: s.path, modified: s.modified.getTime(),
   }));
 }
 
-async function running(dir: string) {
+async function running(dir: string, self: string) {
   const live = new Map<string, Thread>();
   for (const file of await readdir(dir).catch(() => [])) {
-    if (!/^[1-9]\d*$/.test(file)) continue;
+    const match = /^([1-9]\d*)(\.tmp)?$/.exec(file);
+    if (!match || Number(match[1]) === process.pid) continue;
     try {
-      process.kill(Number(file), 0);
+      process.kill(Number(match[1]), 0);
+      if (match[2]) continue;
       const thread: Thread = JSON.parse(await readFile(join(dir, file), "utf8"));
-      live.set(thread.id, thread);
+      if (thread.id !== self) live.set(thread.id, thread);
     } catch (error) {
       // A crashed Pi cannot remove its marker. Normal exits can race the read.
-      if ((error as NodeJS.ErrnoException).code === "ESRCH") await rm(join(dir, file), { force: true });
+      if ((error as NodeJS.ErrnoException).code === "ESRCH") await rm(join(dir, file), { force: true }).catch(() => {});
     }
   }
   return live;
@@ -62,79 +51,60 @@ export default function threadPicker(pi: ExtensionAPI) {
   if (process.env.PI_TASK_RUN || process.env.PI_SUBAGENT_RUN_ID) return;
   const dir = join(getAgentDir(), "thread-picker");
   const marker = join(dir, String(process.pid));
+  const start = publish(pi, marker);
+  // A peer can open and close between history scans. Keep only the selected path.
+  const selectedPaths = new Map<string, string>();
   let saved: Promise<Thread[]> | undefined;
   let expires = 0;
-  async function sessions(self: string) {
+  function savedSessions() {
     if (!saved || Date.now() >= expires) {
       expires = Date.now() + 30_000;
       saved = history();
     }
-    const [past, live] = await Promise.all([saved, running(dir)]);
-    const threads = new Map(past.map(t => [t.id, t]));
-    for (const [id, t] of live) if (!threads.has(id)) threads.set(id, t);
-    threads.delete(self);
-    return { threads, live };
+    return saved;
   }
 
   pi.on("session_start", async (_, ctx) => {
     if (ctx.mode !== "tui") return;
     const manager = ctx.sessionManager;
     const self = manager.getSessionId();
+    const branch = manager.getBranch();
+    const last = branch.findLast(e => e.type === "message");
     const thread: Thread = {
       id: self, ...await location(manager.getCwd()), title: line(pi.getSessionName()) || "New session",
-      path: manager.getSessionFile(), modified: Date.now(),
+      path: manager.getSessionFile(), modified: last ? Date.parse(last.timestamp) : Date.now(),
     };
-    await mkdir(dir, { recursive: true, mode: 0o700 });
-    await writeFile(marker, JSON.stringify(thread), { mode: 0o600 });
+    await mkdir(dir, { recursive: true, mode: 0o700 }).catch(() => {});
+    start(thread, branch);
 
-    ctx.ui.addAutocompleteProvider(current => ({
-      triggerCharacters: current.triggerCharacters,
-      shouldTriggerFileCompletion: current.shouldTriggerFileCompletion?.bind(current),
-      applyCompletion: current.applyCompletion.bind(current),
-      async getSuggestions(lines, row, col, options) {
-        const prefix = lines[row].slice(0, col).match(/(?<!\S)@@[^@\s]*$/)?.[0];
-        if (!prefix || /^\s*[!/]/.test(lines.join("\n"))) return current.getSuggestions(lines, row, col, options);
-        const { threads, live } = await sessions(self);
-        if (options.signal.aborted) return null;
-        const matches = fuzzyFilter([...threads.values()], prefix.slice(2), t => `${t.title} ${t.project} ${t.branch || ""} ${t.id}`);
-        const projectWidth = matches.reduce((w, t) => Math.max(w, Math.min(24, visibleWidth(t.project))), 0);
-        const branchWidth = matches.reduce((w, t) => Math.max(w, visibleWidth(t.branch || "")), 0);
-        // Pi reserves 32 cells for the label and drops descriptions with ≤10 cells left.
-        // Read the width at render time so resizing an open menu keeps the project visible.
-        const room = () => (process.stdout.columns || 80) - 32 - 4 - 2;
-        const compact = () => room() < Math.max(11, projectWidth);
-        const items = matches.sort((a, b) => Number(live.has(b.id)) - Number(live.has(a.id))).map(t => {
-          const open = live.has(t.id);
-          const { theme } = ctx.ui;
-          const dot = open ? theme.fg("accent", "●") : theme.fg("muted", "○");
-          return {
-            get label() {
-              if (!compact()) return `${dot} ${theme.fg("text", truncateToWidth(t.title, 28, "…"))}`;
-              const available = Math.max(2, process.stdout.columns - 10);
-              const width = Math.min(projectWidth, Math.floor(available / 2));
-              const text = `${column(t.title, available - width)}  ${truncateToWidth(t.project, width, "…")}`;
-              return `${dot} ${theme.fg("text", text)}`;
-            },
-            get description() {
-              if (compact()) return undefined;
-              // Pi dims unselected descriptions. Restore normal intensity for the project.
-              const name = "\x1b[22m" + theme.fg("text", column(t.project, projectWidth));
-              const remaining = room() - projectWidth;
-              if (remaining < 6) return name;
-              const width = remaining >= 12 ? Math.min(branchWidth, remaining - 8) : 0;
-              const branch = width ? theme.fg("muted", column(t.branch || "", width)) + "  " : "";
-              return `${name}  ${branch}` + theme.fg("dim", open ? "live" : age(t.modified));
-            },
-            value: `@pi:${t.id}`,
-          };
-        });
-        return items.length ? { prefix, items } : null;
-      },
-    }));
+    const preference = { preview: true };
+    ctx.ui.setWidget("thread-picker", (tui, theme) => {
+      let close: (() => void) | undefined;
+      const unsubscribe = ctx.ui.onTerminalInput(data => {
+        if (isKeyRelease(data) || (data !== "@" && decodePrintableKey(data) !== "@") || tui.hasOverlay()) return;
+        if (!("getFocusedComponent" in tui) || typeof tui.getFocusedComponent !== "function") return;
+        const editor = tui.getFocusedComponent();
+        if (!(editor instanceof Editor) || /^\s*[!/]/.test(editor.getText())) return;
+        const { line, col } = editor.getCursor();
+        if (!/(?<!\S)@$/.test(editor.getLines()[line].slice(0, col))) return;
+        // The first @ may still have a debounced file search pending. Dismiss it
+        // before deleting the trigger, without replacing the draft or its paste markers.
+        editor["cancelAutocomplete"]();
+        editor["handleBackspace"]();
+        close = openPicker(tui, theme, editor, preference, () => running(dir, self),
+          async () => (await savedSessions()).filter(t => t.id !== self), thread => {
+            if (thread.path) selectedPaths.set(thread.id, thread.path);
+            editor.insertTextAtCursor(`@pi:${thread.id} `);
+          });
+        return {consume: true};
+      });
+      return { render: () => [], invalidate() {}, dispose() { unsubscribe(); close?.(); } };
+    });
   });
 
   pi.on("session_shutdown", async (_, ctx) => {
-    if (ctx.mode === "tui") await rm(marker, { force: true });
+    selectedPaths.clear();
+    if (ctx.mode === "tui") await rm(marker, { force: true }).catch(() => {});
   });
 
   pi.on("before_agent_start", async (event, ctx) => {
@@ -142,10 +112,16 @@ export default function threadPicker(pi: ExtensionAPI) {
     const draft = event.prompt.replace(sideReferences, "");
     const ids = new Set(Array.from(draft.matchAll(/(?<!\S)@pi:([\w.-]*[\w-])/g), m => m[1]));
     if (!ids.size) return;
-    const { threads, live } = await sessions(ctx.sessionManager.getSessionId());
-    const refs = [...ids].filter(id => threads.has(id)).map(id => ({
-      id, live: live.has(id), transcript: threads.get(id)?.path,
-    }));
+    const self = ctx.sessionManager.getSessionId();
+    ids.delete(self);
+    const live = await running(dir, self);
+    const past = [...ids].some(id => !live.has(id)) ? await savedSessions() : [];
+    const refs = [...ids].flatMap(id => {
+      const thread = live.get(id) ?? past.find(t => t.id === id);
+      if (thread) return [{id, live: live.has(id), transcript: thread.path}];
+      const transcript = selectedPaths.get(id);
+      return transcript && existsSync(transcript) ? [{id, live: false, transcript}] : [];
+    });
     if (refs.length) return { message: {
       customType: "thread-references", content: `Pi sessions: ${JSON.stringify(refs)}`, display: false,
     } };

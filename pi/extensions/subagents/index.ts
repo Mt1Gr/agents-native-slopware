@@ -60,10 +60,6 @@ export default function subagents(pi: ExtensionAPI) {
   pi.on("session_start", (_, ctx) => {
     if (ctx.mode !== "tui") return;
     session = ctx;
-    // Reserve the panel's empty row so the first task never moves a draft.
-    ctx.ui.setWidget("pi-tasks", () => ({
-      render: width => width < 8 ? [] : [""], invalidate() {},
-    }), { placement: "belowEditor" });
     if (usesProgramStatus()) report = taskStatus();
   });
   async function getPanel(ctx: ExtensionContext) {
@@ -84,8 +80,7 @@ export default function subagents(pi: ExtensionAPI) {
   pi.on("session_shutdown", () => {
     report?.([]);
     report = undefined;
-    if (panel) panel.dispose();
-    else session?.ui.setWidget("pi-tasks", undefined);
+    panel?.dispose();
     panel = undefined;
     session = undefined;
   });

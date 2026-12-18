@@ -34,14 +34,14 @@ task, acknowledging its result in the parent, or leaving the session clears its 
 
 ## Inspect and steer children from the keyboard
 
-Pi reserves one line below the editor so launching tasks never moves your
-prompt. It shows the active count and any warnings, or the recent count when
-all tasks finish. Press ↓ at an empty prompt to see individual tasks and
-their current tool or state. Esc returns to the summary.
+The editor’s bottom border shows the active task count and any warnings,
+or the recent count when all tasks finish. Press ↓ at an empty prompt to
+lift the editor and list tasks below it. The border shows your position
+and navigation keys. Esc closes the list and restores the prompt.
 
 Finished sessions move to **Earlier in this session** after 30 seconds,
-on the next refresh. The strip hides when only history remains. Press ↓ at an
-empty prompt to bring it back. Expiry pauses while you browse or inspect.
+on the next refresh. The border clears when only history remains. Press ↓ at an
+empty prompt to browse history. Expiry pauses while you browse or inspect.
 
 Each session appears once, with its latest run. `task_status` still lists all
 runs. While browsing recent or older sessions, live tasks stay pinned above the

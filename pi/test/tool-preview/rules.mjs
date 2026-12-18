@@ -134,6 +134,7 @@ test("extension previews keep warnings visible and private payloads behind expan
   assert.match(preview("intercom","contact_supervisor",{reason:"need_decision"},{}),/Supervisor · need_decision/);
   assert.equal(preview("web","web_search",{query:"one\ntwo"},{count:2,provider:"exa",cached:true}),"▸ 2 results · exa · cached · one two");
   assert.equal(preview("web","web_fetch",{},{title:"Docs",returnedChars:25,totalChars:250}),"▸ Excerpt 25/250 · Docs");
+  assert.equal(preview("web","web_fetch",{query:"jitter"},{title:"Docs",matched:false,cached:true}),"⚠ No match · showing page start · Docs · cached");
 });
 
 test("unrelated tools and self-framed renderers retain ownership", () => {

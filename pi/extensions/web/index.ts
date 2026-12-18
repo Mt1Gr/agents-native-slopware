@@ -121,7 +121,7 @@ export default function webExtension(pi: ExtensionAPI) {
       return {
         content: [{ type: "text" as const, text }],
         structuredContent: data,
-        details: { title: data.title, returnedChars: data.returnedChars, totalChars: data.totalChars, cached: data.cached },
+        details: { title: data.title, returnedChars: data.returnedChars, totalChars: data.totalChars, cached: data.cached, matched: data.matched },
       }
     },
     renderCall(args, theme) {
@@ -129,7 +129,11 @@ export default function webExtension(pi: ExtensionAPI) {
     },
     renderResult(result, options, theme, context) {
       if (context.isError || options.expanded) return new Text(result.content.filter((part) => part.type === "text").map((part) => part.text).join("\n"), 0, 0)
-      return new Text(theme.fg("success", result.details?.title ?? "Web page") + theme.fg("muted", ` · ${result.details?.returnedChars ?? 0}/${result.details?.totalChars ?? 0} chars${result.details?.cached ? " · cached" : ""}`), 0, 0)
+      const title = result.details?.title ?? "Web page"
+      const summary = result.details?.matched === false
+        ? theme.fg("warning", "⚠ No match · showing page start") + theme.fg("muted", ` · ${title}`)
+        : theme.fg("success", title)
+      return new Text(summary + theme.fg("muted", ` · ${result.details?.returnedChars ?? 0}/${result.details?.totalChars ?? 0} chars${result.details?.cached ? " · cached" : ""}`), 0, 0)
     },
   })
   pi.registerTool(searchTool)

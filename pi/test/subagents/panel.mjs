@@ -163,7 +163,7 @@ test("narrow task views preserve steering targets and attention warnings", async
   await until("full warning restored",()=>/╭─ logs 2\/10 ─+ ! no progress for 3 minutes ─╮/.test(pane()));
 });
 
-test("below-editor tasks: navigate live children, inspect and return, read saved history", async t => {
+test("task border stays fixed on launch and opens the list below the prompt on Down", async t => {
   const pi = await sandbox(t);
   const pane = () => pi.tm("parent","capture-pane","-p","-t","main");
   const press = (...keys) => pi.tm("parent","send-keys","-t","main",...keys);
@@ -177,7 +177,7 @@ test("below-editor tasks: navigate live children, inspect and return, read saved
   // The tmux helper trims blank lines above the conversation. Count from the footer.
   const promptRow = () => pane().split("\n").reverse().findIndex(line=>line.startsWith("draft"));
   const initialRow = promptRow();
-  assert.ok(initialRow >= 0);
+  assert.equal(initialRow,3); // Only the bottom border, path and stats follow the prompt.
   pi.start.call("task",{name:"alpha",prompt:"ALPHA_SESSION"});
   const one = await pi.tool();
   const a = JSON.parse(one.input);
@@ -192,7 +192,7 @@ test("below-editor tasks: navigate live children, inspect and return, read saved
   await see("↓ inspect");
   assert.equal(promptRow(),initialRow);
   assert.doesNotMatch(pane(),/● running|● starting/);
-  assert.match(pane(),/^Tasks 2 active +↓ inspect$/m);
+  assert.match(pane(),/^draft\n── Tasks 2 active ─+ ↓ inspect ─$/m);
   two.say("Available for another message.");
   await see("Available for another message.");
   press("Down");
@@ -201,17 +201,19 @@ test("below-editor tasks: navigate live children, inspect and return, read saved
   press("C-u","Down");
   await see("› alpha");
   await until("both children running",()=>pane().match(/● running/g)?.length === 2);
+  assert.match(pane(),/^── Tasks 1\/2 ─+ ↑↓ select · enter view · esc back ─\n› alpha .*\n  beta /m);
   const rows = pane().split("\n").filter(row=>row.includes("● running"));
   assert.equal(rows[0].indexOf("●"),rows[1].indexOf("●"));
   assert.ok(rows.every(row=>row.endsWith("fake") && row.length === 80));
   press("Down");
   await see("› beta");
-  const editorLine = () => {
+  const editorLine = (taskRows = 0) => {
     const lines = pi.tm("parent","capture-pane","-pe","-t","main").split("\n");
-    return lines[lines.findLastIndex(row=>row.includes("Tasks "))-2];
+    return lines.at(-1-initialRow-taskRows);
   };
   const cursor = /\x1b\[(?:0;)?7m/;
-  assert.doesNotMatch(editorLine(),cursor);
+  assert.match(pane(),/^─+\n\n── Tasks 2\/2 .*\n  alpha .*\n› beta /m);
+  assert.doesNotMatch(editorLine(2),cursor);
   pi.tm("parent","resize-window","-t","main","-x","28","-y","16");
   await until("compact list keeps status without model",()=>/^› beta +● running$/m.test(pane()));
   pi.tm("parent","resize-window","-t","main","-x","80","-y","24");
@@ -222,7 +224,7 @@ test("below-editor tasks: navigate live children, inspect and return, read saved
   await see("parent › BETA_SESSION");
   assert.match(pane(), /╭─ beta 2\/2 ─+ ● running ─╮/);
   assert.doesNotMatch(pane(),/select · .* view/);
-  assert.doesNotMatch(editorLine(),cursor);
+  assert.doesNotMatch(editorLine(2),cursor);
   press("Left");
   await see("╭─ alpha 1/2");
   press("Escape");
@@ -256,7 +258,7 @@ test("below-editor tasks: navigate live children, inspect and return, read saved
   await see("Editor restored.");
   press("/tasks","Enter");
   await see("Resume  │");
-  assert.doesNotMatch(editorLine(),cursor);
+  assert.doesNotMatch(editorLine(2),cursor);
   press("Escape");
   await see("↓ inspect");
   assert.match(editorLine(),cursor);
@@ -353,7 +355,8 @@ test("inspecting a live child does not block completion or steal editor keys", a
   press("End","draft");
   await until("draft and tail",()=>pane().includes("draft") && pane().includes("Saved while looking"));
   pi.tm("parent","resize-window","-t","main","-x","80","-y","24");
-  await until("restored popup",()=>/^.{11}╭─ audit 1\/1 ─+ ✓ done ─╮/m.test(pane()) && pane().split("\n").length === 24);
+  // Count from the footer because capture-pane trims empty transcript rows.
+  await until("restored popup",()=>/^.{11}╭─ audit 1\/1 ─+ ✓ done ─╮/.test(pane().split("\n").at(-20)));
   press("Escape");
   await until("draft cleared",()=>!pane().includes("draft"));
   press("Escape");

@@ -45,6 +45,9 @@ test("Pi loads the real extension; codemode receives structured data through nes
     const result = await fetch.execute("fetch-test", { url, query: "AbortSignal.any" })
     assert.equal(Value.Check(fetch.outputSchema!, result.structuredContent), true)
     assert.ok(result.content.some((part) => part.type === "text" && part.text.includes("first abort reason")))
+    assert.partialDeepStrictEqual(result.details, { matched: true })
+    const fallback = await fetch.execute("fetch-miss", { url, query: "jitter" })
+    assert.partialDeepStrictEqual(fallback.details, { matched: false, cached: true })
     const codemode = session.agent.state.tools.find((tool) => tool.name === "codemode")!
     // Seed an actual assistant fixture: nested tool calls intentionally require an owning
     // assistant message in Pi's durable session projection.

@@ -455,17 +455,15 @@ export default function toolPreview(pi: ExtensionAPI) {
           const info = extensionPreview(name, ctx.args as Record<string,unknown>, result.details, ctx.isError,
             output?.type === "text" ? output.text : undefined);
           if (info) {
-            const mark = info.uncertain ? theme.fg("warning", "⚠ ") : info.warning ? theme.fg("error", "✗ ") : theme.fg("muted", "▸ ");
+            const mark = info.caution ? theme.fg("warning", "⚠ ") : info.warning ? theme.fg("error", "✗ ") : theme.fg("muted", "▸ ");
             const label = summaryLine([info.text, ...info.shorter ?? []].map(text => theme.fg("toolTitle", line(text))), mark);
             render = label;
             row.wait = info.wait;
             row.tasks = info.tasks;
-            if (!info.warning && !info.uncertain) {
+            if (!info.warning && !info.caution) {
               row.standalone = true;
               caption = theme.fg("muted", line(info.text));
-            }
-            if (!info.warning && (name === "web_search" || name === "web_fetch")) {
-              row.actions = [{name}];
+              if (name === "web_search" || name === "web_fetch") row.actions = [{name}];
             }
             row.label = wrappedTitle(mark, theme.fg("toolTitle", line(info.text)));
           }

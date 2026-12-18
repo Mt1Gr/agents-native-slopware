@@ -292,9 +292,23 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
     }
   }
 
-  ctx.ui.setWidget("pi-tasks", (tui, theme) => {
+  const minWidth = 8;
+  let decorated: CustomEditor | undefined;
+  function position() {
+    const total = expanded || viewing ? list.runs.length : list.currentCount;
+    return list.selected === historyRow ? "Tasks" : `Tasks ${list.selectionIndex+1}/${total}`;
+  }
+  function navigationHint(room: number) {
+    if (viewing) return "";
+    const action = list.selected === historyRow ? "open" : "view";
+    const cancel = keyText("tui.select.cancel").split("/")[0].replace(/^escape$/, "esc");
+    const actions = `${keyText("tui.select.confirm")} ${action} · ${cancel} back`;
+    const full = `${selectionKeys()} select · ${actions}`;
+    return visibleWidth(full) <= room ? full : actions;
+  }
+
+  ctx.ui.setWidget("pi-task-border", (tui, theme) => {
     redraw = () => tui.requestRender();
-    const minWidth = 8;
     // Resizes and programmatic drafts can take focus without a keystroke.
     function yieldToEditor() {
       if (viewing || (tui.terminal.columns >= minWidth && !ctx.ui.getEditorText())) return false;
@@ -306,6 +320,51 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
       const focus: unknown = tui.getFocusedComponent();
       return focus instanceof CustomEditor ? focus : undefined;
     }
+    function summary(width: number) {
+      const { runs, activeCount, currentCount } = list;
+      const label = activeCount ? `Tasks ${activeCount} active` : theme.fg("muted",`Tasks ${currentCount} recent`);
+      const warnings = runs.slice(0,activeCount).filter(run => run.attention).length;
+      if (!warnings) return truncateToWidth(label,width);
+      const count = `! ${warnings}`;
+      const alert = `${count} ${warnings === 1 ? "alert" : "alerts"}`;
+      const full = label + theme.fg("warning",` · ${alert}`);
+      const compact = label + theme.fg("warning",` · ${count}`);
+      return [full,compact].find(text => visibleWidth(text) <= width) ?? theme.fg("warning",truncateToWidth(alert,width));
+    }
+    function inspectHint() {
+      const down = keyText("tui.editor.cursorDown");
+      return theme.fg("muted",down ? `${down === "down" ? "↓" : down} inspect` : "/tasks");
+    }
+    // The above-editor widget renders first. Decorate only Pi's stock bottom
+    // border, leaving custom top borders and rows after it (autocomplete) alone.
+    let restoreBorder: (() => void) | undefined;
+    function decorate(editor?: CustomEditor) {
+      if (editor === decorated) return;
+      restoreBorder?.();
+      if (!editor) return;
+      const original = editor["renderBottomBorder"];
+      if (!original || original !== CustomEditor.prototype["renderBottomBorder"]) return;
+      const border = (width: number, hidden: number) => {
+        // Keep Pi's own scroll indicator in place of the shortcut.
+        const reserve = hidden ? visibleWidth(`─ ↓ ${hidden} more ─`) : 1;
+        const room = width - 4 - reserve;
+        if (room < 3) return original.call(editor,width,hidden);
+        const label = list.selected ? truncateToWidth(position(),room) : summary(room);
+        const left = editor.borderColor("── ") + label + editor.borderColor(" ");
+        const remaining = width - 4 - visibleWidth(label);
+        const hint = list.selected ? theme.fg("muted",navigationHint(remaining-4)) : inspectHint();
+        const rule = remaining - visibleWidth(hint) - 3;
+        if (hidden || viewing || rule < 1) return left + original.call(editor,remaining,hidden);
+        return left + editor.borderColor("─".repeat(rule) + " ") + hint + editor.borderColor(" ─");
+      };
+      decorated = editor;
+      editor["renderBottomBorder"] = border;
+      restoreBorder = () => {
+        if (editor["renderBottomBorder"] === border) editor["renderBottomBorder"] = original;
+        decorated = undefined;
+        restoreBorder = undefined;
+      };
+    }
     hideCursor = () => {
       if (restoreCursor) return;
       const focus = focusedEditor();
@@ -314,7 +373,6 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
       const render = focus.render;
       const withoutCursor = (width: number) => {
         const lines = render.call(focus,width);
-        if (yieldToEditor()) return lines;
         return lines.map(row => row.replace(CURSOR_MARKER, "").replace(cursorStart, "").replace(cursorEnd, ""));
       };
       focus.render = withoutCursor;
@@ -354,25 +412,32 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
     });
     return {
       invalidate() {},
-      dispose() { restoreCursor?.(); unsubscribe(); redraw = () => {}; },
+      dispose() { restoreBorder?.(); restoreCursor?.(); unsubscribe(); redraw = () => {}; },
       render(width: number) {
-        const { runs, activeCount, currentCount, selected, selectionIndex } = list;
-        if (width < minWidth) return [];
-        if (!selected) {
-          // Reserve one line so even the first launch leaves the prompt in place.
-          if (!currentCount) return [""];
-          let summary = activeCount ? `Tasks ${activeCount} active` : theme.fg("muted",`Tasks ${currentCount} recent`);
-          const warnings = runs.slice(0,activeCount).filter(run => run.attention).length;
-          if (warnings) summary += theme.fg("warning",` · ! ${warnings} ${warnings === 1 ? "alert" : "alerts"}`);
-          const down = keyText("tui.editor.cursorDown");
-          const hint = down ? `${down === "down" ? "↓" : down} inspect` : "/tasks";
-          return [split(summary,theme.fg("muted",hint),width)];
+        if (list.selected) yieldToEditor();
+        const { currentCount, selected } = list;
+        if (width < minWidth || (!currentCount && !selected)) {
+          restoreBorder?.();
+          return [];
         }
-        const total = expanded || viewing ? runs.length : currentCount;
-        const label = selected === historyRow ? "Tasks" : `Tasks ${selectionIndex+1}/${total}`;
-        const action = selected === historyRow ? "open" : "view";
-        const hint = `${selectionKeys()} select · ${keyText("tui.select.confirm")} ${action} · ${keyText("tui.select.cancel")} back`;
-        const rows = [split(label,viewing ? "" : theme.fg("muted",hint),width)];
+        if (!viewing) decorate(focusedEditor());
+        if (selected || decorated) return [];
+        return [split(summary(width),inspectHint(),width)];
+      }
+    };
+  }, {placement:"aboveEditor"});
+
+  ctx.ui.setWidget("pi-tasks", (tui, theme) => {
+    return {
+      invalidate() {},
+      render(width: number) {
+        const { runs, currentCount, selected } = list;
+        if (!selected || width < minWidth) return [];
+        const rows: string[] = [];
+        if (!decorated) {
+          const label = position();
+          rows.push(split(label,theme.fg("muted",navigationHint(width-visibleWidth(label)-2)),width));
+        }
         const max = Math.min(4,Math.max(1,Math.floor(tui.terminal.rows/6)));
         const window = visibleRows(list,expanded || viewing,max);
         const visible = window.filter(r => r !== historyRow);
@@ -409,6 +474,10 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
       try { await inspect(); }
       finally { leaveList(); }
     },
-    dispose() { close?.(); ctx.ui.setWidget("pi-tasks",undefined); }
+    dispose() {
+      close?.();
+      ctx.ui.setWidget("pi-task-border",undefined);
+      ctx.ui.setWidget("pi-tasks",undefined);
+    }
   };
 }

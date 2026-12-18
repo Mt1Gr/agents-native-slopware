@@ -1,12 +1,13 @@
-import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, rm } from "node:fs/promises";
+import { createReadStream, existsSync } from "node:fs";
+import { mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { getAgentDir, SessionManager, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { createInterface } from "node:readline";
+import { getAgentDir, parseSessionEntries, SessionManager, type ExtensionAPI, type SessionHeader } from "@earendil-works/pi-coding-agent";
 import { decodePrintableKey, Editor, isKeyRelease } from "@earendil-works/pi-tui";
 import { checkout } from "../project-path/project.ts";
 import { sideReferences } from "../side/reference.ts";
 import { line } from "../tool-preview/extensions.ts";
-import { publish, questionText, type Thread } from "./exchange.ts";
+import { publish, questionText, text, type Thread } from "./exchange.ts";
 import { openPicker } from "./popup.ts";
 
 async function location(cwd: string) {
@@ -14,13 +15,61 @@ async function location(cwd: string) {
   return { project: line(project), branch: line(branch) };
 }
 
-async function history(): Promise<Thread[]> {
-  // listAll reads whole transcripts. Keep only the fields used by the picker.
-  const sessions = await SessionManager.listAll();
+// Skip cold files, then check message timestamps so renaming or copying an
+// old session doesn't revive it. Keep only the metadata needed by the list.
+async function recentSession(path: string, since: number, signal: AbortSignal) {
+  const info = await stat(path);
+  if (signal.aborted || !info.isFile() || info.mtimeMs < since) return;
+  const stream = createReadStream(path, {encoding: "utf8"});
+  try {
+    let header: SessionHeader | undefined;
+    let name, firstMessage = "", last = 0;
+    for await (const row of createInterface({input: stream, crlfDelay: Infinity})) {
+      if (signal.aborted) return;
+      const [entry] = parseSessionEntries(row);
+      if (!entry) continue;
+      if (!header) {
+        if (entry.type !== "session" || typeof entry.id !== "string" || typeof entry.cwd !== "string") return;
+        header = entry;
+        continue;
+      }
+      if (entry.type === "session_info") name = entry.name;
+      if (entry.type !== "message" || !entry.message) continue;
+      const {message} = entry;
+      if (message.role !== "user" && message.role !== "assistant") continue;
+      last = Math.max(last, message.timestamp ?? Date.parse(entry.timestamp));
+      if (message.role === "user" && !firstMessage) firstMessage = text(message);
+    }
+    if (!header) return;
+    const modified = new Date(last || header.timestamp);
+    if (modified.getTime() >= since) return {id: header.id, cwd: header.cwd, path, name, firstMessage, modified};
+  } finally { stream.destroy(); }
+}
+
+async function recentSessions(since: number, signal: AbortSignal) {
+  const root = join(getAgentDir(), "sessions");
+  const sessions = [];
+  for (const dir of await readdir(root).catch(() => [])) {
+    if (signal.aborted) return [];
+    const folder = join(root, dir);
+    const files = (await readdir(folder).catch(() => [])).filter(f => f.endsWith(".jsonl"));
+    for (let i = 0; i < files.length; i += 8) {
+      if (signal.aborted) return [];
+      // One damaged or deleted transcript must not hide the rest of the list.
+      const batch = await Promise.allSettled(files.slice(i, i + 8).map(file => recentSession(join(folder, file), since, signal)));
+      for (const result of batch) if (result.status === "fulfilled" && result.value) sessions.push(result.value);
+    }
+  }
+  return sessions.sort((a, b) => b.modified.getTime() - a.modified.getTime());
+}
+
+async function history(recent?: {since: number; signal: AbortSignal}): Promise<Thread[]> {
+  const sessions = recent ? await recentSessions(recent.since, recent.signal) : await SessionManager.listAll();
   const dirs = [...new Set(sessions.map(s => s.cwd))];
   const locations = new Map<string, Awaited<ReturnType<typeof location>>>();
   // Bound Git processes even for histories spanning hundreds of worktrees.
   for (let i = 0; i < dirs.length; i += 8) {
+    if (recent?.signal.aborted) return [];
     await Promise.all(dirs.slice(i, i + 8).map(async cwd => locations.set(cwd, await location(cwd))));
   }
   return sessions.map(s => ({
@@ -92,7 +141,7 @@ export default function threadPicker(pi: ExtensionAPI) {
         editor["cancelAutocomplete"]();
         editor["handleBackspace"]();
         close = openPicker(tui, theme, editor, preference, () => running(dir, self),
-          async () => (await savedSessions()).filter(t => t.id !== self), thread => {
+          async recent => (await (recent ? history(recent) : savedSessions())).filter(t => t.id !== self), thread => {
             if (thread.path) selectedPaths.set(thread.id, thread.path);
             editor.insertTextAtCursor(`@pi:${thread.id} `);
           });
@@ -115,13 +164,17 @@ export default function threadPicker(pi: ExtensionAPI) {
     const self = ctx.sessionManager.getSessionId();
     ids.delete(self);
     const live = await running(dir, self);
-    const past = [...ids].some(id => !live.has(id)) ? await savedSessions() : [];
-    const refs = [...ids].flatMap(id => {
-      const thread = live.get(id) ?? past.find(t => t.id === id);
-      if (thread) return [{id, live: live.has(id), transcript: thread.path}];
-      const transcript = selectedPaths.get(id);
-      return transcript && existsSync(transcript) ? [{id, live: false, transcript}] : [];
-    });
+    const refs = [];
+    for (const id of ids) {
+      const peer = live.get(id);
+      if (peer) {
+        refs.push({id, live: true, transcript: peer.path});
+        continue;
+      }
+      let transcript = selectedPaths.get(id);
+      if (!transcript || !existsSync(transcript)) transcript = (await savedSessions()).find(t => t.id === id)?.path;
+      if (transcript) refs.push({id, live: false, transcript});
+    }
     if (refs.length) return { message: {
       customType: "thread-references", content: `Pi sessions: ${JSON.stringify(refs)}`, display: false,
     } };

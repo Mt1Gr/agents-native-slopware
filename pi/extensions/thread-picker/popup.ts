@@ -1,5 +1,5 @@
 import { keyText, type Theme } from "@earendil-works/pi-coding-agent";
-import { fuzzyFilter, getKeybindings, getSelectPageIndex, Input, matchesKey, renderFakeCursor, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Editor, type TUI } from "@earendil-works/pi-tui";
+import { fuzzyFilter, getKeybindings, getSelectPageIndex, Input, matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Editor, type TUI, type TuiAltScreen, type TuiMainScreen } from "@earendil-works/pi-tui";
 import { savedExchange, type Exchange, type Thread } from "./exchange.ts";
 
 function age(modified: number) {
@@ -36,22 +36,34 @@ function preview(exchange: Exchange, width: number, height: number, theme: Theme
 type Threads = Map<string, Thread>;
 
 export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {preview: boolean},
-  running: () => Promise<Threads>, history: () => Promise<Thread[]>, select: (thread: Thread) => void) {
+  running: () => Promise<Threads>, history: (recent?: {since: number; signal: AbortSignal}) => Promise<Thread[]>, select: (thread: Thread) => void) {
   const dim = (s: string) => theme.fg("muted", s);
   const accent = (s: string) => theme.fg("accent", s);
   const edge = (s: string) => theme.fg("border", s);
   const search = new Input({ prompt: accent("› "), placeholder: "Search threads", placeholderStyle: dim });
   search.focused = true;
-  // Pi still draws a block cursor in the unfocused editor underneath the overlay.
-  const [cursorStart, cursorEnd] = renderFakeCursor("\0").split("\0");
-  const render = editor.render;
-  const withoutCursor = (width: number) => render.call(editor, width).map(row =>
-    row.replace(cursorStart, "").replace(cursorEnd, ""));
-  editor.render = withoutCursor;
+  // Both Pi screen modes composite overlays after resolving the editor cursor.
+  // Replace only SGR styling, preserving links and terminal control markers.
+  // Pi's TUI proxy wraps methods on every read. Get the active renderer so
+  // closing restores the exact method we replaced, even across repeated opens.
+  const screen = tui.valueOf() as TuiAltScreen | TuiMainScreen;
+  const composite = screen["compositeOverlays"];
+  function backdrop(lines: string[], width: number, height: number) {
+    const base = lines.slice();
+    for (let i = Math.max(0, base.length - height); i < base.length; i++) {
+      base[i] = theme.fg("dim", base[i].replace(/\x1b\[[\d;:]*m/g, ""));
+    }
+    return composite.call(screen, base, width, height);
+  }
+  screen["compositeOverlays"] = backdrop;
+  const since = Date.now() - 86_400_000;
+  const recentScan = new AbortController();
+  let scope: "recent" | "expanding" | "all" = "recent";
   const all: Threads = new Map();
   let matches: Thread[] = [], live: Threads = new Map();
   let projectWidth = 0, branchWidth = 0;
   let index = 0, start = 0, page = 1, step = 1, toggleX = 0, listWidth = 0;
+  let olderRow = -1;
   let peek = false, closed = false;
   let historyStatus = "Loading threads…";
   let timer: NodeJS.Timeout | undefined;
@@ -64,8 +76,9 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
   function close() {
     if (closed) return;
     closed = true;
+    recentScan.abort();
     clearTimeout(timer);
-    if (editor.render === withoutCursor) editor.render = render;
+    if (screen["compositeOverlays"] === backdrop) screen["compositeOverlays"] = composite;
     overlay.hide();
   }
   // Measure once across sessions so columns stay put during search and scrolling.
@@ -75,8 +88,9 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
     branchWidth = Math.max(branchWidth, visibleWidth(t.branch || ""));
   }
   function filter(selectedId?: string) {
-    matches = fuzzyFilter([...all.values()], search.getValue(), t => `${t.title} ${t.project} ${t.branch || ""} ${t.id}`);
-    matches.sort((a, b) => Number(live.has(b.id)) - Number(live.has(a.id)));
+    const threads = [...all.values()].filter(t => scope === "all" || t.modified >= since);
+    matches = fuzzyFilter(threads, search.getValue(), t => `${t.title} ${t.project} ${t.branch || ""} ${t.id}`);
+    matches.sort((a, b) => Number(b.modified >= since) - Number(a.modified >= since) || Number(live.has(b.id)) - Number(live.has(a.id)));
     index = selectedId ? Math.max(0, matches.findIndex(t => t.id === selectedId)) : 0;
     if (!selectedId) start = 0;
   }
@@ -88,7 +102,7 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
     for (const peer of [...peers.values()].sort((a, b) => b.modified - a.modified)) {
       const previous = all.get(peer.id);
       if (previous && peer.title === "New session") peer.title = previous.title;
-      if (!live.has(peer.id) || previous?.title !== peer.title) changed = true;
+      if (!live.has(peer.id) || previous?.title !== peer.title || (previous.modified >= since) !== (peer.modified >= since)) changed = true;
       if (previous) Object.assign(previous, peer);
       else add(peer);
     }
@@ -99,21 +113,49 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
     timer = setTimeout(refresh, 400);
   }
   // Make open terminals selectable before scanning transcripts and worktrees.
-  void refresh().then(async () => {
-    if (closed) return;
+  void refresh().then(() => load(since));
+  async function load(cutoff?: number, advance = 0) {
+    if (closed || scope !== "recent") return;
+    const from = matches[index]?.id;
+    const olderOffset = index + advance - matches.length;
+    if (!cutoff) {
+      recentScan.abort();
+      scope = "expanding";
+      historyStatus = "Loading older threads…";
+    }
     let past: Thread[];
-    try { past = await history(); }
-    catch { historyStatus = "Could not load history"; tui.requestRender(); return; }
-    if (closed) return;
+    try { past = await history(cutoff ? {since: cutoff, signal: recentScan.signal} : undefined); }
+    catch {
+      if (closed || (cutoff && scope !== "recent")) return;
+      scope = "recent";
+      historyStatus = "Could not load history";
+      tui.requestRender();
+      return;
+    }
+    if (closed || (cutoff && scope !== "recent")) return;
     for (const t of past) {
       const existing = all.get(t.id);
       if (!existing) add({...t});
       else if (existing.title === "New session") existing.title = t.title;
     }
     historyStatus = "";
-    filter(matches[index]?.id);
+    if (!cutoff) scope = "all";
+    const selected = matches[index]?.id;
+    filter(selected);
+    if (advance && selected === from && !search.getValue()) {
+      // Full discovery can return additional recent rows. Anchor the move
+      // to the first older result rather than the previous page length.
+      const firstOlder = matches.findIndex(t => t.modified < since);
+      index = Math.min(matches.length - 1, firstOlder < 0 ? index + advance : firstOlder + olderOffset);
+    }
     tui.requestRender();
-  });
+  }
+  function move(delta: number) {
+    const target = index + delta;
+    if (target >= matches.length && delta > 0 && scope === "recent") {
+      void load(undefined, matches.length ? delta : 0);
+    } else index = Math.max(0, Math.min(target, matches.length - 1));
+  }
 
   function detail(t: Thread, width: number, height: number) {
     const current = live.get(t.id)?.exchange;
@@ -139,21 +181,30 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
       if (matchesKey(data, "f2")) toggle();
       else if (keys.matches(data, "tui.select.confirm") || keys.matches(data, "tui.input.tab")) {
         if (matches[index]) { close(); select(matches[index]); }
-      } else if (keys.matches(data, "tui.select.down")) index = Math.min(index + 1, Math.max(0, matches.length - 1));
+      } else if (keys.matches(data, "tui.select.down")) move(1);
+      else if (keys.matches(data, "tui.select.pageDown")) move(page);
       else if (keys.matches(data, "tui.select.up")) index = Math.max(0, index - 1);
       else if (jump !== undefined) index = jump;
       else if (!search.getValue() && keys.matches(data, "tui.editor.deleteCharBackward")) { close(); editor.insertTextAtCursor("@"); }
       else {
         const before = search.getValue();
         search.handleInput(data);
-        if (search.getValue() !== before) filter();
+        if (search.getValue() !== before) {
+          filter();
+          if (search.getValue()) void load();
+        }
       }
       tui.requestRender();
     },
     handleMouse(event) {
+      if (event.type === "wheel" && event.wheelDelta) {
+        move(event.wheelDelta);
+        return {handled: true, render: true};
+      }
       if (event.type !== "click" || event.button !== "left") return;
       if (event.y === 0 && event.x >= toggleX && event.x < event.width - 2) toggle();
       else if (event.y === 1) return search.handleMouse({...event, x: event.x - 2, width: event.width - 4, y: 0});
+      else if (event.y === olderRow && event.x >= 2 && event.x < listWidth + 2) void load(undefined, matches.length - index);
       else if (event.x >= 2 && event.x < listWidth + 2 && event.y >= 3 && event.y < 3 + page * step) {
         const i = start + Math.floor((event.y - 3) / step);
         if (matches[i]) index = i;
@@ -161,6 +212,7 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
       return {handled: true, render: true};
     },
     render(width) {
+      olderRow = -1;
       if (width < 18) return [truncateToWidth("Esc to close", width)];
       const split = wide() && preference.preview, solo = !wide() && peek;
       const inner = width - 4;
@@ -173,7 +225,8 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
       const project = Math.min(projectWidth, Math.max(Math.floor(metadata * .4), metadata - branchWidth));
       const branch = Math.min(branchWidth, metadata - project);
       step = listWidth < 58 || (listWidth < 100 && projectWidth + branchWidth > metadata) ? 2 : 1;
-      page = Math.max(1, Math.floor(height / step));
+      const showOlder = !solo && scope === "recent" && !historyStatus && (height > step || !matches.length);
+      page = Math.max(1, Math.floor((height - Number(showOlder)) / step));
       start = Math.max(0, Math.min(start, index, matches.length - page), index - page + 1);
       const selected = matches[index];
       const label = solo ? "F2 list" : split ? "F2 hide preview" : "F2 preview";
@@ -198,7 +251,12 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
       const heading = solo && selected && height >= 6 ? [accent(selected.title)] : [];
       if (solo && selected && height >= 9) heading.push(dim([selected.project, selected.branch, age(selected.modified)].filter(Boolean).join(" · ")), "");
       const details = right && selected ? [...heading, ...detail(selected, right, height - heading.length)] : [];
-      if (!selected) (solo ? details : list).push(dim(historyStatus || (all.size ? "No matching threads" : "No other sessions")));
+      if (!selected) (solo ? details : list).push(dim(historyStatus || (scope === "recent" ? "No threads in the last 24h" : all.size ? "No matching threads" : "No other sessions")));
+      if (showOlder) {
+        olderRow = rows.length + list.length;
+        const label = "  ↓ Show threads older than 24h";
+        list.push(theme.fg("dim", listWidth >= label.length ? label : "  ↓ Older"));
+      }
       for (let i = 0; i < height; i++) {
         const left = solo ? "" : column(list[i] || "", listWidth);
         rows.push(edge("│ ") + left + (split ? edge(" │ ") : "") + (right ? column(details[i] || "", right) : "") + edge(" │"));
@@ -207,8 +265,9 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
       const insert = [keyText("tui.select.confirm"), keyText("tui.input.tab")].filter(Boolean).join("/");
       const cancel = keyText("tui.select.cancel").split("/")[0].replace(/^escape$/, "esc");
       const actions = `${insert} insert · ${cancel} back`;
-      const select = visibleWidth(count + actions) + 12 <= width - 5 ? "↑↓ select · " : "";
-      const hint = truncateToWidth(count + select + actions, width - 5);
+      const more = selected && historyStatus ? `${historyStatus} · ` : !showOlder && scope === "recent" ? "↓ older · " : "";
+      const select = visibleWidth(more + count + actions) + 12 <= width - 5 ? "↑↓ select · " : "";
+      const hint = truncateToWidth(more + count + select + actions, width - 5);
       rows.push(edge("╰─ ") + dim(hint) + edge(" " + "─".repeat(width - 5 - visibleWidth(hint)) + "╯"));
       return rows;
     },

@@ -9,7 +9,7 @@ export type Thread = {
   exchange?: Exchange;
 };
 
-function text(message: Extract<SessionEntry, {type: "message"}>["message"]) {
+export function text(message: Extract<SessionEntry, {type: "message"}>["message"]) {
   if (message.role !== "user" && message.role !== "assistant") return "";
   return typeof message.content === "string" ? message.content :
     message.content.filter(c => c.type === "text").map(c => c.text).join("\n");
@@ -81,12 +81,14 @@ export function publish(pi: ExtensionAPI, marker: string) {
     flush();
   });
   pi.on("message_start", ({message}) => {
-    if (!current?.exchange) return;
+    if (!current) return;
     partial = "";
     if (message.role !== "user") return;
-    const question = questionText(text(message));
-    if (current.title === "New session") current.title = question.slice(0, 200);
-    current.exchange = {question, answer: "", writing: true};
+    if (current.exchange) {
+      const question = questionText(text(message));
+      if (current.title === "New session") current.title = question.slice(0, 200);
+      current.exchange = {question, answer: "", writing: true};
+    }
     current.modified = Date.now();
     flush();
   });
@@ -102,9 +104,11 @@ export function publish(pi: ExtensionAPI, marker: string) {
     }, 150);
   });
   pi.on("message_end", ({message}) => {
-    if (!current?.exchange || message.role !== "assistant") return;
-    current.exchange.answer = line(text(message).slice(-5000)) || current.exchange.answer;
-    current.exchange.writing = message.stopReason === "toolUse";
+    if (!current || message.role !== "assistant") return;
+    if (current.exchange) {
+      current.exchange.answer = line(text(message).slice(-5000)) || current.exchange.answer;
+      current.exchange.writing = message.stopReason === "toolUse";
+    }
     current.modified = Date.now();
     flush();
   });

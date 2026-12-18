@@ -1,5 +1,6 @@
 import { CustomEditor, type ContextUsage, type ExtensionContext, type Theme, keyHint, keyText, rawKeyHint } from "@earendil-works/pi-coding-agent";
-import { CURSOR_MARKER, Input, type Markdown, type Terminal, type Text, getKeybindings, isKeyRelease, matchesKey, renderFakeCursor, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { CURSOR_MARKER, Input, type Markdown, type Terminal, type Text, getKeybindings, isKeyRelease, isKeyRepeat, matchesKey, renderFakeCursor, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { savedSession } from "../runtime/runs.ts";
 import { line, type Run } from "./format.ts";
 import { preview } from "./preview.ts";
 import { historyRow, sessionList, visibleRows } from "./taskList.ts";
@@ -87,7 +88,7 @@ function highlight(row: string, theme: Theme) {
   return theme.bg("selectedBg",row.replaceAll("\x1b[0m", "\x1b[0m" + bg));
 }
 
-export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: string) => Promise<string>) {
+export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: string) => Promise<string>, stop: (id: string) => void) {
   let list = sessionList([],Date.now());
   let expanded = false;
   let redraw = () => {};
@@ -126,7 +127,21 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
         let sending = false, notice = "", failed = false;
         const input = new Input({ prompt: "" });
         let draftTarget: Run | undefined;
+        let stopTarget: string | undefined;
+        let hintTimer: ReturnType<typeof setTimeout> | undefined;
+        const cancelKeys = keys.getKeys("tui.select.cancel").filter(key => key !== "ctrl+c");
+        const back = cancelKeys.join("/").replace(/^escape$/, "esc") || "esc";
+        const confirm = keys.getKeys("tui.select.confirm").find(key => key !== "ctrl+c") ?? "enter";
         close = () => done();
+
+        function restoreHintsSoon() {
+          hintTimer = setTimeout(() => {
+            hintTimer = undefined;
+            stopTarget = undefined;
+            notice = "";
+            tui.requestRender();
+          },3000);
+        }
 
         async function submit() {
           const run = list.runs[list.selectionIndex];
@@ -154,6 +169,7 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
               void refresh();
             }
             notice = run.result ? "Resumed" : "Steering queued";
+            restoreHintsSoon();
           } catch (e) {
             notice = line(String(e));
             failed = true;
@@ -189,11 +205,39 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
             input.invalidate();
             for (const entry of transcript) entry.invalidate();
           },
-          dispose() { disposed = true; clearInterval(timer); close = undefined; },
+          dispose() { disposed = true; clearInterval(timer); clearTimeout(hintTimer); close = undefined; },
           handleInput(data: string) {
             if (isKeyRelease(data)) return;
-            if (keys.matches(data, "tui.select.cancel")) {
-              if (!sending && input.getValue()) {
+            const run = list.runs[list.selectionIndex];
+            const editing = input.getValue().length > 0;
+            const interrupt = matchesKey(data,"ctrl+c");
+            const pending = stopTarget && stopTarget === run?.id && !run.result;
+            if (interrupt && (pending || isKeyRepeat(data))) return;
+            stopTarget = undefined;
+            if (hintTimer) {
+              clearTimeout(hintTimer);
+              hintTimer = undefined;
+              notice = "";
+            }
+            if (pending && matchesKey(data,confirm)) {
+              try {
+                stop(run.id);
+                void refresh();
+              } catch (e) {
+                notice = line(String(e)); failed = true;
+              }
+              tui.requestRender();
+              return;
+            }
+            if (interrupt && !editing && !sending && run && !run.result) {
+              notice = ""; failed = false;
+              stopTarget = run.id;
+              restoreHintsSoon();
+              tui.requestRender();
+              return;
+            }
+            if (keys.matches(data, "tui.select.cancel") || (!cancelKeys.length && matchesKey(data,"escape"))) {
+              if (pending || (!sending && editing)) {
                 input.setValue(""); notice = ""; failed = false;
                 tui.requestRender();
                 return;
@@ -201,7 +245,6 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
               return done();
             }
             if (sending) return;
-            const editing = input.getValue().length > 0;
             if (!editing && (matchesKey(data,"left") || matchesKey(data,"right"))) {
               notice = ""; failed = false;
               const { runs, selectionIndex } = list;
@@ -215,8 +258,8 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
             else if (keys.matches(data,"tui.select.pageDown")) offset -= height;
             else if (!editing && matchesKey(data,"home")) offset = limit;
             else if (!editing && matchesKey(data,"end")) offset = 0;
-            else {
-              if (!editing) draftTarget = list.runs[list.selectionIndex];
+            else if (!run?.result || savedSession(run)) {
+              if (!editing) draftTarget = run;
               notice = ""; failed = false;
               input.handleInput(data);
             }
@@ -235,20 +278,34 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
             const w = framed ? width : width - 2;
             const action = r.result ? "Resume" : "Steer";
             const rule = "─".repeat(width);
+            const readOnly = r.result && !savedSession(r);
             const editing = !!input.getValue();
             const separator = theme.fg("muted"," · ");
             const left = keys.getKeys("tui.editor.cursorLeft")[0], right = keys.getKeys("tui.editor.cursorRight")[0];
             const edit = left === "left" && right === "right" ? "← →" : [left,right].filter(Boolean).join("/");
             const controls = editing ? rawKeyHint(edit,"edit") : rawKeyHint("← →","task") + separator + rawKeyHint(selectionKeys(),"scroll");
             const enter = editing || rows < 5 ? action.toLowerCase() : "send";
-            const actions = keyHint("tui.input.submit",enter) + separator + keyHint("tui.select.cancel",editing ? "clear" : "back");
-            const hint = width < visibleWidth(controls + actions) + 2 ? actions : split(controls,actions,width);
+            const canStop = !editing && !r.result;
+            const cancel = canStop ? rawKeyHint("ctrl+c","stop") + separator + rawKeyHint(back,"back")
+              : keyHint("tui.select.cancel",editing ? "clear" : "back");
+            const actions = readOnly ? rawKeyHint(back,editing ? "clear" : "back") : keyHint("tui.input.submit",enter) + separator + cancel;
+            let hint = width < visibleWidth(actions) ? cancel : actions;
+            if (readOnly && editing) hint = split(theme.fg("muted",line(input.getValue())),actions,width);
+            else if (visibleWidth(controls + actions) + 2 <= width) hint = split(controls,actions,width);
+            if (canStop && stopTarget === r.id) {
+              hint = theme.fg("warning",confirm + " to stop " + line(r.name));
+              const dismiss = rawKeyHint(back,"cancel");
+              if (visibleWidth(hint + dismiss) + 2 <= width) hint = split(hint,dismiss,width);
+            }
             const position = `${i+1}/${list.runs.length}`;
             const header = [];
             const footer = [];
             if (!framed && rows >= 4) header.push(compactTitle(r,position,theme,width));
             if (rows >= 9) header.push(framed ? "" : theme.fg("dim",rule));
-            if (framed) {
+            if (readOnly) {
+              if (rows >= 5) footer.push(theme.fg("border",rule));
+              footer.push(theme.fg("muted",truncateToWidth("No saved session to resume.",width)));
+            } else if (framed) {
               footer.push(theme.fg("border",rule));
               footer.push(theme.fg("accent","› ") + input.render(width - action.length - 3)[0] + theme.fg("accent"," " + action));
             } else {

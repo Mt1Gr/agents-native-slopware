@@ -2,6 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { MouseRegion, Text } from "@earendil-works/pi-tui";
 import { clean } from "./ui/format.ts";
 import { inventory } from "./runtime/runs.ts";
+import { stop } from "./runtime/tmux.ts";
 import { registerSupervisor } from "./supervisor.ts";
 import { registerTools, root, type UpdateRuns } from "./tools.ts";
 import type { taskPanel } from "./ui/panel.ts";
@@ -75,6 +76,11 @@ export default function subagents(pi: ExtensionAPI) {
       const { steer } = await import("./runtime/steering.ts");
       await steer(run.dir, prompt);
       return run.id;
+    }, id => {
+      const dir = root(ctx);
+      const run = inventory(dir).find(r => r.id === id);
+      if (run && !run.result) stop(run);
+      update(inventory(dir));
     });
   }
   pi.on("session_shutdown", () => {

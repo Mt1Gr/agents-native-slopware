@@ -318,6 +318,82 @@ test("a parent draft arriving during preview gets its cursor only after close", 
   assert.match(pane(),/↓ inspect/);
 });
 
+test("a Ctrl+C-only cancel binding still allows backing out and stopping before the first pulse", async t => {
+  const pi = await sandbox(t,{keybindings:{"tui.select.cancel":"ctrl+c"}});
+  const pane = () => pi.tm("parent","capture-pane","-p");
+  const press = (...keys) => pi.tm("parent","send-keys",...keys);
+  const see = text => until(text,()=>pane().includes(text),6000);
+  const id = randomUUID();
+  const dir = resolve(pi.dir,"tasks",pi.id,id);
+  mkdirSync(dir,{recursive:true});
+  pi.tm("pi-tasks","new-session","-d","-s","startup","cat");
+  save(dir,"job",{id,name:"startup",session:"startup",started:Date.now(),model:"fixture/fake",prompt:"Check build"});
+  await see("Tasks 1 active");
+  press("Down","Enter");
+  await see("Steer  │");
+  press("Escape");
+  await until("back in list",()=>!pane().includes("╭─ startup") && pane().includes("› startup"),3000);
+  press("Enter");
+  await see("Steer  │");
+  press("C-c");
+  await see("esc cancel");
+  press("Escape");
+  await see("ctrl+c stop · esc back");
+  press("C-c","Enter");
+  await see("No saved session");
+  assert.equal((await pi.result({id})).state,"stopped");
+  press("retry","Enter","Home");
+  await see("Check build");
+  assert.doesNotMatch(pane(),/Resume|retry|enter send/);
+  assert.equal(pi.runIds().length,1);
+});
+
+test("the inspector confirms a stop only for the selected live run and keeps it open for resume", async t => {
+  const pi = await sandbox(t);
+  const pane = () => pi.tm("parent","capture-pane","-p");
+  const press = (...keys) => pi.tm("parent","send-keys",...keys);
+  const see = text => until(text,()=>pane().includes(text));
+  pi.start.call("task",{name:"audit",prompt:"Review checkout"});
+  const first = await pi.tool();
+  const audit = JSON.parse(first.input);
+  const child = await pi.input("Review checkout");
+  first.call("task",{name:"logs",prompt:"Check logs"});
+  const second = await pi.tool();
+  const logs = JSON.parse(second.input);
+  await pi.input("Check logs");
+  second.say("Both running.");
+  await see("Tasks 2 active");
+  press("Down","Enter");
+  await see("Steer  │");
+  press("draft");
+  await see("draft");
+  press("C-c");
+  await see("ctrl+c stop");
+  assert.doesNotMatch(pane(),/draft/);
+  press("C-c","C-c");
+  await see("enter to stop audit");
+  press("Right","Enter","C-c");
+  await see("enter to stop logs");
+  await see("ctrl+c stop");
+  press("Enter","C-c");
+  await see("enter to stop logs");
+  press("Escape");
+  await see("ctrl+c stop");
+  press("C-c","Enter");
+  const wake = await pi.wake(logs,"stopped");
+  wake.q.say("Logs stopped.");
+  await see("Resume  │");
+  assert.match(pane(),/logs 2\/2 .*stopped/);
+  assert.doesNotMatch(pane(),/ctrl\+c stop/);
+  child.say("Checkout reviewed.");
+  assert.equal((await pi.result(audit)).state,"completed");
+  press("Continue checking logs","Enter");
+  const resumed = await pi.input("Continue checking logs");
+  assert.match(JSON.stringify(resumed.messages),/Check logs/);
+  resumed.say("Finished checking logs.");
+  await see("Finished checking logs.");
+});
+
 test("inspecting a live child does not block completion or steal editor keys", async t => {
   const pi = await sandbox(t);
   const pane = () => pi.tm("parent","capture-pane","-p","-t","main");
@@ -470,6 +546,34 @@ test("retrying a resume that failed before its first pulse reopens the saved ses
   response.say("Done");
 });
 
+test("a stop confirmation cannot follow a completed task into a parent resume", async t => {
+  const pi = await sandbox(t);
+  const pane = () => pi.tm("parent","capture-pane","-p");
+  const press = (...keys) => pi.tm("parent","send-keys",...keys);
+  const see = text => until(text,()=>pane().includes(text));
+  pi.start.call("task",{name:"audit",prompt:"First pass"});
+  const parent = await pi.tool();
+  const original = JSON.parse(parent.input);
+  const first = await pi.input("First pass");
+  await see("Tasks 1 active");
+  press("Down","Enter");
+  await see("ctrl+c stop");
+  press("C-c");
+  await see("enter to stop audit");
+  first.say("First pass complete.");
+  await pi.result(original);
+  parent.call("task",{resume:original.id,prompt:"Second pass"});
+  const response = await pi.tool();
+  const replacement = JSON.parse(response.input);
+  await see("ctrl+c stop");
+  press("Enter","C-c");
+  await see("enter to stop audit");
+  press("Escape");
+  (await pi.input("Second pass")).say("Second pass complete.");
+  assert.equal((await pi.result(replacement)).state,"completed");
+  response.say("Done");
+});
+
 test("a parent resume requires confirmation before a saved draft steers the new run", async t => {
   const pi = await sandbox(t);
   const pane = () => pi.tm("parent","capture-pane","-p","-t","main");
@@ -519,6 +623,10 @@ test("a draft cannot switch targets or silently resume a newly finished task", a
   await see("f5 view · f6 back");
   press("F5");
   await see("Steer  │");
+  press("C-c");
+  await see("f5 to stop race");
+  press("F6");
+  await see("ctrl+c stop · f6 back");
   press("recheck","Left","!");
   await see("f7 steer · f6 clear");
   child.say("Finished during typing.");

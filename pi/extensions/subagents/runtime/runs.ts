@@ -42,6 +42,11 @@ export function sessionFile(run: Run) {
   return run.pulse?.file ?? run.resume;
 }
 
+export function savedSession(run: Run) {
+  const file = sessionFile(run);
+  return file && existsSync(file) ? file : undefined;
+}
+
 export function summary(run: Run) {
   const { id, name, model, session, pulse, result, attention } = run;
   return { id, name, model: pulse?.model ?? model, session, childId: pulse?.childId,

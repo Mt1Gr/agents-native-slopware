@@ -60,6 +60,7 @@ preview does not attach to or resize the child.
 | Earlier in this session | Enter / Esc | Expand and select the first older session / collapse history. |
 | Task list | Enter | Open the selected session. |
 | Live inspector | Type, Enter | Steer this child at the next turn boundary. |
+| Live inspector, empty input | Ctrl+C, then Enter within 3 seconds | Stop only the displayed run. Esc cancels confirmation. |
 | Saved inspector | Type, Enter | Resume the saved session with a follow-up. |
 | Inspector | ← / → | Switch sessions when the input is empty, otherwise edit your message. |
 | Inspector | ↑ / ↓, PgUp / PgDn | Scroll the preview. With no draft, Home / End jump to the beginning / tail. |
@@ -68,7 +69,14 @@ preview does not attach to or resize the child.
 
 The list and inspector follow Pi’s selection, submit and cancel bindings.
 The empty-prompt shortcut follows `tui.editor.cursorDown` (default ↓).
-The ← / → shortcuts to switch tasks stay fixed.
+The ← / → shortcuts to switch tasks and Ctrl+C to request a stop stay fixed.
+With a draft, Ctrl+C clears it by default. The inspector uses Pi’s first
+confirm key other than Ctrl+C (fallback Enter). If Ctrl+C is your only cancel
+key, Esc still backs out of the inspector. Switching tasks cancels a pending stop.
+
+Stopping ends the child's tmux session and leaves the inspector open.
+It does not undo changes to files. If the child stopped before Pi saved its
+session, the inspector shows a read-only preview instead of offering Resume.
 
 Live steering uses Pi’s native steering queue through the task bridge, not
 shell keystrokes. “Steering queued” means the child bridge accepted the

@@ -3,7 +3,7 @@ import type { Static } from "typebox";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inventory, sessionFile, summary } from "./runtime/runs.ts";
+import { inventory, savedSession, summary } from "./runtime/runs.ts";
 import { launch } from "./runtime/tmux.ts";
 import { root, type taskParams, type UpdateRuns } from "./tools.ts";
 
@@ -16,8 +16,8 @@ export function startTask(ctx: ExtensionContext, p: Static<typeof taskParams>, a
   const live = runs.filter(r => !r.result);
   if (live.length >= 4) throw Error("Four tasks active; wait for a slot.");
   const prior = runs.find(r => r.id === p.resume);
-  const resume = prior && sessionFile(prior);
-  if (p.resume !== undefined && (!prior?.result || !resume || !existsSync(resume)))
+  const resume = prior && savedSession(prior);
+  if (p.resume !== undefined && (!prior?.result || !resume))
     throw Error("Resume requires a finished run with a saved session.");
   if (prior && (p.context || p.cwd)) throw Error("Resume uses the saved context and cwd.");
   if (resume && live.some(r => r.resume === resume || r.pulse?.file === resume))

@@ -225,7 +225,7 @@ test("a narrow summary keeps a running child visible and counts path aliases onc
   const wide = await s.see(/review-provision running/,"running-wide");
   assert.match(wide,/▸ Wrote review_report\.json\n   ├─ ▸ review-provision running/);
   s.resize(36);
-  const narrow = await s.see(/─{36}/,"running-narrow");
+  const narrow = await s.see(/^── Tasks 1 active ─{6} ↓ inspect ─$/m,"running-narrow");
   assert.match(narrow,/▸ Wrote review_report\.json\n   ├─ ▸ review-provision running/);
   review.say("Reviewed.");
   running.call("task_status",{action:"wait-all",ids:[JSON.parse(started.input).id]});
@@ -520,7 +520,7 @@ test("a tall result keeps its disclosure visible and closes back to the list", a
   s.request.call("bash",{command:"seq 1 100; exit 7"});
   (await s.pi.tool()).call("bash",{command:"echo next"});
   (await s.pi.tool()).say("Finished commands.");
-  await s.see(/Finished commands\.\n\n─{82}\n\n─{82}/);
+  await s.see(/▸ 1 failed · 2 commands\n Finished commands\.\n{2,3}─{82}\n\n─{82}/);
   s.click(/▸ 1 failed/);
   await s.see(/▸ ✗ exit 7/);
   s.click(/▸ ✗ exit 7/);

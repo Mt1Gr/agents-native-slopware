@@ -8,6 +8,7 @@
   },
   "pi": {
     "extensions": ["./pi/extensions"],
+    "prompts": ["./pi/prompts"],
     "skills": ["./skills", "./node_modules/pi-intercom/skills"]
   },
   "scripts": {

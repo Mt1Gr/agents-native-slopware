@@ -7,6 +7,7 @@
   "type": "module",
   "pi": {
     "extensions": ["./extensions"],
+    "prompts": ["./prompts"],
     "skills": ["../skills", "../node_modules/pi-intercom/skills"]
   },
   "scripts": {

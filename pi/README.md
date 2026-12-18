@@ -1,6 +1,6 @@
-# Pi extensions and skills
+# Pi extensions, prompts, and skills
 
-Install fifteen Pi extensions and seven skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
+Install fifteen Pi extensions, two prompt templates, and seven skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
 
 ## Prerequisites
 
@@ -20,7 +20,7 @@ For the features you use:
 pi install git:github.com/Mt1Gr/agents-native-slopware
 ```
 
-All extensions and skills start enabled. Run `pi config` to disable any you don't want, then run `/reload` in an open Pi session.
+All extensions, prompts, and skills start enabled. Run `pi config` to disable any you don't want, then run `/reload` in an open Pi session.
 
 Intercom connects local Pi sessions. Incoming messages can start a model turn by default. If you already installed `npm:pi-intercom`, disable one copy in `pi config` before reloading.
 
@@ -36,6 +36,7 @@ To load only Pi Web from the first launch, add this entry to the `packages` arra
 {
   "source": "git:github.com/Mt1Gr/agents-native-slopware",
   "extensions": ["pi/extensions/web/index.ts"],
+  "prompts": [],
   "skills": []
 }
 ```
@@ -120,6 +121,11 @@ Other terminals, including nested tmux and screen sessions, keep the OSC 777 fal
 
 To control only the reply previews, use `PI_NOTIFY=always pi` to keep them alongside status reports or `PI_NOTIFY=never pi` to turn them off. Detached children never send previews.
 
+## Prompt templates
+
+- Run [`/proof`](prompts/proof.md) after a change to ask for evidence that it works.
+- Run [`/fix-cr-findings`](prompts/fix-cr-findings.md) after a code review to fix and verify confirmed issues users can encounter.
+
 ## Skills
 
 In Pi’s interactive editor, type `$gh` and press Tab or Enter to insert `$github`. Try `$github check CI` or `check CI with $github`. Use one distinct skill per prompt. To write a literal name, escape it (`\$github`) or put it in backticks.
@@ -157,7 +163,7 @@ Run `BROWSER_LIVE=1 npm run test:install` to also download Chromium, exercise th
 Amp runs `.agents/setup` for fresh orbs to install the locked npm dependencies
 and tmux if missing. It puts the workspace's `pi` on `PATH` and registers this
 checkout as a Pi package for the orb user. Start `pi` and use `/reload` after
-editing extensions or skills.
+editing extensions, prompts, or skills.
 
 Run `pi --no-session` for a fresh conversation without saving its history.
 It still shares settings and workspace files. Use regular `pi` to debug

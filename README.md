@@ -26,7 +26,7 @@ Keep `mise` and `uv` side by side so their cross-references resolve. The Pi bund
 
 | Agent | What's included |
 | --- | --- |
-| [Pi](pi/README.md) | [Fifteen extensions](pi/README.md#extensions), the six shared skills, and the [Pi Intercom skill](pi/README.md#skills). |
+| [Pi](pi/README.md) | [Fifteen extensions](pi/README.md#extensions), [two prompt templates](pi/README.md#prompt-templates), the six shared skills, and the [Pi Intercom skill](pi/README.md#skills). |
 
 ## Install the Pi bundle
 
@@ -46,7 +46,7 @@ From the repository root, run `npm ci --ignore-scripts` once, then `npm test` to
 
 Create a top-level directory alongside `pi/` and link its README above. Keep its resources, dependencies, and tests together. Add npm packages to the root `workspaces` list explicitly and update the shared lockfile.
 
-Pi installs from the repository root. Its `pi` manifest loads `pi/extensions`, `skills`, and the skill bundled with `pi-intercom`, but npm also installs production dependencies from other registered workspaces. Check that impact before adding a workspace and run `npm run test:install` against the committed changes.
+Pi installs from the repository root. Its `pi` manifest loads `pi/extensions`, `pi/prompts`, `skills`, and the skill bundled with `pi-intercom`, but npm also installs production dependencies from other registered workspaces. Check that impact before adding a workspace and run `npm run test:install` against the committed changes.
 
 ## Credits and license
 

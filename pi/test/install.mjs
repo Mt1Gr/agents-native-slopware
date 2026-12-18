@@ -42,7 +42,7 @@ async function verifyCLI(t, root, names) {
   await until("web providers", () => pane().includes("Pi Web — no API keys"));
 }
 
-test("Pi installs the Git package and loads its extensions and skills", async (t) => {
+test("Pi installs the Git package and loads its extensions, prompts, and skills", async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), "pi-install-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const agentDir = join(cwd, "agent");
@@ -92,6 +92,7 @@ test("Pi installs the Git package and loads its extensions and skills", async (t
   assert.equal(notifications.length, 1);
   assert.match(notifications[0][0], /Claude Code is not installed/);
   assert.equal(notifications[0][1], "error");
+  assert.deepEqual(loader.getPrompts().prompts.map((p) => p.name).sort(), ["fix-cr-findings", "proof"]);
   assert.deepEqual(loader.getSkills().skills.map((s) => s.name).sort(), ["browsing-web", "commit", "github", "mise", "pi-intercom", "review", "uv"]);
   const browser = extensions.find(e => e.tools.has("browser"));
   assert.ok(browser);
@@ -101,7 +102,7 @@ test("Pi installs the Git package and loads its extensions and skills", async (t
   }
 
   await writeFile(join(agentDir, "settings.json"), JSON.stringify({ packages: [
-    { source: `git:${source}`, extensions: ["pi/extensions/schedule/index.ts"], skills: [] },
+    { source: `git:${source}`, extensions: ["pi/extensions/schedule/index.ts"], prompts: [], skills: [] },
   ] }));
   const filtered = new DefaultResourceLoader({ cwd, agentDir });
   await filtered.reload();
@@ -110,5 +111,6 @@ test("Pi installs the Git package and loads its extensions and skills", async (t
   assert.equal(alone.extensions.length, 1);
   assert.ok(alone.extensions[0].commands.has("schedules"));
   assert.ok(alone.extensions[0].tools.has("schedule"));
+  assert.deepEqual(filtered.getPrompts().prompts, []);
   assert.deepEqual(filtered.getSkills().skills, []);
 });

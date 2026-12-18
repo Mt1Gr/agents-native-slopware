@@ -35,8 +35,7 @@ task, acknowledging its result in the parent, or leaving the session clears its 
 ## Inspect and steer children from the keyboard
 
 The editor’s bottom border shows the active task count and any warnings,
-or the recent count when all tasks finish. With Prompt Box, these appear
-in the top-left border beside the inspect shortcut. Press ↓ at an empty prompt to
+or the recent count when all tasks finish. Press ↓ at an empty prompt to
 lift the editor and list tasks below it. The border shows your position
 and navigation keys. Esc closes the list and restores the prompt.
 

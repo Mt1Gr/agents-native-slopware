@@ -405,13 +405,13 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
       const hint = list.selected ? theme.fg("muted",navigationHint(room-visibleWidth(label)-3)) : inspectHint();
       return { label, hint: viewing ? "" : hint };
     }
-    // Prompt Box owns both borders. Other editors can still use Pi's stock bottom border.
     let restoreBorder: (() => void) | undefined;
     function decorate(editor?: CustomEditor) {
       if (editor === decorated) return;
       restoreBorder?.();
       if (!editor) return;
       const original = CustomEditor.prototype["renderBottomBorder"];
+      if (!original || editor["renderBottomBorder"] !== original) return;
       const border = (width: number, hidden: number) => {
         // Keep Pi's own scroll indicator in place of the shortcut.
         const reserve = hidden ? visibleWidth(`─ ↓ ${hidden} more ─`) : 1;
@@ -424,19 +424,10 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
         if (hidden || viewing || rule < 1) return left + original.call(editor,remaining,hidden);
         return left + editor.borderColor("─".repeat(rule) + " ") + hint + editor.borderColor(" ─");
       };
-      let clear: () => void;
-      if ("setTaskSummary" in editor && typeof editor.setTaskSummary === "function") {
-        clear = editor.setTaskSummary({ label: taskLabel, border });
-      } else {
-        if (!original || editor["renderBottomBorder"] !== original) return;
-        editor["renderBottomBorder"] = border;
-        clear = () => {
-          if (editor["renderBottomBorder"] === border) editor["renderBottomBorder"] = original;
-        };
-      }
+      editor["renderBottomBorder"] = border;
       decorated = editor;
       restoreBorder = () => {
-        clear();
+        if (editor["renderBottomBorder"] === border) editor["renderBottomBorder"] = original;
         decorated = undefined;
         restoreBorder = undefined;
       };

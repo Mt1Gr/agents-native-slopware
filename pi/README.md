@@ -41,9 +41,7 @@ To load only Pi Web from the first launch, add this entry to the `packages` arra
 }
 ```
 
-Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `claude-code`, `intercom`, `notify`, `project-path`, `prompt-box`, `schedule`, `side`, `skill-picker`, `subagents`, `thinking-arrows`, `thread-picker`, or `tool-preview`.
-
-Prompt Box and Project Path work independently. Use `pi/extensions/prompt-box/index.ts` alone for the rounded editor with Pi’s plain working directory, or `pi/extensions/project-path/index.ts` alone for a clickable path on Pi’s standard fullscreen editor. Enable both for a clickable path on the rounded box.
+Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `claude-code`, `intercom`, `notify`, `project-path`, `schedule`, `side`, `skill-picker`, `subagents`, `thinking-arrows`, `thread-picker`, or `tool-preview`.
 
 For Browser with its companion skill, replace `web` with `browser` and set `"skills": ["skills/browsing-web/SKILL.md"]`.
 
@@ -95,8 +93,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | [Schedule](docs/schedule/README.md) | Schedule a future prompt in the original saved session. Run `/schedules setup` to enable the Linux user service. |
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
 | [Browser](docs/browser/README.md) | Interact with a site in headless Chromium. Say “show me” to take over or “let me watch you work” to follow along. |
-| Project Path | Click the underlined project name or branch to toggle the working directory. Long paths wrap below the prompt when needed. The label appears on the top border in fullscreen Pi and Omarchy, or the bottom border with Prompt Box. |
-| Prompt Box | Rounds the fullscreen prompt and puts the model and thinking level above the draft, with context usage and the working directory below. Enable Project Path for a clickable project label. Prompt Box leaves custom editors and footers such as Omarchy alone. |
+| Project Path | Click the underlined project name or branch on the top border in fullscreen Pi and Omarchy to toggle the working directory. Long paths wrap below the prompt when needed. |
 | Skill Picker | Type `$` to browse loaded skills. Keeps skills out of `/` suggestions without changing Pi settings. |
 | Thinking Arrows | Change thinking effort with Shift+↑ or Shift+↓. Save the default with Ctrl+S. |
 | Notify | Show up to 200 characters of the final reply in a desktop notification unless terminal status takes over. |

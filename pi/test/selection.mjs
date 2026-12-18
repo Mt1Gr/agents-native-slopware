@@ -17,16 +17,15 @@ const nodeOnly = new Set([
 // together are leaves: running a picker test doesn't mean its dependencies changed.
 const consumers = {
   "auto-rename": [], browser: [], "claude-code": [], intercom: [], notify: [], schedule: [],
-  "prompt-box": [], "project-path": ["thread-picker"], side: ["skill-picker", "thread-picker"],
+  "project-path": ["thread-picker"], side: ["skill-picker", "thread-picker"],
   "skill-picker": [], subagents: ["tool-preview"], "thinking-arrows": [], "thread-picker": [],
   "tool-preview": ["thread-picker", "intercom"], web: [],
 };
 const integrations = {
   browser: ["tool-preview/scenarios"], web: ["tool-preview/scenarios"],
   intercom: ["subagents/behavior", "tool-preview/scenarios"], notify: ["subagents/status"],
-  "prompt-box": ["project-path/integration", "thread-picker/integration"],
   "project-path": ["side/popup"], "skill-picker": ["side/popup", "thread-picker/integration"],
-  "thread-picker": ["side/popup"], subagents: ["notify", "project-path", "prompt-box", "thinking-arrows"],
+  "thread-picker": ["side/popup"], subagents: ["notify", "project-path", "thinking-arrows"],
 };
 
 export function select(paths) {

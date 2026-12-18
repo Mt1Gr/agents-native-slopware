@@ -4,12 +4,6 @@ import { restorePromptHistory } from "../../editor-history.ts";
 import { projectLabel } from "./label.ts";
 
 export default function projectPath(pi: ExtensionAPI) {
-  let hosted = false;
-  pi.events.on("prompt-box:project-path", register => {
-    if (typeof register !== "function") return;
-    register(projectLabel);
-    hosted = true;
-  });
   // Wait until all session_start handlers have installed their editors, in either load order.
   pi.on("resources_discover", async ({ reason }, ctx) => {
     if (ctx.mode !== "tui") return;
@@ -23,7 +17,7 @@ export default function projectPath(pi: ExtensionAPI) {
     const omarchy = terminal.children.some(c => c instanceof Container &&
       c.children.some(child => child instanceof CustomEditor && child.constructor.name === "PlaceEditor"));
     if (omarchy && terminal.mode !== "fullscreen") return;
-    if (!omarchy && (hosted || ctx.ui.getEditorComponent())) return;
+    if (!omarchy && ctx.ui.getEditorComponent()) return;
 
     // Pi mounts the footer last. Omarchy already moved the path out of its stats row.
     const dock = terminal.children.at(-1);

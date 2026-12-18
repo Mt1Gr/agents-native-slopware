@@ -75,7 +75,7 @@ test("@@ puts open Pi sessions before history and inserts references without sen
 
 test("@@ follows the selected live exchange without moving the selection or sending preview text", async t => {
   const pi = await sandbox(t, { subagents: false, settings: {tuiMode: "fullscreen"}, prompt: "Parent draft",
-    extensions: ["thread-picker", "project-path", "prompt-box"].map(name => resolve(import.meta.dirname, `../../extensions/${name}/index.ts`)),
+    extensions: ["thread-picker", "project-path"].map(name => resolve(import.meta.dirname, `../../extensions/${name}/index.ts`)),
   });
   const tm = (...args) => pi.tm("parent", ...args);
   const keys = (...args) => tm("send-keys", "-t", "main", ...args);
@@ -125,7 +125,7 @@ test("@@ follows the selected live exchange without moving the selection or send
   await see("F2 preview");
   assert.doesNotMatch(pane(), /First chunk/);
   keys("Escape");
-  await until("draft restored", () => !pane().includes("Mention thread") && /^│ Compare +│$/m.test(pane()));
+  await until("draft restored", () => !pane().includes("Mention thread") && /^ *Compare *$/m.test(pane()));
   keys("@@");
   await see("› ● Deploy");
   assert.match(pane(), /F2 preview/);

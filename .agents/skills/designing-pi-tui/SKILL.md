@@ -67,6 +67,10 @@ Inspect relevant states and constraints:
 
 Check for visual noise, wasted space, clipping, flicker, unstable layouts and unnecessary interaction steps. Compare the result against the selected design and native Pi conventions. Iterate until it holds up in use.
 
+## Include a full-screen terminal preview
+
+For each new or changed UI component, run Pi in a terminal that fills the screen and include an uncropped screenshot of the entire terminal in the final reply. Show the component with realistic content and the surrounding Pi interface so reviewers can judge its size, placement and readability. Use close-ups only as supplements.
+
 ## Show the finished experience
 
 Before shipping, provide both real screenshots and recordings captured from the working Pi TUI.

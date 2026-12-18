@@ -50,6 +50,7 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
   editor.render = withoutCursor;
   const all: Threads = new Map();
   let matches: Thread[] = [], live: Threads = new Map();
+  let projectWidth = 0, branchWidth = 0;
   let index = 0, start = 0, page = 1, step = 1, toggleX = 0, listWidth = 0;
   let peek = false, closed = false;
   let historyStatus = "Loading threads…";
@@ -67,6 +68,12 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
     if (editor.render === withoutCursor) editor.render = render;
     overlay.hide();
   }
+  // Measure once across sessions so columns stay put during search and scrolling.
+  function add(t: Thread) {
+    all.set(t.id, t);
+    projectWidth = Math.max(projectWidth, visibleWidth(t.project));
+    branchWidth = Math.max(branchWidth, visibleWidth(t.branch || ""));
+  }
   function filter(selectedId?: string) {
     matches = fuzzyFilter([...all.values()], search.getValue(), t => `${t.title} ${t.project} ${t.branch || ""} ${t.id}`);
     matches.sort((a, b) => Number(live.has(b.id)) - Number(live.has(a.id)));
@@ -83,7 +90,7 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
       if (previous && peer.title === "New session") peer.title = previous.title;
       if (!live.has(peer.id) || previous?.title !== peer.title) changed = true;
       if (previous) Object.assign(previous, peer);
-      else all.set(peer.id, peer);
+      else add(peer);
     }
     if (saved && peers.has(saved.id)) saved = undefined;
     live = peers;
@@ -100,7 +107,7 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
     if (closed) return;
     for (const t of past) {
       const existing = all.get(t.id);
-      if (!existing) all.set(t.id, {...t});
+      if (!existing) add({...t});
       else if (existing.title === "New session") existing.title = t.title;
     }
     historyStatus = "";
@@ -160,7 +167,12 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
       const height = Math.max(2, Math.min(16, tui.terminal.rows - 8));
       const right = split ? Math.floor(inner * .4) : solo ? inner : 0;
       listWidth = solo ? 0 : split ? inner - right - 3 : inner;
-      step = listWidth < 58 && height >= 2 ? 2 : 1;
+      // Reserve the marker, two column gaps and age before sharing the remaining cells.
+      const available = listWidth - 13;
+      const metadata = Math.max(0, available - Math.max(24, Math.floor(available * .4)));
+      const project = Math.min(projectWidth, Math.max(Math.floor(metadata * .4), metadata - branchWidth));
+      const branch = Math.min(branchWidth, metadata - project);
+      step = listWidth < 58 || (listWidth < 100 && projectWidth + branchWidth > metadata) ? 2 : 1;
       page = Math.max(1, Math.floor(height / step));
       start = Math.max(0, Math.min(start, index, matches.length - page), index - page + 1);
       const selected = matches[index];
@@ -175,9 +187,9 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
         const active = start + offset === index;
         const mark = (active ? accent("› ") : "  ") + (live.has(t.id) ? accent("● ") : dim("○ "));
         const time = dim(age(t.modified).padStart(5));
-        const project = step === 2 ? dim([t.project, t.branch].filter(Boolean).join(" · ")) : column(t.project, 13) + dim(column(t.branch || "", 12));
-        const name = mark + column(t.title, Math.max(1, listWidth - (step === 2 ? 9 : 36)));
-        const lines = step === 2 ? [name + time, "    " + project] : [name + "  " + project + time];
+        const lines = step === 2
+          ? [mark + column(t.title, listWidth - 9) + time, "    " + t.project + (t.branch ? dim(" · " + t.branch) : "")]
+          : [mark + column(t.title, available - project - branch) + "  " + column(t.project, project) + "  " + dim(column(t.branch || "", branch)) + time];
         for (const text of lines) {
           const row = column(text, listWidth);
           list.push(active ? theme.bg("selectedBg", row) : row);
@@ -200,6 +212,13 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
       rows.push(edge("╰─ ") + dim(hint) + edge(" " + "─".repeat(width - 5 - visibleWidth(hint)) + "╯"));
       return rows;
     },
-  }, {width: "100%", maxHeight: "100%", margin: {top: 1, bottom: 1}});
+  }, {
+    get width() {
+      // Keep about 60 cells for titles when the checkout names are short.
+      const list = Math.min(140, 80 + projectWidth + branchWidth);
+      return wide() && preference.preview ? Math.ceil(list / .6) : list;
+    },
+    maxHeight: "100%", margin: {top: 1, bottom: 1},
+  });
   return close;
 }

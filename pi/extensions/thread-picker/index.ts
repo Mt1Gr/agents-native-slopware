@@ -77,7 +77,7 @@ export default function threadPicker(pi: ExtensionAPI) {
     await mkdir(dir, { recursive: true, mode: 0o700 }).catch(() => {});
     start(thread, branch);
 
-    const preference = { preview: true };
+    const preference = { preview: false };
     ctx.ui.setWidget("thread-picker", (tui, theme) => {
       let close: (() => void) | undefined;
       const unsubscribe = ctx.ui.onTerminalInput(data => {

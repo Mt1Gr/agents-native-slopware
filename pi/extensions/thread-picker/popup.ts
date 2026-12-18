@@ -56,7 +56,13 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
     return composite.call(screen, base, width, height);
   }
   screen["compositeOverlays"] = backdrop;
-  const since = Date.now() - 86_400_000;
+  const today = new Date(Date.now());
+  const monday = today.getDay() === 1;
+  const since = monday
+    ? new Date(today.getFullYear(), today.getMonth(), today.getDate() - 3).getTime()
+    : today.getTime() - 86_400_000;
+  const emptyRecent = monday ? "No threads since Friday" : "No threads in the last 24h";
+  const olderLabel = monday ? "  ↓ Show threads before Friday" : "  ↓ Show threads older than 24h";
   const recentScan = new AbortController();
   let scope: "recent" | "expanding" | "all" = "recent";
   const all: Threads = new Map();
@@ -251,11 +257,10 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
       const heading = solo && selected && height >= 6 ? [accent(selected.title)] : [];
       if (solo && selected && height >= 9) heading.push(dim([selected.project, selected.branch, age(selected.modified)].filter(Boolean).join(" · ")), "");
       const details = right && selected ? [...heading, ...detail(selected, right, height - heading.length)] : [];
-      if (!selected) (solo ? details : list).push(dim(historyStatus || (scope === "recent" ? "No threads in the last 24h" : all.size ? "No matching threads" : "No other sessions")));
+      if (!selected) (solo ? details : list).push(dim(historyStatus || (scope === "recent" ? emptyRecent : all.size ? "No matching threads" : "No other sessions")));
       if (showOlder) {
         olderRow = rows.length + list.length;
-        const label = "  ↓ Show threads older than 24h";
-        list.push(theme.fg("dim", listWidth >= label.length ? label : "  ↓ Older"));
+        list.push(theme.fg("dim", listWidth >= olderLabel.length ? olderLabel : "  ↓ Older"));
       }
       for (let i = 0; i < height; i++) {
         const left = solo ? "" : column(list[i] || "", listWidth);

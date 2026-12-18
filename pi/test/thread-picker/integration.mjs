@@ -8,9 +8,16 @@ import { setTimeout as wait } from "node:timers/promises";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 
-test("@@ opens on the last 24 hours and scrolls into older previews", async t => {
+const tuesday = "2025-04-01T18:00:00+02:00";
+const monday = "2025-03-31T18:00:00+02:00";
+const picker = [resolve(import.meta.dirname, "clock.ts"), resolve(import.meta.dirname, "../../extensions/thread-picker")];
+
+for (const now of [tuesday, monday]) test(`@@ scrolls from recent threads into older previews on ${now}`, async t => {
+  const friday = now === monday;
+  const cutoff = friday ? Date.parse("2025-03-28T00:00:00+01:00") : Date.parse(now) - 86_400_000;
+  const hint = friday ? "↓ Show threads before Friday" : "↓ Show threads older than 24h";
   const pi = await sandbox(t, {subagents: false, prompt: "Review deployment", settings: {tuiMode: "fullscreen"},
-    extensions: [resolve(import.meta.dirname, "../../extensions/thread-picker")],
+    extensions: picker, env: {TZ: "Europe/Warsaw", PI_TEST_NOW: now},
   });
   const tm = (...args) => pi.tm("parent", ...args);
   const keys = (...args) => tm("send-keys", "-t", "main", ...args);
@@ -21,14 +28,13 @@ test("@@ opens on the last 24 hours and scrolls into older previews", async t =>
   await until("ready", () => pane().includes("Ready."));
   const original = await until("prompt", prompt);
   keys("@@");
-  await until("empty recent history", () => pane().includes("No threads in the last 24h"));
-  assert.match(pane(), /↓ Show threads older than 24h/);
+  await until("empty recent history", () => pane().includes(friday ? "No threads since Friday" : "No threads in the last 24h"));
+  assert.ok(pane().includes(hint));
   keys("Escape");
   await until("back to transcript", () => !pane().includes("Mention thread"));
   assert.equal(prompt(), original);
-  for (const [minutes, title] of [[5, "Staging"], [1439, "Current rollout"], [1441, "Prior rollout"], [3000, "Archive"]]) {
+  for (const [timestamp, title] of [[Date.parse(now) - 300_000, "Staging"], [friday ? cutoff : cutoff + 60_000, "Current rollout"], [cutoff - 60_000, "Prior rollout"], [cutoff - 86_400_000, "Archive"]]) {
     const session = SessionManager.create(pi.dir, join(pi.dir, "sessions", "saved"));
-    const timestamp = Date.now() - minutes * 60_000;
     session.appendMessage({role: "user", content: title, timestamp});
     session.appendMessage({role: "assistant", content: [{type: "text", text: `${title} complete`}], timestamp});
   }
@@ -39,13 +45,14 @@ test("@@ opens on the last 24 hours and scrolls into older previews", async t =>
   keys("@@");
   await until("recent only", () => /› ○ Staging|Could not load history/.test(pane()));
   assert.match(pane(), /› ○ Staging/);
-  assert.match(pane(), /Current rollout.*↓ Show threads older than 24h/s);
+  assert.match(pane(), /Current rollout.*↓ Show threads/s);
+  assert.ok(pane().includes(hint));
   assert.doesNotMatch(pane(), /Prior rollout|Archive/);
   assert.ok(prompt());
   assert.notEqual(prompt(), original);
   keys("F2", "Down", "Down");
   await until("older preview", () => pane().includes("Prior rollout complete"));
-  assert.doesNotMatch(pane(), /Show threads older/);
+  assert.ok(!pane().includes(hint));
   assert.match(pane(), /Current rollout.*› ○ Prior rollout.*Archive/s);
   keys("-l", "\x1b[<65;40;20M"); // Wheel down over the list.
   await until("scroll preview", () => pane().includes("Archive complete"));
@@ -61,14 +68,14 @@ test("@@ opens on the last 24 hours and scrolls into older previews", async t =>
   await until("search dismissed before resizing", () => !pane().includes("Mention thread"));
   tm("resize-window", "-t", "main", "-x", "44", "-y", "12");
   keys("@@");
-  await until("hint on a full compact page", () => /Staging.*↓ Show threads older than 24h/s.test(pane()));
+  await until("hint on a full compact page", () => pane().includes("Staging") && pane().includes(hint));
   assert.doesNotMatch(pane(), /Current rollout/);
   keys("-l", "\x1b[<0;10;8M\x1b[<0;10;8m"); // Click the hint below the two-line result.
   await until("jump past recent threads", () => pane().includes("› ○ Prior rollout"));
 });
 
 test("@@ tracks new activity in a --no-session peer without saving its messages", async t => {
-  const pi = await sandbox(t, {subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/thread-picker")]});
+  const pi = await sandbox(t, {subagents: false, extensions: picker, env: {TZ: "Europe/Warsaw", PI_TEST_NOW: tuesday}});
   const tm = (...args) => pi.tm("parent", ...args);
   const pane = () => tm("capture-pane", "-p", "-t", "main");
   pi.start.say("Ready.");
@@ -78,7 +85,7 @@ test("@@ tracks new activity in a --no-session peer without saving its messages"
   await until("peer ready", () => tm("capture-pane", "-p", "-t", "peer").includes("First reply"));
   const marker = join(pi.dir, "thread-picker", tm("display-message", "-p", "-t", "peer", "#{pane_pid}"));
   const snapshot = () => JSON.parse(readFileSync(marker, "utf8"));
-  writeFileSync(marker, JSON.stringify({...snapshot(), modified: Date.now() - 25 * 3600_000}));
+  writeFileSync(marker, JSON.stringify({...snapshot(), modified: Date.parse(tuesday) - 25 * 3600_000}));
   tm("send-keys", "-t", "main", "@@");
   await until("idle peer hidden", () => pane().includes("No threads in the last 24h"));
   tm("send-keys", "-t", "peer", "Private prompt", "Enter");

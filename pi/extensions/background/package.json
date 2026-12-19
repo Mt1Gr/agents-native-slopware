@@ -1,0 +1,19 @@
+{
+  "name": "@agents-native-slopware/background",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "pi": { "extensions": ["./index.ts"] },
+  "engines": { "node": ">=22.19.0" },
+  "dependencies": {
+    "@earendil-works/chord": "1.10.0",
+    "@earendil-works/pi-ai": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-durable": "1.10.0",
+    "@earendil-works/pi-schema": "1.10.0"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  }
+}

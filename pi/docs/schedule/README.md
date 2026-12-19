@@ -1,24 +1,44 @@
-# Pi Schedule
+# Pi Schedule and Background
 
-Send one future prompt to the same saved, interactive Pi session. Pi uses its current model, tools and credentials. The scheduler never opens a second agent or writes the transcript.
+Schedule sends a future prompt to the same saved Pi session. Background runs independent Pi Durable agents even after you close Pi. Enable both to start an independent agent later. They share one Linux user service.
 
-## Install Schedule alone
+## Install either extension or both
 
 Use Linux with Pi 1.10+, Node 22.19+, Git, `flock` and a working `systemctl --user`. Add this object to `packages` in `~/.pi/agent/settings.json`:
 
 ```json
 {
   "source": "git:github.com/Mt1Gr/agents-native-slopware",
-  "extensions": ["pi/extensions/schedule/index.ts"],
+  "extensions": ["pi/extensions/schedule/index.ts", "pi/extensions/background/index.ts"],
   "skills": []
 }
 ```
 
-Already using the bundle? Keep it. No sibling extension, Intercom, tmux or additional model account is required. Loading Schedule installs no service. Start Pi and run `/schedules setup`. Review the paths and confirm. Repeat setup to repair the unit. Reload other open sessions with `/reload`.
+Already using the bundle? Keep it. Otherwise remove either path above if you only want one extension. Loading an extension installs no service. Run `/schedules setup` for reminders or `/background setup` for immediate agents. For delayed agents, load both and choose **Enable both** from either command. Review the paths before confirming. Reload other open sessions with `/reload`.
 
 Even with standalone Pi, `node` must be on Pi's `PATH` during setup. Setup saves the absolute Node executable path so systemd doesn't need to load your shell or version manager. If an older unit starts `pi` instead of `node`, run `systemctl --user disable --now pi-schedule` to prevent unintended model requests. After updating, run `/reload` and `/schedules setup` to replace and re-enable the unit.
 
 If setup fails, check `systemctl --user status pi-schedule` and `journalctl --user -u pi-schedule`. Run setup in a normal login session with a user bus. Schedule never enables lingering. The user manager may stop at logout.
+
+## Delegate independent work
+
+In normal Pi, try “Tomorrow at 09:00, start a background agent to audit the parser. Exclude generated files. Report unreachable branches with file names. No edits.” For immediate work, say “Start a background agent now.” Check the handoff before approving. The agent gets its own conversation, not your chat. Include the context it needs.
+
+Choose a built-in OpenAI or OpenAI Codex model signed in through Pi with ChatGPT. The service uses the original Pi profile's OAuth credentials and refuses API-key fallback. This does not guarantee billing or available quota. Changing supervisors keeps that profile. Use **Model** or discuss a change with Pi and confirm it. New requests use the approved model; requests already underway can finish first. Switching providers sends conversation history to the new provider.
+
+Read-only agents can read and search the live project, including untracked files. For edits, approve a separate Git worktree at the displayed commit. Uncommitted edits aren't copied. Review each command carefully: **shell commands run as your user, outside a sandbox**, and can access other files or the network. The service doesn't merge or ship results for you.
+
+Open `/background` to see project agents and those supervised here. Tab switches to global search, then archived agents. Enter opens the question, activity or result. Tab shows history. Enter again opens actions. In another Pi session, find the agent and choose **Supervise here**. The previous session loses automatic delivery.
+
+An idle supervisor can answer a routine question with one separate request to its current model. The model gets the approved goal and that question, without your chat or foreground tools. It can only send a text answer to that question. Results and command requests appear as notifications. Command approvals require you. If the supervisor leaves the question open, use **Give feedback** to discuss it with Pi. Review the final instruction before sending it.
+
+The service runs two agents at once. Each assignment defaults to 50 tool rounds and 60 active minutes. Waiting for a reply releases a slot and pauses the clock. An answered agent keeps its queue position. Flexible starts can queue. An exact start must claim a slot during the approved minute without jumping older ready work. A missed minute requires review.
+
+Open `/schedules` to edit or cancel a pending start. **Dispatched** in history means Background accepted the assignment, even if it is still queued. Open that entry or use `/background` for progress and results. After dispatch, **Stop** withdraws work but doesn't undo changes.
+
+If an agent is **paused** because Pi couldn't verify your subscription, sign in again in the original profile. Choose **Retry** in `/background` to resume with your saved answer, or **Stop** to abandon it. If you removed Schedule, you can still cancel a **held** start in `/background`. To reschedule it instead, enable Schedule again and review the start.
+
+A powered-off machine cannot run agents. After restart, the service checks saved dispatch receipts before retrying. Check `/background` for interrupted work and inspect the worktree and external effects before approving more work. Archive hides an idle agent. Clean up removes its worktree separately, after you preserve files and commits.
 
 ## Schedule a turn
 
@@ -49,9 +69,9 @@ systemctl --user stop pi-schedule &&
   pi update git:github.com/Mt1Gr/agents-native-slopware
 ```
 
-Run `/reload`, then `/schedules setup` and check `/schedules`. Updates retain approvals, so overdue jobs can run on reconnect. Cancel unwanted jobs before stopping. Repeat setup after moving Node or the package.
+Run `/reload`, then setup for your enabled extensions. Setup backs up closed state when upgrading the old Schedule unit. Reminder approvals survive, so overdue reminders can run on reconnect. Cancel unwanted jobs before stopping. Pending background timers from the development version need review when both extensions are enabled. Repeat setup after moving Node or the package.
 
-To remove, run `/schedules uninstall` **before** removing the package or disabling Schedule. Confirm the pending jobs. The service revokes pending approvals and removes its unit. Reinstalling keeps those jobs for review.
+Before removing the package, run `/schedules uninstall` and `/background uninstall` for the features you enabled. Removing either holds pending agent starts for review. Removing Schedule leaves accepted agents running. Finish or stop accepted work before removing Background. Reminders keep working if Schedule stays enabled. Only removing the last feature removes the unit. Closing Pi or unloading an extension leaves the service running.
 
 If you already removed the package, check that the unit starts with `# Managed by Pi Schedule`. Disable it and move the closed state aside **before** reinstalling. Manual removal does not revoke approvals in the backup. Never restore it into a running scheduler.
 

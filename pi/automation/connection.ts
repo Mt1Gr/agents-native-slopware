@@ -1,15 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
-import { parseSessionEntries, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, parseSessionEntries, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { client, socketPath, unit } from "./protocol.mjs";
 
 export type Job = {
   key: string; revision: number; order: number; session: string; cwd: string; file: string; tree: string;
   prompt: string; at: number; zone: string; exact: boolean; shipping: boolean; commit: string | null;
   dependsOnCodeChanges: boolean; auto: boolean; anchor: string | null;
-  status: "scheduled" | "due" | "waiting" | "running" | "finished" | "review" | "cancelled" | "dismissed";
-  started?: number;
+  status: "scheduled" | "due" | "waiting" | "running" | "finished" | "review" | "cancelled" | "dismissed" | "dispatched";
+  started?: number; agent?: string;
 };
 
 export function git(cwd: string, ...args: string[]) {
@@ -23,9 +23,9 @@ function worktree(cwd: string) {
 
 export function identity(ctx: ExtensionContext) {
   const file = ctx.sessionManager.getSessionFile();
-  if (!file) throw new Error("Schedule needs a saved Pi session.");
   const cwd = realpathSync(ctx.cwd);
   const session = ctx.sessionManager.getSessionId();
+  if (!file) return { session, cwd, file: "/dev/null", temporary: true };
   // Pi assigns the path before the first turn creates the session directory.
   let parent = resolve(file);
   while (!existsSync(parent) && parent !== dirname(parent)) parent = dirname(parent);
@@ -43,6 +43,9 @@ export function transcriptMatches(ctx: ExtensionContext, job: Job) {
   }
 }
 
+export type Capability = "background" | "schedule";
+export type Peer = ReturnType<typeof connection>;
+
 export function connection(ctx: ExtensionContext, changed: () => void, disconnected: () => void) {
   const owner = identity(ctx);
   let tree: string;
@@ -50,20 +53,29 @@ export function connection(ctx: ExtensionContext, changed: () => void, disconnec
   let handshake: Promise<void> | undefined;
   let retry: NodeJS.Timeout | undefined;
   let token = "", backoff = 250, stopped = false;
+  let enabled: Record<Capability, boolean> = { background: false, schedule: false };
   function start() {
     if (stopped || socket) return;
     clearTimeout(retry);
     if (!existsSync(socketPath)) return reconnect();
     tree = worktree(owner.cwd);
-    const peer = socket = client(socketPath, () => { if (token) changed(); }, () => {
+    const peer = socket = client(socketPath, (flags: Record<Capability, boolean>) => {
+      // Another Pi session may have enabled or removed a capability.
+      if (!token || stopped || peer !== socket) return;
+      enabled = flags;
+      changed();
+    }, () => {
       if (peer !== socket) return;
       socket = undefined;
-      if (token) disconnected();
+      if (token && !stopped) disconnected();
       token = "";
+      enabled = { background: false, schedule: false };
       reconnect();
     });
-    handshake = peer.request("hello", { ...owner, tree }).then((value: string) => {
-      if (stopped) return;
+    handshake = peer.request("hello", { ...owner, tree, profile: getAgentDir() }).then(async value => {
+      const capabilities = await peer.request("capabilities", { token: value });
+      if (stopped || peer !== socket) return;
+      enabled = capabilities;
       token = value;
       backoff = 250;
       changed();
@@ -76,17 +88,33 @@ export function connection(ctx: ExtensionContext, changed: () => void, disconnec
   }
   start();
   async function request(op: string, data = {}) {
-    if (!socket || !token || stopped) throw new Error("Schedule unavailable. Run /schedules setup, then check /schedules.");
+    if (!socket || !token || stopped) throw new Error("Automation service unavailable. Run setup again.");
     return socket.request(op, { ...data, token });
   }
+  async function capabilities() {
+    const flags = await request("capabilities");
+    if (stopped) return;
+    enabled = flags;
+    changed();
+  }
+  async function requireEnabled(capability: Capability) {
+    if (!token) await handshake;
+    if (!token || !enabled[capability]) throw Error(capability === "schedule" ? "Schedule is offline. Run /schedules setup first." : "Background is offline. Run /background setup first.");
+  }
   return {
-    owner, start, request,
+    owner, start, request, requireEnabled, capabilities,
+    get tree() { return tree; },
+    get enabled() { return enabled; },
+    async agent(action: string, data = {}) {
+      await requireEnabled("background");
+      return request("background", { ...data, action, api: 2 });
+    },
     sameTree: (expected = tree) => expected === tree && worktree(owner.cwd) === tree,
     get handshake() { return handshake; },
     get token() { return token; },
     owns: (j: Pick<Job, "session" | "file" | "cwd">) => j.session === owner.session && j.file === owner.file && j.cwd === owner.cwd,
     async list(focus = false) {
-      if (!token) await handshake;
+      await requireEnabled("schedule");
       const jobs: Job[] = [];
       for (;;) {
         const page = await request("list", { offset: jobs.length, focus });

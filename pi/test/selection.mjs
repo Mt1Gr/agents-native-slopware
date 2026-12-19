@@ -16,12 +16,13 @@ const nodeOnly = new Set([
 // Production imports propagate transitively. Tests that load several extensions
 // together are leaves: running a picker test doesn't mean its dependencies changed.
 const consumers = {
-  "auto-rename": [], browser: [], "claude-code": [], intercom: [], notify: [], schedule: [],
+  "auto-rename": [], background: [], browser: [], "claude-code": [], intercom: [], notify: [], schedule: [],
   "project-path": ["thread-picker"], side: ["skill-picker", "thread-picker"],
   "skill-picker": [], subagents: ["tool-preview"], "thinking-arrows": [], "thread-picker": [],
   "tool-preview": ["thread-picker", "intercom"], web: [],
 };
 const integrations = {
+  background: ["schedule"],
   browser: ["tool-preview/scenarios"], web: ["tool-preview/scenarios"],
   intercom: ["subagents/behavior", "tool-preview/scenarios"], notify: ["subagents/status"],
   "project-path": ["side/popup"], "skill-picker": ["side/popup", "thread-picker/integration"],

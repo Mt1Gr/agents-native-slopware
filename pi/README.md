@@ -41,7 +41,7 @@ To load only Pi Web from the first launch, add this entry to the `packages` arra
 }
 ```
 
-Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `claude-code`, `intercom`, `notify`, `project-path`, `schedule`, `side`, `skill-picker`, `subagents`, `thinking-arrows`, `thread-picker`, or `tool-preview`.
+Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `background`, `claude-code`, `intercom`, `notify`, `project-path`, `schedule`, `side`, `skill-picker`, `subagents`, `thinking-arrows`, `thread-picker`, or `tool-preview`.
 
 For Browser with its companion skill, replace `web` with `browser` and set `"skills": ["skills/browsing-web/SKILL.md"]`.
 
@@ -49,7 +49,7 @@ For Intercom with its companion skill, replace `web` with `intercom` and set `"s
 
 ### Update or remove
 
-If you enabled the Schedule service, [stop it before updating or uninstall it before removing the package](docs/schedule/README.md#update-or-remove).
+If you enabled Schedule or Background, [stop the shared service before updating or uninstall it before removing the package](docs/schedule/README.md#update-or-remove).
 
 | Action | Command |
 | --- | --- |
@@ -90,7 +90,8 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | Thread Picker | Type `@@` to see threads active in the last 24 hours, with open terminals (●) before saved sessions (○). On Mondays, the list goes back to the start of Friday in local time. Scroll past the last result to load older threads, or search all history by title, project, branch, or session ID. The preview starts hidden. Press F2 or click its label in fullscreen to see the latest question and reply as Pi writes. At 120 columns or more, the preview appears beside the list and Pi remembers your choice for the session. On narrower terminals, F2 switches between list and preview. Use ↑ ↓ to select, Tab or Enter to insert `@pi:<id>`, or Esc to return to your draft. On submit, Pi attaches the session ID, live status and available transcript path, never the preview text. Mentions don’t message the other session or require Intercom. |
 | [Intercom](https://github.com/nicobailon/pi-intercom) | Incoming messages show the sender. With Tool Preview, long sender names wrap under the label. Click a message in fullscreen to read it, or press Ctrl+O to expand all output. Press Alt+M or run `/intercom` to message another local Pi session. Agents can use the `intercom` tool with a live `childId` from `task_status`. |
 | [Claude Code](https://github.com/earendil-works/pi-claude-code) | Run `/claude-code-status` to check your login, then select a model under **Claude Code Subscription (Experimental)**. Claude Code handles model requests while Pi runs the tools. |
-| [Schedule](docs/schedule/README.md) | Schedule a future prompt in the original saved session. Run `/schedules setup` to enable the Linux user service. |
+| [Schedule](docs/schedule/README.md) | Schedule a reminder in a saved session with `/schedules setup`. Enable both extensions to schedule independent agents. |
+| [Background](docs/schedule/README.md#delegate-independent-work) | Run independent Pi Durable agents with `/background setup`. Supervise from any Pi session with `/background`. |
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
 | [Browser](docs/browser/README.md) | Interact with a site in headless Chromium. Say “show me” to take over or “let me watch you work” to follow along. |
 | Project Path | Click the underlined project name or branch on the top border in fullscreen Pi and Omarchy to toggle the working directory. Long paths wrap below the prompt when needed. |

@@ -4,6 +4,7 @@ import { createModels } from "@earendil-works/pi-ai/models";
 import { createRegistry, defineDoc, defineSignal, defineTask, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { str } from "@earendil-works/pi-schema";
+import { text } from "../../automation/protocol.mjs";
 
 const schedules = defineDoc({
   kind: "schedule.jobs", version: 1, scope: "conversation", history: "latest", fork: "initial",
@@ -62,7 +63,7 @@ export async function openJobs(path, changed, now = Date.now) {
   async function action(owner, message, attempts) {
     const { op, key, revision, at } = message;
     return commit(async (jobs, tx) => {
-      const job = jobs.find(j => j.key === key);
+      const job = jobs.find(j => !j.agent && j.key === key);
       if (op === "create") {
         const { prompt, zone, exact, auto, dependsOnCodeChanges, shipping, commit = null } = message;
         if (!text(key, 128) || !text(prompt, 4096) || !text(zone, 100) ||
@@ -137,16 +138,46 @@ export async function openJobs(path, changed, now = Date.now) {
       return { attempt, revision: job.revision };
     });
   }
+  // Keep the trigger in the same Durable document and clock as reminders. Only
+  // the host, outside a replayable phase, can turn a due trigger into a run.
+  async function schedule({ agent, approval, at, zone, exact }, reason) {
+    if (!reason) checkTiming({ at, zone, exact }, now());
+    return commit(async (jobs, tx) => {
+      const prior = jobs.find(j => j.agent === agent);
+      if (prior && prior.status !== "review") throw Error("Trigger already exists");
+      const trigger = { agent, approval, at, zone, exact, dispatch: randomUUID(), reason: reason ?? null,
+        status: reason ? "review" : "scheduled", task: reason ? null : await arm(tx, at) };
+      if (prior) update(prior, trigger);
+      else jobs.push({ ...trigger, order: jobs.length, revision: 1 });
+    });
+  }
+  async function transition(trigger, status, reason = null) {
+    await commit(async (jobs, tx) => {
+      const job = jobs.find(j => j.dispatch === trigger.dispatch);
+      if (!job || !["scheduled", "due", "dispatching", "review"].includes(job.status)) throw Error("Trigger changed");
+      if (job.status === "scheduled") await tx.signal(job.task, stop, "stop", status);
+      update(job, { status, reason });
+    });
+    changed();
+  }
   return {
+    schedule, transition,
+    startNow: (trigger, approval) => commit(jobs => {
+      const job = jobs.find(j => j.dispatch === trigger.dispatch);
+      if (job?.status !== "review") throw Error("Trigger changed");
+      update(job, { status: "due", approval, dispatch: randomUUID(), reason: null, at: now(), exact: false });
+    }),
     action, list, interrupt, resume: () => harness.resume(), close: () => harness.close(context),
     revoke: () => commit(jobs => {
-      for (const job of jobs) if (pending(job)) update(job, { auto: false });
+      for (const job of jobs) if (!job.agent && pending(job)) update(job, { auto: false });
     }),
   };
 }
 
-export function text(value, max) {
-  return typeof value === "string" && value.trim().length > 0 && value.length <= max && !/[\x00-\x08\x0b-\x1f\x7f]/.test(value);
+export function checkTiming({ at, zone, exact }, now) {
+  checkTime(at, now);
+  if (!text(zone, 100) || typeof exact !== "boolean") throw Error("Invalid schedule");
+  new Intl.DateTimeFormat("en", { timeZone: zone });
 }
 
 function checkTime(at, now) {

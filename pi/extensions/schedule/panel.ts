@@ -1,59 +1,21 @@
 import { basename } from "node:path";
-import { getSelectListTheme, keyText, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Input, isKeyRelease, SelectList, stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import type { Job } from "./connection.ts";
+import { keyText, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { Input, isKeyRelease, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import type { Job } from "../../automation/connection.ts";
+import { listPage, panelOverlay } from "../../automation/panel.ts";
 
 export const status = {
-  scheduled: "Scheduled", due: "Due", waiting: "Waiting for you", running: "Dispatched",
+  scheduled: "Scheduled", due: "Due", waiting: "Waiting for you", running: "Dispatched", dispatched: "Dispatched",
   review: "Needs review", finished: "Turn finished", cancelled: "Cancelled", dismissed: "Dismissed",
 };
-const history = (job: Job) => ["finished", "cancelled", "dismissed"].includes(job.status);
+const history = (job: Job) => ["dispatched", "finished", "cancelled", "dismissed"].includes(job.status);
 const line = (value: string) => stripTerminalSequences(value).replace(/\s+/g, " ").trim();
 const date = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 const shortDate = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const shortStatus = {
-  scheduled: "Planned", due: "Due", waiting: "Waiting", running: "Sent",
+  scheduled: "Planned", due: "Due", waiting: "Waiting", running: "Sent", dispatched: "Sent",
   review: "Review", finished: "Done", cancelled: "Stopped", dismissed: "Closed",
 };
-
-// The native dialog wraps its title but cannot scroll it. Keep actions visible even for a full prompt or unit file.
-export function choose(ctx: ExtensionContext, text: string, actions: string[], signal?: AbortSignal) {
-  if (signal?.aborted) return Promise.resolve(undefined);
-  const width = Math.max(1, process.stdout.columns - 2);
-  if (wrapTextWithAnsi(text, width).length + actions.length + 11 <= process.stdout.rows) {
-    return ctx.ui.select(text, actions, { signal });
-  }
-  return ctx.ui.custom<string | undefined>((tui, theme, keys, done) => {
-    const list = new SelectList(actions.map(value => ({ value, label: value })), actions.length, getSelectListTheme());
-    const cancel = () => done(undefined);
-    list.onSelect = item => done(item.value);
-    list.onCancel = cancel;
-    signal?.addEventListener("abort", cancel, { once: true });
-    let offset = 0, page = 1;
-    return {
-      dispose() { signal?.removeEventListener("abort", cancel); },
-      invalidate() { list.invalidate(); },
-      handleInput(data) {
-        if (isKeyRelease(data)) return;
-        if (keys.matches(data, "tui.select.pageUp")) offset -= page;
-        else if (keys.matches(data, "tui.select.pageDown")) offset += page;
-        else list.handleInput(data);
-        tui.requestRender();
-      },
-      render(columns) {
-        const body = wrapTextWithAnsi(text, Math.max(1, columns - 2));
-        const options = list.render(columns);
-        page = Math.max(1, tui.terminal.rows - options.length - 5);
-        offset = Math.max(0, Math.min(offset, body.length - page));
-        const scroll = body.length > page ? `${keyText("tui.select.pageUp")}/${keyText("tui.select.pageDown")} ${offset + 1}–${offset + page}/${body.length} · ` : "";
-        const hint = `${scroll}${keyText("tui.select.confirm")} select · ${keyText("tui.select.cancel").split("/")[0]} back`;
-        const border = theme.fg("borderAccent", "─".repeat(columns));
-        return [border, ...body.slice(offset, offset + page).map(s => ` ${s}`), "", ...options, "",
-          theme.fg("muted", truncateToWidth(` ${hint}`, columns)), border];
-      },
-    };
-  }, { overlay: true, overlayOptions: { width: 86 } });
-}
 
 export function schedulesPanel(ctx: ExtensionContext) {
   const search = new Input({ prompt: "› ", placeholder: "Task, project or session",
@@ -118,14 +80,14 @@ export function schedulesPanel(ctx: ExtensionContext) {
           const title = truncateToWidth(` ${heading}${heading.length + 15 <= w ? " · local time" : ""} `, w);
           const result = [edge("╭─") + theme.bold(title) + edge("─".repeat(Math.max(0, w - visibleWidth(title))) + "─╮"),
             row(search.render(w)[0]), row(dim("─".repeat(w)))];
-          page = Math.max(1, Math.min(10, tui.terminal.rows - 8));
+          page = listPage(tui.terminal.rows);
           const start = Math.max(0, Math.min(index - Math.floor(page / 2), rows.length - page));
           if (!rows.length) result.push(row(dim(search.getValue() ? "No matching schedules" : past ? "No history yet" : "No pending schedules")));
           const compact = w < 41;
           const gap = compact ? 1 : 2;
           for (const job of rows.slice(start, start + page)) {
             const current = job.key === selected;
-            const label = job.status === "scheduled" && w >= 54 ? (job.auto ? "Run if idle" : "Ask when due")
+            const label = job.agent && job.status === "scheduled" ? "Background" : job.status === "scheduled" && w >= 54 ? (job.auto ? "Run if idle" : "Ask when due")
               : (compact ? shortStatus : status)[job.status];
             const state = job.status === "review" || job.status === "waiting" ? theme.fg("warning", label) : dim(label);
             const stamp = (compact ? shortDate : date).format(job.at).replace(",", "");
@@ -150,7 +112,7 @@ export function schedulesPanel(ctx: ExtensionContext) {
           return result.map(s => truncateToWidth(s, width));
         },
       };
-    }, { overlay: true, overlayOptions: { width: 86 } });
+    }, panelOverlay);
   }
   return { open, get update() { return update; } };
 }

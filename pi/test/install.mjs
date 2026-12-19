@@ -74,7 +74,7 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
   assert.deepEqual(errors, []);
   const names = extensions.map((e) => basename(dirname(e.path))).sort();
   assert.deepEqual(names, [
-    "auto-rename", "browser", "claude-code", "intercom", "notify", "project-path", "schedule", "side", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "tool-preview", "web",
+    "auto-rename", "background", "browser", "claude-code", "intercom", "notify", "project-path", "schedule", "side", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "tool-preview", "web",
   ]);
   await verifyCLI(t, join(agentDir, "git", source), names);
   assert.ok(extensions.some((e) => e.commands.has("side")));
@@ -101,16 +101,19 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
     await verifyBrowser(browser, cwd);
   }
 
-  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ packages: [
-    { source: `git:${source}`, extensions: ["pi/extensions/schedule/index.ts"], prompts: [], skills: [] },
-  ] }));
-  const filtered = new DefaultResourceLoader({ cwd, agentDir });
-  await filtered.reload();
-  const alone = filtered.getExtensions();
-  assert.deepEqual(alone.errors, []);
-  assert.equal(alone.extensions.length, 1);
-  assert.ok(alone.extensions[0].commands.has("schedules"));
-  assert.ok(alone.extensions[0].tools.has("schedule"));
-  assert.deepEqual(filtered.getPrompts().prompts, []);
-  assert.deepEqual(filtered.getSkills().skills, []);
+  for (const [name, command, tools] of [["schedule", "schedules", ["schedule"]],
+    ["background", "background", ["background_agent", "background_status"]]]) {
+    await writeFile(join(agentDir, "settings.json"), JSON.stringify({ packages: [
+      { source: `git:${source}`, extensions: [`pi/extensions/${name}/index.ts`], prompts: [], skills: [] },
+    ] }));
+    const filtered = new DefaultResourceLoader({ cwd, agentDir });
+    await filtered.reload();
+    const alone = filtered.getExtensions();
+    assert.deepEqual(alone.errors, []);
+    assert.equal(alone.extensions.length, 1);
+    assert.deepEqual([...alone.extensions[0].commands.keys()], [command]);
+    assert.deepEqual([...alone.extensions[0].tools.keys()].sort(), tools);
+    assert.deepEqual(filtered.getPrompts().prompts, []);
+    assert.deepEqual(filtered.getSkills().skills, []);
+  }
 });

@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { serve } from "../../extensions/schedule/service.mjs";
-import { client, receive, send, version } from "../../extensions/schedule/protocol.mjs";
+import { serve } from "../../automation/service.mjs";
+import { client, receive, send, version } from "../../automation/protocol.mjs";
 import { when } from "../../extensions/schedule/time.mjs";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 
@@ -157,7 +157,7 @@ test("postponement survives restart, uninstall revokes approval and cancelled ti
   const b = await f.peer("A");
   assert.equal((await b.job("later")).at, at + minute);
   await b.job("cancel", "cancelled");
-  await b.request("uninstall");
+  await b.request("uninstall", { capability: "schedule" });
   await f.restart(at + minute);
   const c = await f.peer("A");
   await c.job("later", "due");
@@ -188,7 +188,7 @@ test("failed systemctl removal releases the service without restoring approvals"
 
 test("cancelling while the schedule panel loads does not open a consent overlay", async () => {
   const controller = new AbortController();
-  const loading = import("../../extensions/schedule/panel.ts");
+  const loading = import("../../automation/choose.ts");
   controller.abort();
   const { choose } = await loading;
   const ui = { custom: () => assert.fail("Opened a cancelled overlay"), select: () => assert.fail("Opened a cancelled selector") };
@@ -238,6 +238,7 @@ test("reload while a schedule refresh is pending leaves the new session usable",
   let lists = 0;
   const server = createServer(socket => receive(socket, message => {
     if (message.op === "hello") send(socket, { id: message.id, result: "connected" });
+    if (message.op === "capabilities") send(socket, { id: message.id, result: { schedule: true, background: false } });
     // Leave the first request pending until shutdown closes its socket.
     if (message.op === "list" && ++lists > 1) send(socket, { id: message.id, result: { jobs: [], unique: true } });
   }));
@@ -463,6 +464,10 @@ test("narrow schedule manager keeps selection visible, filters, confirms cancell
   send(...Array(11).fill("Down"));
   await until("last row", () => pane().includes("12/12") && pane().includes("Review notes 12"));
   assert.match(pane(), /› .*Scheduled/);
+  pi.tm("parent", "resize-window", "-x", "174", "-y", "48");
+  await until("expanded schedule list", () => pane().includes("12/12") && /╰─{128}╯/.test(pane()));
+  assert.equal(pane().match(/checkout · 123456/g)?.length, 12);
+  assert.match(pane(), /Review notes 12/);
   pi.tm("parent", "resize-window", "-x", "32", "-y", "16");
   await until("compact project and status", () => /› .*check… Planned/.test(pane()));
   assert.match(pane(), /tab history +esc/);

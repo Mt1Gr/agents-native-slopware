@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import { setTimeout as sleep } from "node:timers/promises";
 import type { ExtensionAPI, ExtensionContext, SessionMessageEntry } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { connection, git, identity, transcriptMatches, type Job } from "./connection.ts";
+import { git, identity, transcriptMatches, type Job } from "../../automation/connection.ts";
+import { automation, backgroundOptions } from "../../automation/integration.ts";
+import { choose } from "../../automation/choose.ts";
 import type { schedulesPanel } from "./panel.ts";
-import { socketPath, unit } from "./protocol.mjs";
 import { display, when } from "./time.mjs";
 
 const due = (job: Job) => job.status === "due" || job.status === "waiting";
@@ -29,9 +28,10 @@ function summary(job: Job, details = false) {
 }
 
 export default function schedule(pi: ExtensionAPI) {
-  let live: ReturnType<typeof connection> | undefined;
+  const shared = automation(pi);
+  const current = shared.current.bind(shared);
   let context: ExtensionContext;
-  let dialogs = 0, reviewing = false, refreshing = false;
+  let refreshing = false, pending = false;
   let panel: ReturnType<typeof schedulesPanel> | undefined;
   let inspecting: { job: Job; controller: AbortController } | undefined;
   let refreshTimer: NodeJS.Timeout | undefined;
@@ -40,72 +40,52 @@ export default function schedule(pi: ExtensionAPI) {
   const offered = new Set<string>();
   function warn(error: unknown) {
     // Closing the socket on reload rejects pending requests after Pi retires this context.
-    if (live) context.ui.notify(String(error), "warning");
+    if (shared.live) context.ui.notify(String(error), "warning");
   }
-  let editorFocused = () => false;
-  const idle = () => !dialogs && !active && context.isIdle() && !context.hasPendingMessages() && !context.ui.getEditorText() && editorFocused();
+  const idle = () => !active && shared.idle(context);
 
   function refresh(delay = 0) {
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => check().catch(warn), delay).unref();
   }
 
-  function current(ctx?: ExtensionContext) {
-    if (!live && ctx?.mode === "tui" && ctx.sessionManager.getSessionFile()) connect(ctx);
-    if (!live) throw new Error("Open a saved interactive Pi session to use Schedule.");
-    return live;
-  }
-
-  pi.on("session_start", (_, ctx) => {
-    if (ctx.mode !== "tui" || !ctx.sessionManager.getSessionFile()) return;
-    // Restored jobs need delivery even before /schedules is opened. The service may still be starting.
-    if (existsSync(socketPath) || existsSync(unit)) connect(ctx);
-  });
-
-  function connect(ctx: ExtensionContext) {
-    context = ctx;
-    // Native selectors such as /model take focus without emitting ui_prompt_start.
-    ctx.ui.setWidget("schedule-focus", tui => {
-      editorFocused = () => {
-        if (!("getFocusedComponent" in tui) || typeof tui.getFocusedComponent !== "function") return false;
-        const focus: unknown = tui.getFocusedComponent();
-        return !!focus && typeof focus === "object" && "getText" in focus && "setText" in focus && "onSubmit" in focus;
-      };
-      return { render: () => [], invalidate() {} };
-    });
-    live = connection(ctx, refresh, () => {
-      if (!live) return;
+  pi.on("session_start", (_, ctx) => { context = ctx; });
+  shared.schedule = {
+    when, display, register: () => register(),
+    busy: () => !!(pending || refreshing || active || inspecting),
+    changed: refresh,
+    disconnected() {
       inspecting?.controller.abort();
       offered.clear();
       if (active) warn("Scheduled turn disconnected. Check /schedules before retrying.");
       clearTimeout(active?.timer);
       active = undefined;
-      ctx.ui.setStatus("schedule", "Schedule offline");
-    });
-  }
+      context.ui.setStatus("schedule", "Schedule offline");
+    },
+  };
   pi.on("session_shutdown", () => {
     inspecting?.controller.abort();
-    live?.close();
-    live = undefined;
+    pending = false;
     clearTimeout(refreshTimer);
     clearTimeout(active?.timer);
     active = undefined;
     offered.clear();
     created.clear();
   });
-  pi.on("ui_prompt_start", () => { dialogs++; });
-  pi.on("ui_prompt_end", () => { dialogs--; });
-
-  pi.registerTool({
+  // Background may be discovered after Schedule. Re-register with its optional parameter.
+  const register = () => pi.registerTool({
     name: "schedule", label: "Schedule", executionMode: "sequential",
-    description: "Schedule one future prompt in this Pi session instead of doing it now. Pi asks the user for approval and any shipping destination. A message starting with [Scheduled ...] is already due: execute it directly.",
+    description: "Schedule one future prompt to resume this session." +
+      (shared.background ? " For independent work after Pi closes, set background and include a self-contained goal, context and constraints." : "") +
+      " Shipping requires interactive approval. A message starting with [Scheduled ...] is already due: execute it directly.",
     parameters: Type.Object({
       prompt: Type.String({ description: "Instruction to carry out when due, without scheduling language", maxLength: 3600 }),
       when: Type.String({ description: "Local HH:mm, tomorrow HH:mm, YYYY-MM-DD HH:mm or in N minutes" }),
       zone: Type.Optional(Type.String({ description: "IANA time zone, defaults to local" })),
       exact: Type.Optional(Type.Boolean({ description: "Only if the user requires this exact minute" })),
+      ...(shared.background ? { background: Type.Optional(backgroundOptions) } : {}),
       dependsOnCodeChanges: Type.Optional(Type.Boolean({ description: "True if editing or depending on local changes, or unsure" })),
-    }),
+    }, { additionalProperties: false }),
     async execute(callId, args, signal, _update, ctx) {
       const peer = current(ctx);
       signal?.throwIfAborted();
@@ -118,10 +98,14 @@ export default function schedule(pi: ExtensionAPI) {
         finally { signal?.removeEventListener("abort", cancel); }
         signal?.throwIfAborted();
       }
-      if (!peer.token) throw new Error("Schedule is offline. Run /schedules setup first.");
-      const { choose } = await import("./panel.ts");
+      await peer.requireEnabled("schedule");
       const zone = args.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
       const at = when(args.when, zone);
+      if (args.background) {
+        if (!shared.background) throw Error("Load Background to schedule an independent agent.");
+        return shared.background.launch(ctx, peer, callId, { ...args.background, prompt: args.prompt, zone, at, exact: args.exact }, signal);
+      }
+      if (!ctx.sessionManager.getSessionFile()) throw Error("Session reminders need a saved Pi session");
       const user = ctx.sessionManager.getBranch().findLast(e => e.type === "message" && e.message.role === "user");
       const content = user?.type === "message" && user.message.role === "user" ? user.message.content : "";
       const request = typeof content === "string" ? content : content.map(c => c.type === "text" ? c.text : "").join(" ");
@@ -161,6 +145,7 @@ export default function schedule(pi: ExtensionAPI) {
       return receipt(`Scheduled ${key.slice(0, 8)}: ${display(at, zone)}. ${choice}. The original Pi session must be open to run.`);
     },
   });
+  register();
 
   async function finish(ok: boolean) {
     if (!active) return;
@@ -178,7 +163,7 @@ export default function schedule(pi: ExtensionAPI) {
   });
 
   pi.on("agent_settled", async (event, ctx) => {
-    const peer = live;
+    const peer = shared.live;
     if (!peer?.token) {
       created.clear();
       return;
@@ -215,7 +200,7 @@ export default function schedule(pi: ExtensionAPI) {
     if (confirmed) validateTarget();
     const grant = await peer.request("run", { ...ref(job), confirmed, anchor: before });
     if (grant.blocked) return warn("Another schedule takes priority. Check /schedules.");
-    if (peer !== live || token !== peer.token) return;
+    if (peer !== shared.live || token !== peer.token) return;
     try {
       if (job.dependsOnCodeChanges && !peer.sameTree(job.tree)) throw new Error(changedTree);
       if (!idle() || before !== anchor(context) || !peer.owns(identity(context)) ||
@@ -244,6 +229,12 @@ export default function schedule(pi: ExtensionAPI) {
 
   async function review(job: Job) {
     const peer = current(), token = peer.token;
+    if (job.agent) {
+      if (shared.background && peer.enabled.background) return shared.background.panel(context, peer, job.agent);
+      const { status } = await import("./panel.ts");
+      await choose(context, `${status[job.status]} · Background\n${display(job.at, job.zone)}\n${job.prompt}\nLoad and enable Background to inspect this agent.`, ["Back"]);
+      return;
+    }
     const choices = ["Back"];
     const own = peer.owns(job);
     if (own && due(job)) choices.push("Run now");
@@ -259,10 +250,10 @@ export default function schedule(pi: ExtensionAPI) {
     inspecting = { job, controller };
     const { signal } = controller;
     try {
-      const { choose, status } = await import("./panel.ts");
+      const { status } = await import("./panel.ts");
       if (signal.aborted) return;
       const choice = await choose(context, `${status[job.status]}${label}${mode}\n${summary(job, !!panel)}`, choices, signal);
-      if (live !== peer || token !== peer.token || signal.aborted) return;
+      if (shared.live !== peer || token !== peer.token || signal.aborted) return;
       if (choice === "Run now") {
         await run(job, true);
         return true;
@@ -289,30 +280,31 @@ export default function schedule(pi: ExtensionAPI) {
   }
 
   async function check() {
-    const peer = live;
-    if (!peer?.token) return;
+    const peer = shared.live;
+    if (!peer?.token || !peer.enabled.schedule) return;
     if (refreshing) return refresh(500);
     refreshing = true;
     try {
       const update = panel?.update;
       const view = inspecting;
       const { jobs, unique } = await peer.list(!update && !view);
-      if (peer !== live) return;
-      if (update === panel?.update) update?.(jobs);
+      if (peer !== shared.live) return;
+      if (update && update === panel?.update) update(jobs);
       if (view && !jobs.some(j => j.key === view.job.key && j.revision === view.job.revision)) {
         view.controller.abort();
       }
-      const mine = jobs.filter(peer.owns);
+      const mine = jobs.filter(j => !j.agent && peer.owns(j));
       const job = mine.find(due);
+      pending = !!job;
       const notice = mine.some(j => j.status === "review") ? "Needs review · /schedules" : undefined;
       context.ui.setStatus("schedule", !unique ? "Duplicate session · Schedule paused" : job ? "Scheduled task due · /schedules" : notice);
       if (!job || !unique || offered.has(`${job.key}:${job.revision}`)) return;
-      if (reviewing && !dialogs) return;
+      if (shared.reviewing && !shared.dialogs) return refresh(1000);
       if (job.auto && idle() && job.anchor && job.anchor === anchor(context) && (!job.exact || Date.now() < job.at + 60000) && transcriptMatches(context, job)) {
         await run(job, false);
       } else if (job.status === "due") {
         await peer.request("hold", ref(job));
-      } else if (reviewing || inspecting) return;
+      } else if (shared.reviewing || inspecting) return;
       else if (!idle()) refresh(1000);
       else {
         offered.add(`${job.key}:${job.revision}`);
@@ -322,41 +314,39 @@ export default function schedule(pi: ExtensionAPI) {
   }
 
   pi.registerCommand("schedules", {
-    description: "Review scheduled prompts, setup or uninstall the user service",
+    description: "Review scheduled prompts, set up or uninstall Schedule",
     getArgumentCompletions: prefix => ["setup", "uninstall"].filter(value => value.startsWith(prefix)).map(value => ({ value, label: value })),
     async handler(args, ctx) {
       const peer = current(ctx);
-      reviewing = true;
+      shared.reviewing = true;
       try {
         if (args.trim() === "setup") {
-          const { setup } = await import("./setup.ts");
-          if (!await setup(ctx)) return;
-          for (let i = 0; i < 50 && !peer.token; i++) { peer.start(); await sleep(100); }
+          if (!await shared.setup(ctx, "schedule")) return;
           await peer.list();
           ctx.ui.notify("Schedule connected. Ready to schedule prompts.", "info");
           return;
         }
         const { jobs } = await peer.list();
-        const { choose, schedulesPanel } = await import("./panel.ts");
+        const { schedulesPanel } = await import("./panel.ts");
         if (args.trim() === "uninstall") {
           const pending = jobs.filter(j => due(j) || j.status === "scheduled");
-          const title = `Remove Pi Schedule service?\n${pending.length} pending. Retain data and require review on reinstall.\n` +
+          const remove = peer.enabled.background ? "Remove Schedule" : "Remove service";
+          const title = `${remove}?${peer.enabled.background ? " Background stays enabled." : ""}\n${pending.length} pending. Retain data and require review on reinstall.\n` +
             pending.map(j => `${display(j.at, j.zone)} · ${j.prompt}`).join("\n");
-          if (await choose(ctx, title, ["Back", "Remove service"]) === "Remove service") {
-            const { uninstall } = await import("./setup.ts");
-            await uninstall(peer);
-            ctx.ui.notify("Schedule service removed. Jobs retained for review.", "info");
+          if (await choose(ctx, title, ["Back", remove]) === remove) {
+            const last = await shared.uninstall(ctx, "schedule");
+            ctx.ui.notify(`${last ? "Schedule service" : "Schedule"} removed. Jobs retained for review.`, "info");
           }
           return;
         }
         panel = schedulesPanel(ctx);
         let rows = jobs;
-        while (live === peer) {
+        while (shared.live === peer) {
           const job = await panel.open(rows);
           if (!job || await review(job)) break;
           rows = (await peer.list()).jobs;
         }
-      } finally { panel = undefined; reviewing = false; refresh(); }
+      } finally { panel = undefined; shared.reviewing = false; refresh(); }
     },
   });
 }

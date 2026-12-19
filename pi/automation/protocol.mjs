@@ -9,6 +9,10 @@ export const socketPath = join(runtime, "scheduler.sock");
 export const state = join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "pi-schedule");
 const limit = 1024 * 1024;
 
+export function text(value, max) {
+  return typeof value === "string" && value.trim().length > 0 && value.length <= max && !/[\x00-\x08\x0b-\x1f\x7f]/.test(value);
+}
+
 export function send(socket, message) {
   const line = JSON.stringify({ ...message, version }) + "\n";
   if (Buffer.byteLength(line) > limit || socket.writableLength > limit * 2) return socket.destroy();
@@ -38,7 +42,7 @@ export function client(path, changed, closed) {
   const socket = connect(path);
   const requests = new Map();
   let serial = 0;
-  let reason = "Schedule disconnected. Check /schedules before trying again.";
+  let reason = "Automation disconnected. Check the assignment or reminder before trying again.";
   socket.on("error", error => { reason = error.message; });
   socket.on("close", () => {
     for (const { reject, timer } of requests.values()) {
@@ -49,7 +53,7 @@ export function client(path, changed, closed) {
     closed();
   });
   receive(socket, message => {
-    if (message.changed) return changed();
+    if (message.changed) return changed(message.enabled);
     const pending = requests.get(message.id);
     if (!pending) return;
     requests.delete(message.id);
@@ -63,7 +67,7 @@ export function client(path, changed, closed) {
       return new Promise((resolve, reject) => {
         if (socket.destroyed) return reject(new Error(reason));
         const id = ++serial;
-        const timer = setTimeout(() => socket.destroy(new Error("Scheduler timed out. Check /schedules.")), 10000);
+        const timer = setTimeout(() => socket.destroy(new Error("Automation timed out. Check the assignment or reminder.")), 10000);
         requests.set(id, { resolve, reject, timer });
         send(socket, { ...data, id, op });
       });

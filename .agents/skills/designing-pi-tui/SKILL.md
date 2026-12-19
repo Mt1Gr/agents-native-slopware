@@ -9,6 +9,8 @@ Draw heavily from Amp TUI's exceptional UX, interaction design and visual crafts
 
 Make the common path obvious, keep secondary complexity accessible and introduce as little interface as necessary. The result should feel unmistakably Pi.
 
+We usually run Pi in a full-screen terminal. Design for that layout first.
+
 ## Study precedents
 
 Before migrating or refactoring an existing UI, capture the affected states and interactions in real Pi so you can repeat them after the change.

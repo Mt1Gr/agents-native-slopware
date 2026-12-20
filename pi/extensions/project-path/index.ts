@@ -42,23 +42,38 @@ export default function projectPath(pi: ExtensionAPI) {
       });
 
       class ProjectEditor extends CustomEditor {
-        private start = 3;
+        private start = 0;
         private end = 0;
+        private paddingRows = 0;
+
+        render(width: number) {
+          const lines = super.render(width);
+          // Count visual rows after wrapping, excluding borders and autocomplete.
+          const rows = this["renderedVisibleLineCount"];
+          this.paddingRows = tui.mode === "fullscreen" ? Math.max(0, 3 - rows) : 0;
+          if (this.paddingRows) lines.splice(rows + 1, 0, ...Array(this.paddingRows).fill(""));
+          return lines;
+        }
 
         protected renderTopBorder(width: number, hidden: number) {
           this.end = 0;
           if (tui.mode !== "fullscreen" || width < 6 || (hidden && !omarchy)) return super.renderTopBorder(width, hidden);
           const { text, clickWidth } = project.render(room(width));
-          this.start = omarchy ? width - visibleWidth(text) - 2 : 3;
+          this.start = width - visibleWidth(text) - 2;
           this.end = this.start + clickWidth;
-          if (omarchy) return super.renderTopBorder(this.start - 1, hidden) + this.borderColor(` ${text} ─`);
-          return this.borderColor("── ") + ctx.ui.theme.fg("dim", text) + this.borderColor(" " + "─".repeat(width - 4 - visibleWidth(text)));
+          const prefix = super.renderTopBorder(this.start - 1, hidden);
+          if (omarchy) return prefix + this.borderColor(` ${text} ─`);
+          return prefix + this.borderColor(" ") + ctx.ui.theme.fg("dim", text) + this.borderColor(" ─");
         }
 
         handleMouse(event: TuiMouseEvent) {
           if (event.type === "click" && event.button === "left" && event.y === 0 && event.x >= this.start && event.x < this.end) {
             project.toggle();
             return { handled: true, render: true };
+          }
+          // Translate the bottom border and autocomplete back to Pi's coordinates.
+          if (this.paddingRows && event.y > this["renderedVisibleLineCount"]) {
+            return super.handleMouse({ ...event, y: Math.max(4, event.y) - this.paddingRows });
           }
           return super.handleMouse(event);
         }

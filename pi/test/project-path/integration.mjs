@@ -33,7 +33,7 @@ test("Project Path alone activates when switching to fullscreen without reload",
   const pane = () => tm("capture-pane", "-p");
   pi.start.say("Ready.");
   await until("regular prompt", () => pane().includes("Ready."));
-  assert.doesNotMatch(pane(), /^── ~ ─/m);
+  assert.doesNotMatch(pane(), /^─+ ~ ─$/m);
   tm("send-keys", "/settings", "Enter");
   await until("settings", () => pane().includes("Editor padding"));
   tm("send-keys", "TUI mode");
@@ -41,7 +41,14 @@ test("Project Path alone activates when switching to fullscreen without reload",
   tm("send-keys", "Enter");
   await until("fullscreen", () => /TUI mode +fullscreen/.test(pane()));
   tm("send-keys", "Escape");
-  await until("project border", () => /^── ~ ─/m.test(pane()), 2500);
+  await until("project border", () => /^─+ ~ ─$/m.test(pane()), 2500);
+  assert.match(pane(), /^─+ ~ ─\n\n\n\n─+$/m);
+  tm("send-keys", "one", "C-j", "two");
+  await until("second row filled", () => /^one\ntwo\n\n─+$/m.test(pane()));
+  tm("send-keys", "C-j", "three");
+  await until("third row filled", () => /^one\ntwo\nthree\n─+$/m.test(pane()));
+  tm("send-keys", "C-j", "four");
+  await until("prompt grows", () => /^one\ntwo\nthree\nfour\n─+$/m.test(pane()));
 });
 
 for (const [name, extensions] of Object.entries({
@@ -65,12 +72,13 @@ async function checkPath(t, extensions) {
   const pane = () => tm("capture-pane", "-p");
   const short = "── emakombo (feat/mcp-sku-exclusions-domain)";
   await until("session title", () => pane().includes(short + " • IT-167"));
+  assert.match(pane(), /IT-167 ─\n/);
   if (extensions.includes(omarchy)) {
-    assert.match(pane(), /IT-167 ─\n/);
     assert.match(pane(), /42 tok\/s\nextension status/);
   }
   tm("send-keys", "keep this draft");
   await until("draft", () => pane().includes("keep this draft"));
+  assert.match(pane(), /IT-167 ─\nkeep this draft\n\n\n─+\n/);
   function click(label) {
     const lines = tm("capture-pane", "-p").split("\n");
     const row = lines.findIndex(line => line.startsWith("──") && line.includes(label));

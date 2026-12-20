@@ -57,7 +57,7 @@ test("the picker submits the same instructions as Pi's native skill command", as
   keys("Up");
   await until("last skill", () => pane().includes("$uv"));
   keys("gh");
-  await until("fuzzy match", () => pane().includes("$github") && !pane().includes("$commit"));
+  await until("fuzzy match", () => pane().includes("$github") && !pane().includes("$uv"));
   keys("Tab", "check CI", "Enter");
   const picked = await request();
   picked.say("Picked.");

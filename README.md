@@ -12,7 +12,7 @@ These skills work across coding harnesses that support `SKILL.md` and shell comm
 - [commit](skills/commit/SKILL.md) creates scoped Git commits while preserving unrelated staged changes.
 - [github](skills/github/SKILL.md) uses `gh` for issues, pull requests, reviews, and CI failures.
 - [mise](skills/mise/SKILL.md) manages project tools and runs tasks with `mise`.
-- [reporting-issues](skills/reporting-issues/SKILL.md) drafts a report about this bundle. Review and send it yourself, or approve sending through a connected email account.
+- [reporting-issues](skills/reporting-issues/SKILL.md) drafts a report about this bundle. Approve sending through a connected email account, or get a local `report.md` and separate redacted `.log` excerpts when available. Review and attach any logs yourself.
 - [review](skills/review/SKILL.md) uses one read-only reviewer by default. The parent can split the review by domain. Unless you request a read-only review, the parent fixes and verifies confirmed defects users can encounter without waiting for approval. The skill adapts the [Codex rubric](https://github.com/openai/codex/blob/main/codex-rs/prompts/templates/review/rubric.md) and [Earendil’s pi-review](https://github.com/earendil-works/pi-review).
 - [uv](skills/uv/SKILL.md) runs Python scripts and tests and manages dependencies with `uv`.
 

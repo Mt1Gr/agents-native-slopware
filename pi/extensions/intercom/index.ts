@@ -5,8 +5,8 @@ import { relaySenderName } from "pi-intercom/cross-machine-envelope.ts";
 import type { Message, SessionInfo } from "pi-intercom/types.ts";
 import { InlineMessageComponent } from "pi-intercom/ui/inline-message.ts";
 import { SessionListOverlay } from "pi-intercom/ui/session-list.ts";
-import { line } from "../tool-preview/extensions.ts";
-import { branchLines } from "../tool-preview/transcript.ts";
+import { branchLines, messageBranch, type MessageBranch } from "../../tui/branch.ts";
+import { line } from "../../tui/text.ts";
 
 type Incoming = { from: SessionInfo; message: Message; replyCommand?: string; bodyText?: string };
 
@@ -51,6 +51,10 @@ function fitPicker<T extends ExtensionContext>(ctx: T): T {
 export default function setup(pi: ExtensionAPI) {
   intercom({
     ...pi,
+    registerMessageRenderer(type, renderer) {
+      // Our renderer below owns this type, with or without transcript grouping.
+      if (type !== "intercom_message") pi.registerMessageRenderer(type, renderer);
+    },
     registerCommand(name, command) {
       pi.registerCommand(name, name === "intercom" ? {
         ...command, handler: (args, ctx) => command.handler(args, fitPicker(ctx)),
@@ -63,7 +67,7 @@ export default function setup(pi: ExtensionAPI) {
     },
   });
   // Pi rebuilds the component on resize. Only a global toggle resets local clicks.
-  const states = new WeakMap<object, { global: boolean; expanded: boolean; branch?: string }>();
+  const states = new WeakMap<object, MessageBranch & { global: boolean }>();
   pi.registerMessageRenderer<Incoming>("intercom_message", (entry, options, theme) => {
     if (!entry.details) return;
     const { from, message, replyCommand, bodyText } = entry.details;
@@ -81,7 +85,7 @@ export default function setup(pi: ExtensionAPI) {
     ].filter(Boolean).join(" · ");
     const preview = new TruncatedText(theme.fg("success", "┃ ") + theme.fg("muted", label), options.outputPad);
     return {
-      toolPreviewMessage: state,
+      [messageBranch]: state,
       invalidate: () => full.invalidate(),
       handleMouse: event => full.handleMouse(event),
       render: width => state.expanded ? full.render(width) : state.branch

@@ -4,9 +4,11 @@ import { createEditToolDefinition, createReadToolDefinition, createWriteToolDefi
   type ReadToolDetails, type Theme, type ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { Box, Container, HStack, MouseRegion, Text, TruncatedText, getCapabilities, imageFallback, stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type TUI } from "@earendil-works/pi-tui";
 import { homedir } from "node:os";
-import { extensionPaths, extensionPreview, line } from "./extensions.ts";
+import { branchLines, quietBranch } from "../../tui/branch.ts";
+import { line } from "../../tui/text.ts";
+import { extensionPaths, extensionPreview } from "./extensions.ts";
 import { groupAction, groupLabels, mcpName } from "./summary.ts";
-import { anchor, branchLines, mountTranscript, passiveOutput, quietBranch, type Row } from "./transcript.ts";
+import { anchor, mountTranscript, passiveOutput, type Row } from "./transcript.ts";
 
 type Call = CodemodeToolDetails["calls"][number];
 type Result = Parameters<NonNullable<ToolRenderers["renderResult"]>>[0];
@@ -306,7 +308,7 @@ function groupView(row: Row, view: Component, theme: Theme, pad: number, tui: TU
   };
 }
 
-export default function toolPreview(pi: ExtensionAPI) {
+export default function uiTranscript(pi: ExtensionAPI) {
   const restored = new WeakSet<object>();
   const selfFramed = new Set<string>();
   let toolsExpanded = () => false;

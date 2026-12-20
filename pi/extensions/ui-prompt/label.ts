@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { sep } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { replaceControlCharacters, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { checkout } from "./project.ts";
+import { checkout } from "../../checkout.ts";
 
 export async function projectLabel(pi: ExtensionAPI, ctx: ExtensionContext) {
   const cwd = ctx.sessionManager.getCwd();

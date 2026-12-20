@@ -1,7 +1,7 @@
 import { renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { parseSessionEntries, parseSkillBlock, type ExtensionAPI, type FileEntry, type SessionEntry } from "@earendil-works/pi-coding-agent";
-import { line } from "../tool-preview/extensions.ts";
+import { line } from "../../tui/text.ts";
 
 export type Exchange = { question: string; answer: string; writing?: boolean };
 export type Thread = {

@@ -7,7 +7,7 @@ import { sandbox, until } from "../subagents/support/pi.mjs";
 
 async function setup(t, extensions = ["side"], settings = {}, keybindings) {
   const pi = await sandbox(t, { subagents: false, prompt: "Review retries", keybindings,
-    extensions: extensions.map(name => resolve(import.meta.dirname, `../../extensions/${name}/index.ts`)), settings,
+    extensions: extensions.map(name => resolve(import.meta.dirname, name.endsWith(".ts") ? name : `../../extensions/${name}/index.ts`)), settings,
   });
   const pane = () => pi.tm("parent", "capture-pane", "-p", "-t", "main");
   const keys = (...args) => pi.tm("parent", "send-keys", "-t", "main", ...args);
@@ -93,7 +93,7 @@ test("a rejected draft leaves the exchange available to pin again", async t => {
 });
 
 test("Alt+Up preserves mentions after a restored reference and counts it as delivered", async t => {
-  const pi = await setup(t, ["side", "skill-picker", "project-path"], { skills: [resolve(import.meta.dirname, "../../../skills")] });
+  const pi = await setup(t, ["side", "skill-picker", "ui-prompt"], { skills: [resolve(import.meta.dirname, "../../../skills")] });
   pi.start.stream("Ready.");
   await pi.see("Ready.");
   pi.keys("/side Why jitter?", "Enter");
@@ -319,8 +319,122 @@ test("a wrapped pin warning fits without moving the footer", async t => {
   assert.match(pi.pane(), /\/compact.*then retry\..*alt\+a/s);
 });
 
+for (const part of ["custom", "plain"]) test(`native Side pins survive only safe editor changes: ${part}`, async t => {
+  const pi = await setup(t, ["side", "replace.ts"], { compaction: { keepRecentTokens: 1 } });
+  pi.start.say("Ready.");
+  await pi.see("Ready.");
+  pi.keys("/side Why jitter?", "Enter");
+  (await pi.input("Why jitter?")).say("Private answer.");
+  await pi.see("Pin context");
+  pi.keys("M-a");
+  await pi.see("[side:1]");
+  pi.keys(`/replace ${part}`, "Enter");
+  await pi.see(`Installed ${part}`);
+  if (part === "plain") {
+    pi.keys("Public draft", "Enter");
+    const main = await pi.input("Public draft");
+    assert.equal(main.input, "Public draft");
+    await pi.see("Side context unpinned");
+    assert.doesNotMatch(pi.pane(), /\[side:1\]/);
+    main.say("Done.");
+    return;
+  }
+  pi.keys("/side", "Enter");
+  await pi.see("Unpin context");
+  pi.keys("M-a");
+  await until("unpinned", () => !pi.pane().includes("[side:1]"));
+  pi.keys("/compact", "Enter");
+  const summary = await pi.next("summary", () => true);
+  pi.keys("Public draft", "Enter");
+  await until("submitted", () => /Queued message|Wait for compaction/.test(pi.pane()));
+  assert.doesNotMatch(pi.pane(), /Wait for compaction/);
+  summary.say("Reviewed.");
+  const main = await pi.input("Public draft");
+  assert.equal(main.input, "Public draft");
+  main.say("Done.");
+});
+
+for (const part of ["editor", "footer", "wrapper", "reload"]) test(`Side and Tasks follow the active editor: ${part}`, async t => {
+  const pi = await setup(t, ["side", "subagents", "ui-prompt", "replace.ts"], {
+    tuiMode: "fullscreen", compaction: { keepRecentTokens: 1 },
+  });
+  pi.start.call("task", {name: "billing", prompt: "Review billing."});
+  const reply = await pi.tool();
+  await pi.input("Review billing.");
+  reply.say("Review started.");
+  await pi.see("Review started.");
+  async function pin() {
+    pi.keys("/side Why jitter?", "Enter");
+    (await pi.input("Why jitter?")).say("Spread the retries.");
+    await pi.see("Pin context");
+    pi.keys("M-a");
+    await pi.see("[side:1]");
+  }
+  await pin();
+  assert.match(pi.pane(), /^─+ ~ ─\n\[side:1\]\n\n\n── Tasks 1 active /m);
+  if (part === "reload") {
+    const settings = resolve(pi.dir, "settings.json");
+    const config = JSON.parse(readFileSync(settings, "utf8"));
+    config.extensions = config.extensions.filter(path => !path.includes("ui-prompt"));
+    writeFileSync(settings, JSON.stringify(config));
+    pi.keys("/reload", "Enter");
+    await pi.see("Reloaded keybindings");
+    await pi.see("Tasks 1 active");
+    assert.doesNotMatch(pi.pane(), /\[side:1\]|── Tasks|─ ~ ─/);
+    await pin();
+  } else {
+    pi.keys(`/replace ${part}`, "Enter");
+    await pi.see(`Installed ${part}`);
+  }
+  assert.equal(pi.pane().match(/\[side:1\]/g)?.length, 1);
+  assert.equal(pi.pane().match(/Tasks 1 active/g)?.length, 1);
+  if (part === "wrapper") assert.doesNotMatch(pi.pane(), /^~$/m);
+  if (part === "editor") {
+    pi.keys("/compact", "Enter");
+    const summary = await pi.next("summary", () => true);
+    pi.keys("Continue", "Enter");
+    await pi.see("Wait for compaction");
+    summary.say("Reviewed.");
+    await pi.see("Compacted");
+    pi.keys("C-u");
+  }
+  pi.keys("Down");
+  await pi.see("› billing");
+  pi.keys("Continue");
+  await pi.see("Continue");
+  if (part === "footer" || part === "wrapper") assert.match(pi.pane(), /\[side:1\] Continue\n\n\n── Tasks 1 active/);
+  else assert.match(pi.pane(), /\[side:1\] +\/side to unpin\n─+\nContinue\n─+/);
+  pi.keys("Enter");
+  const main = await pi.input("Continue");
+  assert.match(main.input, /^Continue.*Spread the retries\./s);
+  main.say("Done.");
+  await pi.see("Done.");
+  assert.doesNotMatch(pi.pane(), /\[side:1\]/);
+});
+
+test("pinned drafts keep both borders at full width as the prompt grows", async t => {
+  const pi = await setup(t, ["ui-prompt", "side"], { tuiMode: "fullscreen" });
+  pi.start.say("Ready.");
+  await pi.see("Ready.");
+  pi.keys("/side Why jitter?", "Enter");
+  (await pi.input("Why jitter?")).say("Spread the retries.");
+  await pi.see("Pin context");
+  pi.keys("M-a");
+  await pi.see("[side:1]");
+  for (const [i, text] of ["one", "two", "three", "four"].entries()) {
+    if (i) pi.keys("C-j");
+    pi.keys(text);
+    await until(text, () => pi.pane().split("[side:1]").at(-1).includes(text));
+    const rows = pi.pane().split("\n");
+    const first = rows.indexOf("[side:1] one");
+    assert.equal(rows[first - 1], "─".repeat(76) + " ~ ─");
+    assert.equal(rows[first + Math.max(3, i + 1)], "─".repeat(80));
+    assert.ok(rows.slice(first + i + 1, first + 3).every(row => !row));
+  }
+});
+
 test("click targets follow tab overflow and scrolling survives hide and resize", async t => {
-  const pi = await setup(t);
+  const pi = await setup(t, ["side", "ui-prompt"]);
   const { keys, see, pane } = pi;
   function click(label) {
     const lines = pane().split("\n").reverse();

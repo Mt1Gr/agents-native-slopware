@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { getAgentDir, parseSessionEntries, SessionManager, type ExtensionAPI, type SessionHeader } from "@earendil-works/pi-coding-agent";
 import { decodePrintableKey, Editor, isKeyRelease } from "@earendil-works/pi-tui";
-import { checkout } from "../project-path/project.ts";
+import { checkout } from "../../checkout.ts";
+import { line } from "../../tui/text.ts";
 import { sideReferences } from "../side/reference.ts";
-import { line } from "../tool-preview/extensions.ts";
 import { publish, questionText, text, type Thread } from "./exchange.ts";
 import { openPicker } from "./popup.ts";
 

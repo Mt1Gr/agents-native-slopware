@@ -34,13 +34,13 @@ task, acknowledging its result in the parent, or leaving the session clears its 
 
 ## Inspect and steer children from the keyboard
 
-The editor’s bottom border shows the active task count and any warnings,
-or the recent count when all tasks finish. Press ↓ at an empty prompt to
-lift the editor and list tasks below it. The border shows your position
-and navigation keys. Esc closes the list and restores the prompt.
+The task summary shows the active count and any warnings, or the recent
+count when all tasks finish. It appears above the editor, or in its bottom
+border with UI Prompt. Press ↓ at an empty prompt to list tasks below it.
+The list shows your position and navigation keys. Esc returns to the prompt.
 
 Finished sessions move to **Earlier in this session** after 30 seconds,
-on the next refresh. The border clears when only history remains. Press ↓ at an
+on the next refresh. The summary clears when only history remains. Press ↓ at an
 empty prompt to browse history. Expiry pauses while you browse or inspect.
 
 Each session appears once, with its latest run. `task_status` still lists all

@@ -1,13 +1,12 @@
-import { CustomEditor, type ContextUsage, type ExtensionContext, type Theme, keyHint, keyText, rawKeyHint } from "@earendil-works/pi-coding-agent";
-import { CURSOR_MARKER, Input, type Markdown, type Terminal, type Text, getKeybindings, isKeyRelease, isKeyRepeat, matchesKey, renderFakeCursor, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { CustomEditor, type ContextUsage, type ExtensionAPI, type ExtensionContext, type Theme, keyHint, keyText, rawKeyHint } from "@earendil-works/pi-coding-agent";
+import { Input, type Markdown, type Terminal, type Text, getKeybindings, isKeyRelease, isKeyRepeat, matchesKey, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { savedSession } from "../runtime/runs.ts";
 import { line, type Run } from "./format.ts";
 import { preview } from "./preview.ts";
+import { contribute } from "../../../tui/prompt.ts";
 import { historyRow, sessionList, visibleRows } from "./taskList.ts";
 
 const minFrameRows = 14;
-// Strip only Pi's cursor delimiters, leaving the grapheme between them intact.
-const [cursorStart, cursorEnd] = renderFakeCursor("\0").split("\0");
 
 function modelLabel(r: Run) {
   const full = line(r.pulse?.model ?? r.model);
@@ -88,14 +87,25 @@ function highlight(row: string, theme: Theme) {
   return theme.bg("selectedBg",row.replaceAll("\x1b[0m", "\x1b[0m" + bg));
 }
 
-export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: string) => Promise<string>, stop: (id: string) => void) {
+export type TasksContribution = {
+  label: (room: number) => { label: string; hint: string };
+  readonly visible: boolean;
+  readonly selected: boolean;
+  readonly viewing: boolean;
+};
+
+export function taskPanel(
+  pi: ExtensionAPI,
+  ctx: ExtensionContext,
+  send: (run: Run, message: string) => Promise<string>,
+  stop: (id: string) => void,
+) {
   let list = sessionList([],Date.now());
   let expanded = false;
   let redraw = () => {};
   let viewing = false;
   let close: (() => void) | undefined;
-  let hideCursor = () => {};
-  let restoreCursor: (() => void) | undefined;
+  let inline = () => false;
 
   function update(items: Run[]) {
     if (!items.length && !list.runs.length) return;
@@ -103,7 +113,6 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
     const expiryReference = list.selected ? list.expiryReference : Date.now();
     list = sessionList(items,expiryReference,list.selected);
     if (!list.selected || list.currentCount === list.runs.length) expanded = false;
-    if (!list.selected) restoreCursor?.();
     redraw();
   }
 
@@ -116,7 +125,7 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
     if (viewing || !list.runs.length) return;
     list.selected ??= list.runs[0].id;
     viewing = true;
-    hideCursor();
+    redraw();
     try {
       let terminal: Terminal;
       await ctx.ui.custom<void>((tui, theme, keys, done) => {
@@ -165,6 +174,7 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
             offset = 0;
             if (id !== run.id) {
               list.selected = id;
+              redraw();
               transcript = []; loaded = "";
               void refresh();
             }
@@ -250,6 +260,7 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
               const { runs, selectionIndex } = list;
               const step = matchesKey(data,"right") ? 1 : -1;
               list.selected = runs[(selectionIndex + step + runs.length) % runs.length]?.id;
+              redraw();
               offset = 0; transcript = []; loaded = "";
               void refresh();
             } else if (keys.matches(data,"tui.select.up")) offset++;
@@ -350,7 +361,6 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
   }
 
   const minWidth = 8;
-  let decorated: CustomEditor | undefined;
   function position(room = Infinity) {
     const total = expanded || viewing ? list.runs.length : list.currentCount;
     if (list.selected === historyRow) return "Tasks";
@@ -405,49 +415,13 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
       const hint = list.selected ? theme.fg("muted",navigationHint(room-visibleWidth(label)-3)) : inspectHint();
       return { label, hint: viewing ? "" : hint };
     }
-    let restoreBorder: (() => void) | undefined;
-    function decorate(editor?: CustomEditor) {
-      if (editor === decorated) return;
-      restoreBorder?.();
-      if (!editor) return;
-      const original = CustomEditor.prototype["renderBottomBorder"];
-      if (!original || editor["renderBottomBorder"] !== original) return;
-      const border = (width: number, hidden: number) => {
-        // Keep Pi's own scroll indicator in place of the shortcut.
-        const reserve = hidden ? visibleWidth(`─ ↓ ${hidden} more ─`) : 1;
-        const room = width - 4 - reserve;
-        if (room < 3) return original.call(editor,width,hidden);
-        const { label, hint } = taskLabel(room);
-        const left = editor.borderColor("── ") + label + editor.borderColor(" ");
-        const remaining = width - 4 - visibleWidth(label);
-        const rule = remaining - visibleWidth(hint) - 3;
-        if (hidden || viewing || rule < 1) return left + original.call(editor,remaining,hidden);
-        return left + editor.borderColor("─".repeat(rule) + " ") + hint + editor.borderColor(" ─");
-      };
-      editor["renderBottomBorder"] = border;
-      decorated = editor;
-      restoreBorder = () => {
-        if (editor["renderBottomBorder"] === border) editor["renderBottomBorder"] = original;
-        decorated = undefined;
-        restoreBorder = undefined;
-      };
-    }
-    hideCursor = () => {
-      if (restoreCursor) return;
-      const focus = focusedEditor();
-      if (!focus) return;
-      // Pi omits the marker when the popup takes focus, but still draws a fake cursor.
-      const render = focus.render;
-      const withoutCursor = (width: number) => {
-        const lines = render.call(focus,width);
-        return lines.map(row => row.replace(CURSOR_MARKER, "").replace(cursorStart, "").replace(cursorEnd, ""));
-      };
-      focus.render = withoutCursor;
-      restoreCursor = () => {
-        if (focus.render === withoutCursor) focus.render = render;
-        restoreCursor = undefined;
-      };
-    };
+    const part = contribute<TasksContribution>(pi, ctx.ui, "slopware:tasks", {
+      label: taskLabel,
+      get visible() { return !!(list.currentCount || list.selected); },
+      get selected() { return !!list.selected; },
+      get viewing() { return viewing; },
+    });
+    inline = part.inline;
     const unsubscribe = ctx.ui.onTerminalInput(data => {
       if (!list.runs.length || viewing || isKeyRelease(data)) return;
       const focus = focusedEditor();
@@ -455,7 +429,6 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
       const { runs, selected, currentCount, selectionIndex } = list;
       const bindings = getKeybindings();
       if (bindings.matches(data,selected ? "tui.select.down" : "tui.editor.cursorDown")) {
-        if (!selected) hideCursor();
         const next = Math.min(selectionIndex + 1,runs.length-1);
         list.selected = !expanded && next >= currentCount ? historyRow : runs[next].id;
       } else if (!selected) return;
@@ -467,7 +440,10 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
         if (selected === historyRow) {
           expanded = true;
           list.selected = runs[currentCount].id;
-        } else void inspect().catch(err => ctx.ui.notify(String(err),"error"));
+        } else {
+          void inspect().catch(err => ctx.ui.notify(String(err),"error"));
+          return {consume:true};
+        }
       } else {
         // Typing goes straight back to the editor, including the first character.
         leaveList();
@@ -479,16 +455,11 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
     });
     return {
       invalidate() {},
-      dispose() { restoreBorder?.(); restoreCursor?.(); unsubscribe(); redraw = () => {}; },
+      dispose() { unsubscribe(); part.dispose(); redraw = () => {}; },
       render(width: number) {
         if (list.selected) yieldToEditor();
         const { currentCount, selected } = list;
-        if (width < minWidth || (!currentCount && !selected)) {
-          restoreBorder?.();
-          return [];
-        }
-        if (!viewing) decorate(focusedEditor());
-        if (selected || decorated) return [];
+        if (width < minWidth || !currentCount || selected || inline()) return [];
         return [split(summary(width),inspectHint(),width)];
       }
     };
@@ -501,7 +472,7 @@ export function taskPanel(ctx: ExtensionContext, send: (run: Run, message: strin
         const { runs, currentCount, selected } = list;
         if (!selected || width < minWidth) return [];
         const rows: string[] = [];
-        if (!decorated) {
+        if (!inline()) {
           const label = position();
           rows.push(split(label,theme.fg("muted",navigationHint(width-visibleWidth(label)-2)),width));
         }

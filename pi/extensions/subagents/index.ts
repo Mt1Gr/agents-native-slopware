@@ -66,7 +66,7 @@ export default function subagents(pi: ExtensionAPI) {
   async function getPanel(ctx: ExtensionContext) {
     const { taskPanel } = await import("./ui/panel.ts");
     if (session !== ctx) return;
-    return panel ??= taskPanel(ctx, async (run, prompt) => {
+    return panel ??= taskPanel(pi, ctx, async (run, prompt) => {
       if (run.result) {
         const { startTask } = await import("./launch.ts");
         const resumed = startTask(ctx, { resume: run.id, prompt }, "user", update);

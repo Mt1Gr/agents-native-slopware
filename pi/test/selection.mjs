@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 
 // Start the long, mostly waiting suites before the short CLI tests.
-const first = ["subagents/timers", "subagents/behavior", "tool-preview/code-mode", "tool-preview/scenarios",
+const first = ["subagents/timers", "subagents/behavior", "ui-transcript/code-mode", "ui-transcript/scenarios",
   "subagents/panel", "schedule/service", "install"];
 const suites = ["install", ...readdirSync(new URL("./", import.meta.url), { recursive: true })
   .filter(path => /^[^/]+\/[^/]+\.mjs$/.test(path)).map(path => path.slice(0, -4))];
@@ -10,23 +10,24 @@ const ordered = [...new Set([...first.filter(name => suites.includes(name)), ...
 // These tests don't launch the selected Pi CLI.
 const nodeOnly = new Set([
   "browser/startup", "ci/selection", "releases/webhook", "schedule/crash", "schedule/setup",
-  "side/agent", "subagents/supervision", "tool-preview/rules",
+  "side/agent", "subagents/supervision", "ui-transcript/rules",
 ]);
 
 // Production imports propagate transitively. Tests that load several extensions
 // together are leaves: running a picker test doesn't mean its dependencies changed.
 const consumers = {
   "auto-rename": [], background: [], browser: [], "claude-code": [], intercom: [], notify: [], schedule: [],
-  "project-path": ["thread-picker"], side: ["skill-picker", "thread-picker"],
-  "skill-picker": [], subagents: ["tool-preview"], "thinking-arrows": [], "thread-picker": [],
-  "tool-preview": ["thread-picker", "intercom"], web: [],
+  side: ["skill-picker", "thread-picker", "ui-prompt"], "skill-picker": [],
+  subagents: ["ui-prompt", "ui-transcript"], "thinking-arrows": [], "thread-picker": [],
+  "ui-prompt": [], "ui-transcript": [], web: [],
 };
 const integrations = {
   background: ["schedule"],
-  browser: ["tool-preview/scenarios"], web: ["tool-preview/scenarios"],
-  intercom: ["subagents/behavior", "tool-preview/scenarios"], notify: ["subagents/status"],
-  "project-path": ["side/popup"], "skill-picker": ["side/popup", "thread-picker/integration"],
-  "thread-picker": ["side/popup"], subagents: ["notify", "project-path", "thinking-arrows"],
+  browser: ["ui-transcript/scenarios"], web: ["ui-transcript/scenarios"],
+  intercom: ["subagents/behavior", "ui-transcript/scenarios"], notify: ["subagents/status"],
+  "ui-prompt": ["side/popup", "subagents/panel", "thread-picker/integration"],
+  "skill-picker": ["side/popup", "thread-picker/integration"],
+  "thread-picker": ["side/popup"], subagents: ["notify", "thinking-arrows"],
 };
 
 export function select(paths) {

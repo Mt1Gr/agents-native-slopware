@@ -2,7 +2,7 @@ import { contentText } from "@earendil-works/pi-ai";
 import { estimateTokens, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { MouseRegion, Text, type TUI } from "@earendil-works/pi-tui";
 import { clean, panel, type Tab } from "./panel.ts";
-import { showPins } from "./prompt.ts";
+import { pinEditor, showPins } from "./prompt.ts";
 import { reference } from "./reference.ts";
 
 const acceptsPins = (text: string) => !text.startsWith("!") && (!text.startsWith("/") || text.startsWith("/skill:"));
@@ -60,9 +60,21 @@ export default function side(pi: ExtensionAPI) {
   }
 
   const warning = "Not enough room in main. Run /compact there, then retry.";
+  function unpinUnsupported(ctx: ExtensionContext): undefined {
+    for (const tab of tabs) tab.pinned = undefined;
+    clearPins?.();
+    clearPins = undefined;
+    ctx.ui.notify("Side context unpinned. This editor cannot safely submit it.", "warning");
+  }
+
   function pin(tab: Tab, ctx: ExtensionContext, tui: TUI) {
     if (compacting) return "Wait for compaction to finish before changing pins.";
     if (tab.submitted && ctx.hasPendingMessages()) return "Wait for the queued message before pinning this chat again.";
+    const editor = pinEditor(tui);
+    if (!editor) {
+      if (tab.pinned) return unpinUnsupported(ctx);
+      return "This editor cannot safely submit pinned context.";
+    }
     tab.submitted = undefined;
     tab.pinned = tab.pinned ? undefined : tab.turns.length;
     const pinned = pins();
@@ -71,8 +83,8 @@ export default function side(pi: ExtensionAPI) {
       return warning;
     }
     clearPins?.();
-    clearPins = pinned.length ? showPins(tui, ctx, pinned, selected => void open("", ctx, selected),
-      text => compacting && acceptsPins(text)) : undefined;
+    clearPins = pinned.length ? showPins(pi, editor, ctx, pinned, selected => void open("", ctx, selected),
+      text => compacting && acceptsPins(text), () => unpinUnsupported(ctx)) : undefined;
   }
 
   pi.on("input", (event, ctx) => {

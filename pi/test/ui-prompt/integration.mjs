@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 
-const project = resolve(import.meta.dirname, "../../extensions/project-path/index.ts");
+const project = resolve(import.meta.dirname, "../../extensions/ui-prompt/index.ts");
 const omarchy = resolve(import.meta.dirname, "omarchy.ts");
 for (const [name, extensions] of Object.entries({ stock: [], path: [project] })) {
   test(`${name}: Up recalls submitted prompts in order after /reload`, async t => {
@@ -27,7 +27,7 @@ for (const [name, extensions] of Object.entries({ stock: [], path: [project] }))
   });
 }
 
-test("Project Path alone activates when switching to fullscreen without reload", async t => {
+test("UI Prompt alone activates when switching to fullscreen without reload", async t => {
   const pi = await sandbox(t, { subagents: false, extensions: [project], settings: { tuiMode: "regular" } });
   const tm = (...args) => pi.tm("parent", ...args);
   const pane = () => tm("capture-pane", "-p");

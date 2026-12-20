@@ -1,5 +1,5 @@
-import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { fileURLToPath } from "node:url";
+import { line } from "../../tui/text.ts";
 import type { summary } from "../subagents/runtime/runs.ts";
 import type { Activity } from "./summary.ts";
 
@@ -11,10 +11,6 @@ const owners = new Map([
 
 export const extensionPaths = new Map(Array.from(owners, ([name, owner]) =>
   [name, fileURLToPath(new URL(`../${owner}/index.ts`, import.meta.url))]));
-
-export function line(value: unknown) {
-  return typeof value === "string" ? stripTerminalSequences(value).replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim() : "";
-}
 
 type Run = ReturnType<typeof summary>;
 type Preview = Activity & { text: string; shorter?: string[]; warning?: boolean; caution?: boolean };

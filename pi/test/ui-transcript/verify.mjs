@@ -16,7 +16,7 @@ const scripts = [
   'console.log(await tools.bash({command:"grep 1000 expiry.ts"}))',
 ];
 
-for (const version of ["stock", "tool-preview"]) {
+for (const version of ["stock", "ui-transcript"]) {
   test(`${version}: preserve Code Mode output and session history`, async t => {
     const pi = await sandbox(t, {
       subagents: false, prompt,

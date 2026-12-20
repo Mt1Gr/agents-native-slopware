@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {resolve} from "node:path";
-import toolPreview, {eligible} from "../../extensions/tool-preview/index.ts";
-import {groupAction, groupLabels} from "../../extensions/tool-preview/summary.ts";
+import toolPreview, {eligible} from "../../extensions/ui-transcript/index.ts";
+import {groupAction, groupLabels} from "../../extensions/ui-transcript/summary.ts";
 
 test("group summaries distinguish same-named files and keep only current active tasks", () => {
   const theme = {fg: (_, text) => text};

@@ -6,15 +6,18 @@ import { runtimeFiles, select } from "../selection.mjs";
 test("Side changes cover both pickers and installation without unrelated deadlines", () => {
   const { files, web } = select(["pi/extensions/side/reference.ts", "pi/test/side/popup.mjs", "pi/README.md"]);
   assert.equal(web, false);
-  assert.deepEqual(new Set(files), new Set(["install", "side/agent", "side/popup", "skill-picker/integration", "thread-picker/integration"]));
+  assert.deepEqual(new Set(files), new Set(["install", "side/agent", "side/popup", "skill-picker/integration",
+    "thread-picker/integration", "ui-prompt/integration", "subagents/panel"]));
   assert.deepEqual(runtimeFiles(files, "compiled"), files.filter(name => name !== "side/agent"));
 });
 
-test("imports propagate to consumers and their integration tests", () => {
-  const { files } = select(["pi/extensions/tool-preview/extensions.ts"]);
-  for (const name of ["tool-preview/scenarios", "thread-picker/integration", "side/popup", "subagents/behavior"]) {
+test("task changes reach both UI extensions without making features depend on decorators", () => {
+  const { files } = select(["pi/extensions/subagents/ui/panel.ts"]);
+  for (const name of ["ui-transcript/scenarios", "ui-prompt/integration", "side/popup", "subagents/behavior"]) {
     assert.ok(files.includes(name), name);
   }
+  const transcript = select(["pi/extensions/ui-transcript/extensions.ts"]);
+  assert.ok(transcript.files.every(name => name === "install" || name.startsWith("ui-transcript/")));
 });
 
 test("web tests, web production code and mixed Node-only changes have distinct costs", () => {
@@ -30,7 +33,7 @@ test("web tests, web production code and mixed Node-only changes have distinct c
   assert.deepEqual(runtimeFiles(mixed.files, "compiled"), []);
   const production = select(["pi/extensions/web/http.ts"]);
   assert.equal(production.web, true);
-  assert.deepEqual(new Set(production.files), new Set(["install", "tool-preview/scenarios"]));
+  assert.deepEqual(new Set(production.files), new Set(["install", "ui-transcript/scenarios"]));
 });
 
 test("missing history, shared inputs and unknown owners select every suite", () => {

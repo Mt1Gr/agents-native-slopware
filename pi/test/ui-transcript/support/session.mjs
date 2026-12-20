@@ -3,7 +3,7 @@ import { globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { sandbox, until } from "../../subagents/support/pi.mjs";
 
-export const preview = resolve(import.meta.dirname, "../../../extensions/tool-preview/index.ts");
+export const preview = resolve(import.meta.dirname, "../../../extensions/ui-transcript/index.ts");
 
 export async function session(t, {fixture = false, fullscreen = false, stock = false, settings = {}} = {}) {
   const extensions = stock ? [] : [preview];

@@ -22,9 +22,13 @@ pi install git:github.com/Mt1Gr/agents-native-slopware
 
 All extensions, prompts, and skills start enabled. Run `pi config` to disable any you don't want, then run `/reload` in an open Pi session.
 
+**Upgrading:** If your settings include or exclude specific paths, replace `pi/extensions/project-path/index.ts` with `pi/extensions/ui-prompt/index.ts` and `pi/extensions/tool-preview/index.ts` with `pi/extensions/ui-transcript/index.ts`. Preserve any exclusion prefixes. Old exclusions no longer match. Full installs need no changes.
+
+Disable `ui-prompt` and `ui-transcript` independently to keep Pi’s native editor or transcript. Side and Subagents work with either or both disabled. See the [opt-in UI benchmark](bench/README.md) for Node and standalone Pi measurements.
+
 Intercom connects local Pi sessions. Incoming messages can start a model turn by default. If you already installed `npm:pi-intercom`, disable one copy in `pi config` before reloading.
 
-Tool Preview replaces `pi-codemode-compact`. If you installed Compact separately, run `pi remove npm:pi-codemode-compact` before reloading. Enable only one Code Mode preview renderer at a time.
+UI Transcript replaces `pi-codemode-compact`. If you installed Compact separately, run `pi remove npm:pi-codemode-compact` before reloading. Enable only one Code Mode preview renderer at a time.
 
 **Reply previews may appear on your lock screen.** Disable Notify to keep them private.
 
@@ -41,7 +45,7 @@ To load only Pi Web from the first launch, add this entry to the `packages` arra
 }
 ```
 
-Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `background`, `claude-code`, `intercom`, `notify`, `project-path`, `schedule`, `side`, `skill-picker`, `subagents`, `thinking-arrows`, `thread-picker`, or `tool-preview`.
+Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `background`, `claude-code`, `intercom`, `notify`, `ui-prompt`, `schedule`, `side`, `skill-picker`, `subagents`, `thinking-arrows`, `thread-picker`, or `ui-transcript`.
 
 For Browser with its companion skill, replace `web` with `browser` and set `"skills": ["skills/browsing-web/SKILL.md"]`.
 
@@ -84,17 +88,17 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | Extension | What it does |
 | --- | --- |
 | Auto Rename | Name a saved interactive session from the first prompt while Pi works. Existing names stay put. Run `/auto-rename` to replace the name using the current conversation. Each title uses one extra request to the selected model. |
-| Tool Preview | Consecutive calls of the same kind share a branch, including Browser and other extension tools. MCP calls group by server. In fullscreen, click a branch to list its calls, then click a call for Pi’s original output. Repeated plain-text messages, rendered session entries and self-framed tools group separately by type. Click once to open the whole group. Single messages, interactive controls and recognized warnings stay visible. Intercom keeps its own previews. Each Code Mode script expands as one call and shows only output the script emitted or returned. Ctrl+O toggles all output and Ctrl+T shows or hides reasoning. Disable and `/reload` to return to Pi’s normal view. |
+| UI Transcript | Consecutive calls of the same kind share a branch, including Browser and other extension tools. MCP calls group by server. In fullscreen, click a branch to list its calls, then click a call for Pi’s original output. Repeated plain-text messages, rendered session entries and self-framed tools group separately by type. Click once to open the whole group. Single messages, interactive controls and recognized warnings stay visible. Intercom keeps its own previews. Each Code Mode script expands as one call and shows only output the script emitted or returned. Ctrl+O toggles all output and Ctrl+T shows or hides reasoning. Disable and `/reload` to return to Pi’s normal view. |
 | [Subagents](docs/subagents/README.md) | Run up to four agents that share your files and permissions. Use `/tasks` to inspect, steer, or resume them. |
 | [Side chat](#side-chat) | Ask a quick question with `/side` while main keeps working. Pin completed exchanges to your next message with Alt+A. |
 | Thread Picker | Type `@@` to see threads active in the last 24 hours, with open terminals (●) before saved sessions (○). On Mondays, the list goes back to the start of Friday in local time. Scroll past the last result to load older threads, or search all history by title, project, branch, or session ID. The preview starts hidden. Press F2 or click its label in fullscreen to see the latest question and reply as Pi writes. At 120 columns or more, the preview appears beside the list and Pi remembers your choice for the session. On narrower terminals, F2 switches between list and preview. Use ↑ ↓ to select, Tab or Enter to insert `@pi:<id>`, or Esc to return to your draft. On submit, Pi attaches the session ID, live status and available transcript path, never the preview text. Mentions don’t message the other session or require Intercom. |
-| [Intercom](https://github.com/nicobailon/pi-intercom) | Incoming messages show the sender. With Tool Preview, long sender names wrap under the label. Click a message in fullscreen to read it, or press Ctrl+O to expand all output. Press Alt+M or run `/intercom` to message another local Pi session. Agents can use the `intercom` tool with a live `childId` from `task_status`. |
+| [Intercom](https://github.com/nicobailon/pi-intercom) | Incoming messages show the sender. With UI Transcript, long sender names wrap under the label. Click a message in fullscreen to read it, or press Ctrl+O to expand all output. Press Alt+M or run `/intercom` to message another local Pi session. Agents can use the `intercom` tool with a live `childId` from `task_status`. |
 | [Claude Code](https://github.com/earendil-works/pi-claude-code) | Run `/claude-code-status` to check your login, then select a model under **Claude Code Subscription (Experimental)**. Claude Code handles model requests while Pi runs the tools. |
 | [Schedule](docs/schedule/README.md) | Schedule a reminder in a saved session with `/schedules setup`. Enable both extensions to schedule independent agents. |
 | [Background](docs/schedule/README.md#delegate-independent-work) | Run independent Pi Durable agents with `/background setup`. Supervise from any Pi session with `/background`. |
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
 | [Browser](docs/browser/README.md) | Interact with a site in headless Chromium. Say “show me” to take over or “let me watch you work” to follow along. |
-| Project Path | Click the underlined project name or branch on the top border in fullscreen Pi and Omarchy to toggle the working directory. Long paths wrap below the prompt when needed. |
+| UI Prompt | Reserves three typing rows in fullscreen Pi and Omarchy. Click the project or branch to toggle the working directory. Long paths wrap below the prompt. Integrates Side pins and task status when present. |
 | Skill Picker | Type `$` to browse loaded skills. Keeps skills out of `/` suggestions without changing Pi settings. |
 | Thinking Arrows | Change thinking effort with Shift+↑ or Shift+↓. Save the default with Ctrl+S. |
 | Notify | Show up to 200 characters of the final reply in a desktop notification unless terminal status takes over. |
@@ -105,9 +109,11 @@ Run `/side` to open or resume the popup. `/side Why add jitter?` starts a new ta
 
 Click a tab or **+** in fullscreen, or press **Alt+T** for the chat list, New, Close and contextual Stop or Retry. Scroll with the wheel or Alt+U / Alt+I. **Esc** hides the popup without cancelling. Tabs and drafts live in memory and clear on branch navigation, session switch, reload or exit. If another extension registers `/side`, disable one in `pi config`.
 
-**Alt+A** pins this tab’s new completed questions and answers to your next main message. Underlined links like `[side:1]` appear before your draft, one per pinned chat. In fullscreen, click a link to reopen that chat without changing your draft, or use `/side`. Press **Alt+A** again in that tab to unpin it. Nothing is sent when main goes idle. Later replies stay private until you pin them.
+**Alt+A** pins this tab’s new completed questions and answers to your next main message. Pins appear above the editor by default. UI Prompt places them before your draft as links like `[side:1]`. In fullscreen, click a link to reopen that chat without changing your draft, or use `/side`. Press **Alt+A** again in that tab to unpin it. Nothing is sent when main goes idle. Later replies stay private until you pin them.
 
 Send your message as usual. While main is working, **Enter** steers and **Alt+Enter** queues a follow-up. Skill prompts (`$github` or `/skill:github`) carry pins too. Other slash commands leave them in place. Skill Picker and Thread Picker ignore mentions inside the reference.
+
+If another extension switches to an editor that can’t safely send pinned context, Side unpins all chats and warns you. The chats remain available in `/side`.
 
 If Pi rejects your message before delivery, you can pin the exchange again. During compaction, pinned messages stay in the editor. Wait for compaction to finish, then send or change your pins. If the message won’t fit, run `/compact` in main and retry. Pi can still recall `/side <question>` in editor history.
 

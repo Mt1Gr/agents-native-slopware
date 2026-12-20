@@ -74,7 +74,7 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
   assert.deepEqual(errors, []);
   const names = extensions.map((e) => basename(dirname(e.path))).sort();
   assert.deepEqual(names, [
-    "auto-rename", "background", "browser", "claude-code", "intercom", "notify", "project-path", "schedule", "side", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "tool-preview", "web",
+    "auto-rename", "background", "browser", "claude-code", "intercom", "notify", "schedule", "side", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "ui-prompt", "ui-transcript", "web",
   ]);
   await verifyCLI(t, join(agentDir, "git", source), names);
   assert.ok(extensions.some((e) => e.commands.has("side")));
@@ -102,6 +102,8 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
   }
 
   for (const [name, command, tools] of [["schedule", "schedules", ["schedule"]],
+    ["side", "side", []], ["subagents", "tasks", ["task", "task_status"]],
+    ["ui-prompt", undefined, []], ["ui-transcript", undefined, []],
     ["background", "background", ["background_agent", "background_status"]]]) {
     await writeFile(join(agentDir, "settings.json"), JSON.stringify({ packages: [
       { source: `git:${source}`, extensions: [`pi/extensions/${name}/index.ts`], prompts: [], skills: [] },
@@ -111,7 +113,8 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
     const alone = filtered.getExtensions();
     assert.deepEqual(alone.errors, []);
     assert.equal(alone.extensions.length, 1);
-    assert.deepEqual([...alone.extensions[0].commands.keys()], [command]);
+    assert.equal(basename(dirname(alone.extensions[0].path)), name);
+    assert.deepEqual([...alone.extensions[0].commands.keys()], command ? [command] : []);
     assert.deepEqual([...alone.extensions[0].tools.keys()].sort(), tools);
     assert.deepEqual(filtered.getPrompts().prompts, []);
     assert.deepEqual(filtered.getSkills().skills, []);

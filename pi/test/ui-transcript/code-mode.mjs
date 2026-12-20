@@ -182,7 +182,7 @@ test("a notification without a prompt stays between independent executions", asy
   assert.match(await s.see(/Tool output: expanded/),/tools\.read.*before\.txt[\s\S]*Warning: Review only[\s\S]*tools\.read.*after\.txt/);
 });
 
-for (const stock of [true,false]) test(`${stock ? "stock" : "tool-preview"}: completed scripts stop requesting redraws`, async t => {
+for (const stock of [true,false]) test(`${stock ? "stock" : "ui-transcript"}: completed scripts stop requesting redraws`, async t => {
   const s = await session(t,{fixture:true,stock});
   const log = resolve(s.pi.dir,"redraws.log");
   const running = s.call('await tools.bash({command:"while [ ! -f release ]; do sleep 0.1; done",timeout:10})');
@@ -490,7 +490,7 @@ test("failures, caught errors, images and truncated arguments", async t => {
   assert.match(screen,/\[Image: .*image\/png/);
 
   // Pi disables graphics under tmux. Replay in a separate PTY advertising Kitty support.
-  for (const variant of ["stock", "tool-preview"]) {
+  for (const variant of ["stock", "ui-transcript"]) {
     const flags = variant === "stock" ? "-ne -e builtin:codemode" : "";
     const child = spawn("script", ["-qec", `stty rows 130 cols 100; exec pi ${flags} --session ${s.pi.id} --model fixture/fake`, "/dev/null"], {
       cwd:s.pi.dir, timeout:10000, env:{PATH:process.env.PATH, HOME:s.pi.dir, TMPDIR:s.pi.dir, LANG:"C.UTF-8",
@@ -684,7 +684,7 @@ test("multiple scripts in one message preserve order and isolate middle failures
 });
 
 for (const stock of [true,false]) {
-  test(`${stock ? "stock" : "tool-preview"}: 120 live scripts and repeated terminal redraws`, async t => {
+  test(`${stock ? "stock" : "ui-transcript"}: 120 live scripts and repeated terminal redraws`, async t => {
     const s = await session(t,{stock,fullscreen:true});
     s.resize(100,30);
     for (let n=1;n<=120;n++) {
@@ -706,7 +706,7 @@ for (const stock of [true,false]) {
       t.diagnostic(`${n} scripts, resize to observed frame including tmux and 60ms polling: ${times.join(", ")} ms; median ${(sorted[2]+sorted[3])/2} ms`);
     }
     s.request.say("Long session finished.");
-    const screen = await s.see(/Long session finished/,stock ? "long-stock" : "long-tool-preview");
+    const screen = await s.see(/Long session finished/,stock ? "long-stock" : "long-ui-transcript");
     assert.equal(s.entries().filter(e=>e.message?.role==="toolResult").length,120);
     if (!stock) {
       assert.match(screen,/▸ 120 scripts/);

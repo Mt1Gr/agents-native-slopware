@@ -225,7 +225,7 @@ test("a narrow summary keeps a running child visible and counts path aliases onc
   const wide = await s.see(/review-provision running/,"running-wide");
   assert.match(wide,/▸ Wrote review_report\.json\n   ├─ ▸ review-provision running/);
   s.resize(36);
-  const narrow = await s.see(/^── Tasks 1 active ─{6} ↓ inspect ─$/m,"running-narrow");
+  const narrow = await s.see(/^Tasks 1 active {13}↓ inspect$/m,"running-narrow");
   assert.match(narrow,/▸ Wrote review_report\.json\n   ├─ ▸ review-provision running/);
   review.say("Reviewed.");
   running.call("task_status",{action:"wait-all",ids:[JSON.parse(started.input).id]});
@@ -286,8 +286,9 @@ test("wrapped branches keep the sender between commands and the next reply flush
   await s.see(wide);
 });
 
-test("incoming Intercom messages show only the sender until clicked or expanded globally", async t => {
-  const extensions = [preview, resolve(import.meta.dirname,"../../extensions/intercom/index.ts")];
+for (const grouped of [true, false]) test(`incoming Intercom messages expand locally and globally (${grouped ? "grouped" : "standalone"})`, async t => {
+  const extensions = [resolve(import.meta.dirname,"../../extensions/intercom/index.ts")];
+  if (grouped) extensions.unshift(preview);
   const s = await session(t,{fullscreen:true,settings:{extensions}});
   s.request.say("Ready for replay.");
   await s.see(/Ready for replay/);
@@ -302,19 +303,20 @@ test("incoming Intercom messages show only the sender until clicked or expanded 
   s.tm("new-window","pi","--model","fixture/fake","--session",history.getSessionId());
   // Leave room for asynchronous startup warnings so they don't scroll the click target.
   s.resize(80);
-  const closed = await s.see(/├─ ▸ Message from Notifications/,"incoming");
-  assert.equal(closed.match(/▸ Message from/g).length,3);
+  const sender = grouped ? /├─ ▸ Message from Notifications/ : /┃ Message from Notifications/;
+  const closed = await s.see(sender,grouped ? "incoming" : "incoming-alone");
+  assert.equal(closed.match(/Message from/g).length,3);
   assert.doesNotMatch(closed,/Migration checks|Waiting for approval|Release is ready|\/work\/services|Ctrl\+O to expand/);
   s.click(/Message from Notifications/);
-  const open = await s.see(/Waiting for approval/,"incoming-open");
+  const open = await s.see(/Waiting for approval/,grouped ? "incoming-open" : "incoming-alone-open");
   assert.match(open,/To reply: intercom send/);
   assert.doesNotMatch(open,/Migration checks|Release is ready/);
   s.click(/Waiting for approval/);
-  await s.see(/├─ ▸ Message from Notifications/);
+  await s.see(sender);
   s.press("C-o");
   await s.see(/Migration checks passed[\s\S]*Waiting for approval[\s\S]*Release is ready/);
   s.press("C-o");
-  await s.see(/├─ ▸ Message from Notifications/);
+  await s.see(sender);
 });
 
 test("task checks fold by run set and stay inspectable across Intercom and reload", async t => {
@@ -610,7 +612,7 @@ test("pending and failed calls never swallow reads or a manually opened result",
   assert.doesNotMatch(opened,/contents-one|contents-two/);
 });
 
-test("disable Tool Preview, reload and continue with the original results", async t => {
+test("disable UI Transcript, reload and continue with the original results", async t => {
   const s = await session(t,{fullscreen:true,settings:{codemode:{mode:"on"}}});
   const settings = resolve(s.pi.dir,"settings.json");
   const enabled = readFileSync(settings,"utf8");

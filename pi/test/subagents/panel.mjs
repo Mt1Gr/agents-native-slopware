@@ -8,6 +8,8 @@ import { sandbox, until } from "./support/pi.mjs";
 import { read, save, finish } from "../../extensions/subagents/runtime/store.ts";
 import { historyRow, sessionList, visibleRows } from "../../extensions/subagents/ui/taskList.ts";
 
+const project = resolve(import.meta.dirname,"../../extensions/ui-prompt/index.ts");
+
 test("history groups by saved session and expires from completion, not launch", () => {
   const original = {id:"a", name:"audit", pulse:{file:"one"}, result:{ended:100}};
   const old = {id:"b", name:"audit", pulse:{file:"two"}, result:{ended:1000}};
@@ -85,6 +87,7 @@ test("history expands below pinned live tasks and stays reachable from a hidden 
     }
   }
   await see("Tasks 2 active");
+  assert.match(pane(),/^Tasks 2 active +↓ inspect\n──.*\n\n─+$/m);
   press("Down","Down","Down");
   await see("› ▸ Earlier in this session (4)");
   press("Enter");
@@ -108,6 +111,9 @@ test("history expands below pinned live tasks and stays reachable from a hidden 
   await see("› ▸ Earlier in this session (6)");
   press("Enter");
   await see("› logs");
+  press("hello");
+  await until("first key returned to native editor",()=>/^hello\n─+$/m.test(pane()));
+  assert.doesNotMatch(pane(),/› logs/);
 });
 
 test("narrow task views preserve steering targets and attention warnings", async t => {
@@ -164,7 +170,7 @@ test("narrow task views preserve steering targets and attention warnings", async
 });
 
 test("task border stays fixed on launch and opens the list below the prompt on Down", async t => {
-  const pi = await sandbox(t);
+  const pi = await sandbox(t,{extensions:[project]});
   const pane = () => pi.tm("parent","capture-pane","-p","-t","main");
   const press = (...keys) => pi.tm("parent","send-keys","-t","main",...keys);
   const see = async text => {
@@ -177,7 +183,7 @@ test("task border stays fixed on launch and opens the list below the prompt on D
   // The tmux helper trims blank lines above the conversation. Count from the footer.
   const promptRow = () => pane().split("\n").reverse().findIndex(line=>line.startsWith("draft"));
   const initialRow = promptRow();
-  assert.equal(initialRow,3); // Only the bottom border, path and stats follow the prompt.
+  assert.equal(initialRow,4); // Two padding rows, the bottom border and stats follow the prompt.
   pi.start.call("task",{name:"alpha",prompt:"ALPHA_SESSION"});
   const one = await pi.tool();
   const a = JSON.parse(one.input);
@@ -192,7 +198,8 @@ test("task border stays fixed on launch and opens the list below the prompt on D
   await see("↓ inspect");
   assert.equal(promptRow(),initialRow);
   assert.doesNotMatch(pane(),/● running|● starting/);
-  assert.match(pane(),/^draft\n── Tasks 2 active ─+ ↓ inspect ─$/m);
+  assert.match(pane(),/^draft\n\n\n── Tasks 2 active ─+ ↓ inspect ─$/m);
+  assert.equal(pane().match(/Tasks 2 active/g)?.length,1);
   two.say("Available for another message.");
   await see("Available for another message.");
   press("Down");
@@ -212,7 +219,7 @@ test("task border stays fixed on launch and opens the list below the prompt on D
     return lines.at(-1-initialRow-taskRows);
   };
   const cursor = /\x1b\[(?:0;)?7m/;
-  assert.match(pane(),/^─+\n\n── Tasks 2\/2 .*\n  alpha .*\n› beta /m);
+  assert.match(pane(),/^─+ ~ ─\n\n\n\n── Tasks 2\/2 .*\n  alpha .*\n› beta /m);
   assert.doesNotMatch(editorLine(2),cursor);
   pi.tm("parent","resize-window","-t","main","-x","28","-y","16");
   await until("compact list keeps status without model",()=>/^› beta +● running$/m.test(pane()));
@@ -295,7 +302,7 @@ test("selection spans truncated rows and yields to an extension draft", async t 
 });
 
 test("a parent draft arriving during preview gets its cursor only after close", async t => {
-  const pi = await sandbox(t,{extensions:[resolve(import.meta.dirname,"support/draft.ts")]});
+  const pi = await sandbox(t,{extensions:[project,resolve(import.meta.dirname,"support/draft.ts")]});
   const pane = () => pi.tm("parent","capture-pane","-pe","-t","main");
   const press = (...keys) => pi.tm("parent","send-keys","-t","main",...keys);
   pi.tm("parent","resize-window","-t","main","-x","108","-y","36");

@@ -22,17 +22,24 @@ for (const now of [tuesday, monday]) test(`@@ scrolls from recent threads into o
   const tm = (...args) => pi.tm("parent", ...args);
   const keys = (...args) => tm("send-keys", "-t", "main", ...args);
   const pane = () => tm("capture-pane", "-p", "-t", "main");
-  const prompt = () => tm("capture-pane", "-ep", "-t", "main").split("\n").find(row => row.includes("Review deployment"));
+  const promptStyle = () => {
+    const frame = tm("capture-pane", "-ep", "-t", "main");
+    const start = frame.indexOf("Review deployment");
+    assert.notEqual(start, -1, "prompt is visible");
+    // tmux can set dim on an earlier row. Only a reset or normal intensity clears it.
+    const intensity = frame.slice(0, start).match(/\x1b\[(?:0|2|22)?m/g)?.at(-1);
+    return intensity === "\x1b[2m" ? "dim" : "normal";
+  };
   tm("resize-window", "-t", "main", "-x", "130", "-y", "48");
   pi.start.say("Ready.");
   await until("ready", () => pane().includes("Ready."));
-  const original = await until("prompt", prompt);
+  assert.equal(promptStyle(), "normal");
   keys("@@");
   await until("empty recent history", () => pane().includes(friday ? "No threads since Friday" : "No threads in the last 24h"));
   assert.ok(pane().includes(hint));
   keys("Escape");
   await until("back to transcript", () => !pane().includes("Mention thread"));
-  assert.equal(prompt(), original);
+  assert.equal(promptStyle(), "normal");
   for (const [timestamp, title] of [[Date.parse(now) - 300_000, "Staging"], [friday ? cutoff : cutoff + 60_000, "Current rollout"], [cutoff - 60_000, "Prior rollout"], [cutoff - 86_400_000, "Archive"]]) {
     const session = SessionManager.create(pi.dir, join(pi.dir, "sessions", "saved"));
     session.appendMessage({role: "user", content: title, timestamp});
@@ -48,8 +55,7 @@ for (const now of [tuesday, monday]) test(`@@ scrolls from recent threads into o
   assert.match(pane(), /Current rollout.*↓ Show threads/s);
   assert.ok(pane().includes(hint));
   assert.doesNotMatch(pane(), /Prior rollout|Archive/);
-  assert.ok(prompt());
-  assert.notEqual(prompt(), original);
+  assert.equal(promptStyle(), "dim");
   keys("F2", "Down", "Down");
   await until("older preview", () => pane().includes("Prior rollout complete"));
   assert.ok(!pane().includes(hint));
@@ -58,7 +64,7 @@ for (const now of [tuesday, monday]) test(`@@ scrolls from recent threads into o
   await until("scroll preview", () => pane().includes("Archive complete"));
   keys("Escape");
   await until("dismissed", () => !pane().includes("Mention thread"));
-  assert.equal(prompt(), original);
+  assert.equal(promptStyle(), "normal");
   keys("@@");
   await until("recent again", () => pane().includes("Current rollout"));
   assert.doesNotMatch(pane(), /Prior rollout|Archive/);
@@ -165,7 +171,7 @@ test("@@ puts open Pi sessions before history and inserts references without sen
 
 test("@@ follows the selected live exchange without moving the selection or sending preview text", async t => {
   const pi = await sandbox(t, { subagents: false, settings: {tuiMode: "fullscreen"}, prompt: "Parent draft",
-    extensions: ["thread-picker", "project-path"].map(name => resolve(import.meta.dirname, `../../extensions/${name}/index.ts`)),
+    extensions: ["thread-picker", "ui-prompt"].map(name => resolve(import.meta.dirname, `../../extensions/${name}/index.ts`)),
   });
   const tm = (...args) => pi.tm("parent", ...args);
   const keys = (...args) => tm("send-keys", "-t", "main", ...args);

@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { test } from "node:test";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 
-const toolPreview = resolve(import.meta.dirname, "../../extensions/tool-preview/index.ts");
+const toolPreview = resolve(import.meta.dirname, "../../extensions/ui-transcript/index.ts");
 const subagents = resolve(import.meta.dirname, "../../extensions/subagents/index.ts");
 
 async function capture(pi, label, marker, socket = "parent") {

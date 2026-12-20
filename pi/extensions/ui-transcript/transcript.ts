@@ -1,7 +1,8 @@
 import { AssistantMessageComponent, CustomMessageComponent, ToolExecutionComponent, type ExtensionUIContext, type Theme } from "@earendil-works/pi-coding-agent";
-import { Container, Markdown, ScrollView, Spacer, Text, foregroundAnsi, mixColors, parseColor, truncateToWidth, wrapTextWithAnsi, type Component, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { Container, Markdown, ScrollView, Spacer, Text, type Component, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 
-import { line } from "./extensions.ts";
+import { branchLines, messageBranch, type MessageBranch } from "../../tui/branch.ts";
+import { line } from "../../tui/text.ts";
 import { mcpName, type Activity } from "./summary.ts";
 
 export type Row = Activity & {
@@ -16,28 +17,6 @@ export type Row = Activity & {
   globalExpanded?: boolean;
   host?: ToolExecutionComponent;
 };
-
-// Branches include pre-styled headers from Pi. Fade their normal foregrounds
-// together, leaving status colors and the expanded output alone.
-export function quietBranch(theme: Theme, text: string) {
-  const background = parseColor(theme.appearance === "light" ? "#ffffff" : "#000000");
-  const tokens = ["dim", "muted", "toolTitle", "accent"] as const;
-  return text.replace(/\x1b\[(?:38;[25];[\d;]+|3[0-7]|9[0-7])m(?:\x1b\[2m)?/g, ansi => {
-    const token = tokens.find(key => theme.getFgAnsi(key) === ansi);
-    if (!token) return ansi;
-    return foregroundAnsi(mixColors(theme.colors[token], background, 0.45, "srgb"), theme.getColorMode());
-  });
-}
-
-export function branchLines(label: string, branch: string, theme: Theme, pad: number, width: number, open = false) {
-  const room = Math.max(1, width - 2 * pad - 7);
-  const prefix = " ".repeat(pad + 2);
-  return wrapTextWithAnsi(label, room).map((text, i) => {
-    const guide = i ? "│    " : `${branch}─ ${open ? "▾" : "▸"} `;
-    const line = prefix + theme.fg("dim", guide) + text;
-    return truncateToWidth(open ? line : quietBranch(theme, line), width);
-  });
-}
 
 // Pi's self-rendered tools hard-code a leading blank line and subtract it
 // from mouse coordinates. Drop both offsets together for sibling branches.
@@ -211,9 +190,9 @@ function groupRows(children: Component[], selfFramed: Set<string>, tui: TUI, ui:
       joined = false;
       continue;
     }
-    if (child instanceof Container && child.children[0] instanceof Spacer) {
-      const incoming = Reflect.get(child, "customComponent")?.toolPreviewMessage;
-      if (incoming) {
+    if (child instanceof CustomMessageComponent && child.children[0] instanceof Spacer) {
+      const incoming: MessageBranch | undefined = Reflect.get(child, "customComponent")?.[messageBranch];
+      if (typeof incoming?.expanded === "boolean") {
         finish();
         incoming.branch = incoming.expanded ? undefined : joined ? "├" : "┌";
         child.children[0].setLines(incoming.branch === "├" ? 0 : 1);
@@ -246,7 +225,7 @@ function groupRows(children: Component[], selfFramed: Set<string>, tui: TUI, ui:
 
 export function mountTranscript(ui: ExtensionUIContext, selfFramed: Set<string>) {
   let terminal: TUI | undefined;
-  ui.setWidget("tool-preview", tui => {
+  ui.setWidget("ui-transcript", tui => {
     terminal = tui;
     const document = tui.children[0];
     if (!(document instanceof Container)) return new Container();

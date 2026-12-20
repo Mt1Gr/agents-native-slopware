@@ -2,6 +2,8 @@
 
 Shared skills for coding agents and agent-specific extensions.
 
+[Report an issue](mailto:marcepan@dotmail.com?subject=%5Bagents-native-slopware%5D%20&body=What%20I%20tried%3A%20%0D%0AWhat%20happened%3A%20%0D%0AWhat%20I%20expected%3A%20) or email **marcepan@dotmail.com** with what you tried, what happened, and what you expected. Leave out secrets and private code.
+
 ## Shared skills
 
 These skills work across coding harnesses that support `SKILL.md` and shell commands. None requires Pi. **Review also requires a subagent that starts with fresh context.**
@@ -10,6 +12,7 @@ These skills work across coding harnesses that support `SKILL.md` and shell comm
 - [commit](skills/commit/SKILL.md) creates scoped Git commits while preserving unrelated staged changes.
 - [github](skills/github/SKILL.md) uses `gh` for issues, pull requests, reviews, and CI failures.
 - [mise](skills/mise/SKILL.md) manages project tools and runs tasks with `mise`.
+- [reporting-issues](skills/reporting-issues/SKILL.md) drafts a report about this bundle. Review and send it yourself, or approve sending through a connected email account.
 - [review](skills/review/SKILL.md) uses one read-only reviewer by default. The parent can split the review by domain. Unless you request a read-only review, the parent fixes and verifies confirmed defects users can encounter without waiting for approval. The skill adapts the [Codex rubric](https://github.com/openai/codex/blob/main/codex-rs/prompts/templates/review/rubric.md) and [Earendil’s pi-review](https://github.com/earendil-works/pi-review).
 - [uv](skills/uv/SKILL.md) runs Python scripts and tests and manages dependencies with `uv`.
 
@@ -26,7 +29,7 @@ Keep `mise` and `uv` side by side so their cross-references resolve. The Pi bund
 
 | Agent | What's included |
 | --- | --- |
-| [Pi](pi/README.md) | [Fifteen extensions](pi/README.md#extensions), [two prompt templates](pi/README.md#prompt-templates), the six shared skills, and the [Pi Intercom skill](pi/README.md#skills). |
+| [Pi](pi/README.md) | [Fifteen extensions](pi/README.md#extensions), [two prompt templates](pi/README.md#prompt-templates), the seven shared skills, and the [Pi Intercom skill](pi/README.md#skills). |
 
 ## Install the Pi bundle
 

@@ -1,6 +1,8 @@
 # Pi extensions, prompts, and skills
 
-Install fifteen Pi extensions, two prompt templates, and seven skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
+Install fifteen Pi extensions, two prompt templates, and eight skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
+
+To report a bundle problem, try `$reporting-issues` or `/skill:reporting-issues` in Pi. If Pi won't start, [report an issue](mailto:marcepan@dotmail.com?subject=%5Bagents-native-slopware%5D%20&body=What%20I%20tried%3A%20%0D%0AWhat%20happened%3A%20%0D%0AWhat%20I%20expected%3A%20) or email **marcepan@dotmail.com** with what you tried, what happened, and what you expected. Leave out secrets and private code.
 
 ## Prerequisites
 
@@ -136,7 +138,7 @@ In Pi’s interactive editor, type `$gh` and press Tab or Enter to insert `$gith
 
 Pi still chooses skills from ordinary requests. You can also type `/skill:github` in full, even with Skill Picker disabled.
 
-Pi includes the [shared skills](../README.md#shared-skills): `$browsing-web`, `$commit`, `$github`, `$mise`, `$review`, and `$uv`.
+Pi includes the [shared skills](../README.md#shared-skills): `$browsing-web`, `$commit`, `$github`, `$mise`, `$reporting-issues`, `$review`, and `$uv`.
 
 In Pi, [`$review`](../skills/review/SKILL.md) uses [Subagents](docs/subagents/README.md) to start one reviewer by default. If the parent splits the review by domain, each reviewer starts with fresh context. Enable the extension and use a persistent Pi session with tmux available. Try `$review uncommitted`, `$review branch main`, `$review commit HEAD`, `$review pr 123`, or `$review folder pi/extensions`. With Skill Picker disabled, use `/skill:review`.
 

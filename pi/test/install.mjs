@@ -93,7 +93,7 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
   assert.match(notifications[0][0], /Claude Code is not installed/);
   assert.equal(notifications[0][1], "error");
   assert.deepEqual(loader.getPrompts().prompts.map((p) => p.name).sort(), ["fix-cr-findings", "proof"]);
-  assert.deepEqual(loader.getSkills().skills.map((s) => s.name).sort(), ["browsing-web", "commit", "github", "mise", "pi-intercom", "review", "uv"]);
+  assert.deepEqual(loader.getSkills().skills.map((s) => s.name).sort(), ["browsing-web", "commit", "github", "mise", "pi-intercom", "reporting-issues", "review", "uv"]);
   const browser = extensions.find(e => e.tools.has("browser"));
   assert.ok(browser);
   if (process.env.BROWSER_LIVE === "1") {

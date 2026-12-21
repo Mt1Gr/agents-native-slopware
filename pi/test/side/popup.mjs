@@ -94,8 +94,8 @@ test("a rejected draft leaves the exchange available to pin again", async t => {
   retry.say("Done.");
 });
 
-test("Alt+Up preserves mentions after a restored reference and counts it as delivered", async t => {
-  const pi = await setup(t, ["side", "skill-picker", "ui-prompt"], { skills: [resolve(import.meta.dirname, "../../../skills")] });
+async function pinnedFollowUp(t, extensions) {
+  const pi = await setup(t, ["side", "skill-picker", ...extensions], { skills: [resolve(import.meta.dirname, "../../../skills")] });
   pi.start.stream("Ready.");
   await pi.see("Ready.");
   pi.keys("/side Why jitter?", "Enter");
@@ -106,6 +106,11 @@ test("Alt+Up preserves mentions after a restored reference and counts it as deli
   pi.keys("Review this", "M-Enter");
   await pi.see("Follow-up:");
   pi.keys("Check $github please", "M-Up");
+  return pi;
+}
+
+test("native Alt+Up preserves mentions after a restored reference and counts it as delivered", async t => {
+  const pi = await pinnedFollowUp(t, []);
   await until("queue restored", () => !pi.pane().includes("Follow-up:") && pi.pane().includes("Check $github please"));
   pi.start.say(" Finished.");
   await pi.see("Finished.");
@@ -114,6 +119,28 @@ test("Alt+Up preserves mentions after a restored reference and counts it as deli
   assert.match(main.input, /^<skill name="github".*Review this.*Try \$commit instead\..*Check github please$/s);
   main.say("Received.");
   await pi.see("Received.");
+  pi.keys("/side", "Enter");
+  await pi.see("alt+t");
+  assert.doesNotMatch(pi.pane(), /Pin context/);
+});
+
+test("UI Prompt keeps a pinned follow-up separate from the draft's skill mention", async t => {
+  const pi = await pinnedFollowUp(t, ["ui-prompt"]);
+  await pi.see("clear to remove");
+  assert.match(pi.pane(), /Check \$github please/);
+  pi.keys("Enter");
+  await pi.see("Follow-up: Review this");
+  pi.start.say(" Finished.");
+  const pinned = await pi.next("pinned follow-up", () => true);
+  assert.match(pinned.input, /^Review this.*Spread retries\..*Try \$commit instead\.\nEnd of side chat\.$/s);
+  pinned.say("Received.");
+  await pi.see("Received.");
+  pi.keys("Enter");
+  const draft = await pi.next("separate draft", () => true);
+  assert.match(draft.input, /^<skill name="github".*Check github please$/s);
+  assert.doesNotMatch(draft.input, /Spread retries/);
+  draft.say("Checked.");
+  await pi.see("Checked.");
   pi.keys("/side", "Enter");
   await pi.see("alt+t");
   assert.doesNotMatch(pi.pane(), /Pin context/);

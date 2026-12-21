@@ -2,8 +2,6 @@
 
 Shared skills for coding agents and agent-specific extensions.
 
-[Report an issue](mailto:marcepan@dotmail.com?subject=%5Bagents-native-slopware%5D%20&body=What%20I%20tried%3A%20%0D%0AWhat%20happened%3A%20%0D%0AWhat%20I%20expected%3A%20) or email **marcepan@dotmail.com** with what you tried, what happened, and what you expected. Leave out secrets and private code.
-
 ## Shared skills
 
 These skills work across coding harnesses that support `SKILL.md` and shell commands. None requires Pi. **Review also requires a subagent that starts with fresh context.**
@@ -12,7 +10,7 @@ These skills work across coding harnesses that support `SKILL.md` and shell comm
 - [commit](skills/commit/SKILL.md) creates scoped Git commits while preserving unrelated staged changes.
 - [github](skills/github/SKILL.md) uses `gh` for issues, pull requests, reviews, and CI failures.
 - [mise](skills/mise/SKILL.md) manages project tools and runs tasks with `mise`.
-- [reporting-issues](skills/reporting-issues/SKILL.md) drafts a report about this bundle. Approve sending through a connected email account, or get a local `report.md` and separate redacted `.log` excerpts when available. Review and attach any logs yourself.
+- [reporting-issues](skills/reporting-issues/SKILL.md) saves a subject and message in `report.md` alongside separate redacted log excerpts when available. You review the files, attach the logs, and send the report yourself.
 - [review](skills/review/SKILL.md) uses one read-only reviewer by default. The parent can split the review by domain. Unless you request a read-only review, the parent fixes and verifies confirmed defects users can encounter without waiting for approval. The skill adapts the [Codex rubric](https://github.com/openai/codex/blob/main/codex-rs/prompts/templates/review/rubric.md) and [Earendil’s pi-review](https://github.com/earendil-works/pi-review).
 - [uv](skills/uv/SKILL.md) runs Python scripts and tests and manages dependencies with `uv`.
 

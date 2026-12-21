@@ -2,7 +2,7 @@
 
 Install fifteen Pi extensions, two prompt templates, and eight skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
 
-To report a bundle problem, try `$reporting-issues` or `/skill:reporting-issues` in Pi. If Pi won't start, [report an issue](mailto:marcepan@dotmail.com?subject=%5Bagents-native-slopware%5D%20&body=What%20I%20tried%3A%20%0D%0AWhat%20happened%3A%20%0D%0AWhat%20I%20expected%3A%20) or email **marcepan@dotmail.com** with what you tried, what happened, and what you expected. Leave out secrets and private code.
+Use `$reporting-issues` or `/skill:reporting-issues` in Pi to prepare a report and any relevant redacted logs. Review, attach, and send them yourself. If Pi won't start, describe what you tried, what happened, and what you expected. Leave out secrets and private code.
 
 ## Prerequisites
 

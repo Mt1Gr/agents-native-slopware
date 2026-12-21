@@ -475,7 +475,8 @@ test("failures, caught errors, images and truncated arguments", async t => {
   await s.call('try { await tools.read({path:"missing.txt"}) } catch { text("handled") }');
   await s.call('await tools.bash({command:"true #" + "x".repeat(300)})');
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
-  await s.call(`image("data:image/png;base64,${png}")`);
+  await s.call(`text("Preview ready"); image("data:image/png;base64,${png}")`);
+  await s.call(`await tools.bash({command:"echo render-dashboard"}); image("data:image/png;base64,${png}")`);
   await s.call('text("after")');
   s.request.say("Exceptions checked.");
   const screen = await s.see(/Exceptions checked/,"exceptions");
@@ -485,9 +486,10 @@ test("failures, caught errors, images and truncated arguments", async t => {
   assert.equal(results[2].details.calls[0].status,"error");
   assert.throws(()=>JSON.parse(results[3].details.calls[0].args));
   assert.ok(results[4].content.some(c=>c.type==="image" && c.data===png));
-  assert.match(screen,/▸ 1 script[\s\S]*✗ Script failed[\s\S]*✗ Read failed: missing\.txt\n   ├─ ▸ 1 command[\s\S]*image\([\s\S]*▸ 1 script/);
-  assert.doesNotMatch(screen,/true #/);
-  assert.match(screen,/\[Image: .*image\/png/);
+  assert.match(screen,/▸ 1 script[\s\S]*✗ Script failed[\s\S]*✗ Read failed: missing\.txt\n   ├─ ▸ 1 command\n   ├─ ▸ 1 script · 1 image\n   ├─ ▸ 1 command · 1 image\n   ├─ ▸ 1 script/);
+  assert.doesNotMatch(screen,/true #|Preview ready|\[Image:|image\(|render-dashboard/);
+  s.press("C-o");
+  assert.match(await s.see(/Tool output: expanded/),/Preview ready[\s\S]*\[Image: .*image\/png[\s\S]*render-dashboard/);
 
   // Pi disables graphics under tmux. Replay in a separate PTY advertising Kitty support.
   for (const variant of ["stock", "ui-transcript"]) {
@@ -496,13 +498,18 @@ test("failures, caught errors, images and truncated arguments", async t => {
       cwd:s.pi.dir, timeout:10000, env:{PATH:process.env.PATH, HOME:s.pi.dir, TMPDIR:s.pi.dir, LANG:"C.UTF-8",
         TERM:"xterm-kitty", TERM_PROGRAM:"kitty", PI_OFFLINE:"1", PI_CODING_AGENT_DIR:s.pi.dir},
     });
-    let output = "";
+    let output = "", collapsed;
     child.stdout.on("data", data => {
       output += data;
-      if (output.includes("Exceptions checked.") && !child.stdin.writableEnded) child.stdin.end("\x04");
+      if (!collapsed && output.includes("Exceptions checked.")) {
+        collapsed = output;
+        child.stdin.write("\x0f");
+      }
+      if (output.includes("Tool output: expanded") && !child.stdin.writableEnded) child.stdin.end("\x04");
     });
     const [status] = await once(child,"close");
     assert.equal(status,0,output.slice(-300));
+    assert.equal(collapsed.includes("\x1b_Ga=T,"),variant === "stock");
     const payload = /\x1b_Ga=T,[^;]+;([^\x1b]+)\x1b\\/.exec(output)?.[1];
     assert.equal(payload,png);
     t.diagnostic(`${variant}: ${Buffer.from(payload,"base64").length} identical PNG bytes in Kitty output`);

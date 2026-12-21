@@ -27,7 +27,10 @@ function toolLabel(name: string) {
 export function eligible(result: Result) {
   const details = result.details as CodemodeToolDetails | undefined;
   if (!Array.isArray(details?.calls)) return;
-  if (result.content.some(block => block.type !== "text")) return;
+  if (result.content.some(block => block.type !== "text" && block.type !== "image")) return;
+  // Pi puts image save failures in a text label, not in details.
+  if (result.content.some(block => block.type === "image") && result.content.some(block =>
+    block.type === "text" && /\[Image \([^\n]+\) could not be saved:/.test(block.text))) return;
   if (!details.calls.every(c => (c?.status === "error" || (c?.status === "ok" && c.error === undefined)) && c.cost === undefined &&
     typeof c.name === "string" && c.name && typeof c.args === "string")) return;
   if (details.fullOutputPath !== undefined && (!details.calls.length || !details.calls.every(groupable))) return;
@@ -76,6 +79,10 @@ function actionLabels(calls: Call[], theme: Theme) {
   }
   const sep = theme.fg("dim", " · ");
   return [parts.join(sep), compact.join(sep), title(`${calls.length} action${calls.length === 1 ? "" : "s"}`)];
+}
+
+function actionCaption(calls: Call[], label: string) {
+  return calls.length === 1 && calls[0].name === "bash" ? "1 command" : stripTerminalSequences(label);
 }
 
 function failure(first: Call | undefined, theme: Theme) {
@@ -193,18 +200,28 @@ function customLabel(name: string, args: unknown) {
 function directPreview(name: string, result: Result, theme: Theme, ctx: Context, row: Row, custom: boolean) {
   const details = result.details as (ReadToolDetails & BashToolDetails) | undefined;
   if (details?.truncation?.truncated || details?.imageUnsupportedByModel ||
-    details?.fullOutputPath || details?.fullOutputError || result.content.some(block => block.type !== "text")) return;
+    details?.fullOutputPath || details?.fullOutputError || result.content.some(block =>
+      block.type !== "text" && !(name === "read" && block.type === "image"))) return;
   const mark = theme.fg("muted", "▸ ");
   if (name === "bash" || name === "powershell") {
     const last = result.content.at(-1);
-    const exit = ctx.isError && last?.type === "text" && last.text.match(/Command exited with code (\d+)\s*$/);
-    if (ctx.isError && !exit) return;
-    const status = exit ? theme.fg("error", `✗ exit ${exit[1]} `) : "";
+    const error = ctx.isError && last?.type === "text" ? last.text : "";
+    const exit = error.match(/Command exited with code (\d+)\s*$/);
+    const timeout = error.match(/Command timed out after ([\d.]+) seconds(?:\. The shell exited .*until the timeout\.)?\s*$/);
+    if (ctx.isError && !exit && !timeout) return;
+    const status = timeout ? theme.fg("error", `✗ timeout ${timeout[1]}s `) : exit ? theme.fg("error", `✗ exit ${exit[1]} `) : "";
+    // Pi throws on timeout, so only the footer before the status survives, not details.
+    const footer = timeout && error.slice(0,timeout.index).match(/\[Showing (?:lines|last) [^\n]+\. (Full output|Could not save the full output): [^\n]+\]\n\n$/);
+    if (footer) {
+      row.standalone = true;
+      const notice = footer[1] === "Full output" ? theme.fg("muted", "output saved") : theme.fg("error", "output save failed");
+      return wrappedTitle(mark, status + theme.fg("dim", "· ") + notice);
+    }
     const {command} = ctx.args as {command:string};
     const first = safeTarget("bash", {command:command.split("\n",1)[0]});
     const label = first ? `${name === "bash" ? "$" : "PS>"} ${first}${first === command ? "" : " …"}` : "1 command";
     const title = wrappedTitle(mark, status + theme.fg("toolTitle", theme.bold(label)));
-    if (!exit) return title;
+    if (!ctx.isError) return title;
     const collapsed = wrappedTitle(mark, status + theme.fg("dim", "· ") + theme.fg("muted", "1 command"));
     return (width: number) => row.group ? title(width) : collapsed(width);
   }
@@ -365,7 +382,9 @@ export default function uiTranscript(pi: ExtensionAPI) {
         // view is detached and the result must render in Pi's own slot.
         const row: Row = state.toolPreviewRow ??= {};
         state.toolPreviewView = undefined;
-        const call = renderCall(args, theme, {...ctx, lastComponent:state.toolPreviewCall});
+        // Ask Pi for the plain path and range instead of a second disclosure hint.
+        const skill = name === "read" && /(?:^|[/\\])SKILL\.md$/.test(safeTarget(name,args) ?? "");
+        const call = renderCall(args, theme, {...ctx, expanded:ctx.expanded || skill, lastComponent:state.toolPreviewCall});
         const globalExpanded = toolsExpanded();
         if (row.globalExpanded !== globalExpanded) row.open = false;
         row.globalExpanded = globalExpanded;
@@ -428,6 +447,7 @@ export default function uiTranscript(pi: ExtensionAPI) {
         row.wait = undefined;
         row.saved = undefined;
         row.failures = Number(ctx.isError);
+        const images = result.content.filter(block => block.type === "image").length;
         let render: Component["render"] | undefined;
         let caption: string | undefined;
         if (!ctx.isPartial && name === "codemode") {
@@ -439,7 +459,7 @@ export default function uiTranscript(pi: ExtensionAPI) {
           // Mixed failures need their ordered error/retry timeline, not a
           // summary of the successful targets next to a failure count.
           const timeline = calls && calls.length > 1 && calls.some(c => c.status === "error");
-          if (calls && !ctx.isError && !timeline && calls.every(groupable)) {
+          if (calls && !ctx.isError && !timeline && !images && calls.every(groupable)) {
             row.actions = calls.length ? calls.map(c => groupAction(c.name, ctx.cwd,
               c.status === "ok" && (c.name === "edit" || c.name === "write") ? target(c) : undefined)) : [{name:"script"}];
             row.failures = calls.filter(c => c.status === "error").length;
@@ -448,9 +468,14 @@ export default function uiTranscript(pi: ExtensionAPI) {
             const prefix = theme.fg("toolTitle",theme.bold("codemode")) + theme.fg("dim"," · ") + status;
             const suffix = row.saved ? theme.fg("muted", " · output saved") : "";
             const labels = singleFailure ? failure(calls[0], theme) : actionLabels(calls, theme);
-            const command = calls.length === 1 && calls[0].name === "bash";
-            if (!singleFailure) caption = theme.fg("muted", command ? "1 command" : stripTerminalSequences(labels[0]));
+            if (!singleFailure) caption = theme.fg("muted", actionCaption(calls, labels[0]));
             row.label = wrappedTitle(theme.fg("muted", "▸ "), prefix + labels[0] + suffix);
+          } else if (calls && (images || (!ctx.isError && !timeline))) {
+            row.standalone = true;
+            if (images && !ctx.isError && !calls.some(c => c.status === "error")) {
+              const count = `${images} image${images === 1 ? "" : "s"}`;
+              caption = theme.fg("muted", `${actionCaption(calls, actionLabels(calls, theme)[0])} · ${count}`);
+            }
           }
         } else if (owner && !ctx.isPartial && !expanded && result.content.every(c => c.type === "text")) {
           const output = result.content[0];
@@ -466,6 +491,9 @@ export default function uiTranscript(pi: ExtensionAPI) {
               row.standalone = true;
               caption = theme.fg("muted", line(info.text));
               if (name === "web_search" || name === "web_fetch") row.actions = [{name}];
+            } else if (name === "intercom") {
+              row.standalone = true;
+              caption = mark + theme.fg("toolTitle", line(info.text));
             }
             row.label = wrappedTitle(mark, theme.fg("toolTitle", line(info.text)));
           }
@@ -475,7 +503,9 @@ export default function uiTranscript(pi: ExtensionAPI) {
           const direct = passive ? directPreview(name, result, theme, ctx, row, custom) : undefined;
           render = direct;
           if (direct) {
-            row.actions = [groupAction(name, ctx.cwd, safeTarget(name, ctx.args))];
+            // Keep graphics at their own host so Pi can display them in place on expansion.
+            if (images) row.standalone = true;
+            if (!row.standalone) row.actions = [groupAction(name, ctx.cwd, safeTarget(name, ctx.args))];
             if ((shell && !ctx.isError) || name === "edit" || name === "write") caption = groupLabels([row], theme)[0];
             row.label = direct;
           }
@@ -497,9 +527,8 @@ export default function uiTranscript(pi: ExtensionAPI) {
             if (row.group) return [];
             if (row.branch) {
               if (caption) {
-                const failed = row.failures ? theme.fg("error", `${row.failures} failed · `) : "";
                 const saved = row.saved ? theme.fg("muted", " · output saved") : "";
-                return branchLines(failed + caption + saved, row.branch, theme, 0, width);
+                return branchLines(caption + saved, row.branch, theme, 0, width);
               }
               // Direct tool headers already reserve two cells for the arrow.
               const lines = render(Math.max(1,width-5)).map((text,i) =>

@@ -28,6 +28,12 @@ function attach(host: ToolExecutionComponent, row: Row) {
   let joined = false;
   host.render = width => {
     const lines = render(width);
+    // Pi appends graphics after the self-rendered body, even when collapsed.
+    // Keep its leading spacer and body; expansion restores the original output.
+    if (row.branch && row.standalone) {
+      const height = Reflect.get(host, "selfRenderHeight");
+      if (typeof height === "number" && lines.length > height + 1) lines.length = height + 1;
+    }
     joined = row.branch === "├" && lines[0] === "";
     return joined ? lines.slice(1) : lines;
   };

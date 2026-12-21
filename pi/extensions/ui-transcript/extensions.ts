@@ -87,8 +87,10 @@ export function extensionPreview(name: string, args: Record<string, unknown>, de
     (output === "Message cancelled by user" || output === "Handover was cancelled before delivery.");
   if (uncertain) parts.push("Delivery uncertain");
   else if (cancelled) parts.push("Cancelled");
-  else if (error) parts.push("Failed", `intercom ${args.action}`);
-  else if (data.delivery === "queued") parts.push("Queued", `intercom ${args.action}`);
+  else if (error) {
+    parts.push("Failed", `intercom ${args.action}`);
+    if (typeof data.code === "string" && /^E_[A-Z0-9_]+$/.test(data.code)) parts.push(data.code);
+  } else if (data.delivery === "queued") parts.push("Queued", `intercom ${args.action}`);
   else if (data.demoted) parts.push("Late reply");
   else if (args.action === "send" && data.delivered === true) parts.push("Sent");
   else parts.push(`intercom ${args.action}`);

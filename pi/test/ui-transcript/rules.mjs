@@ -92,8 +92,9 @@ test("only known completed calls with ordinary output qualify", () => {
     {...call,status:"running"}, {...call,status:"error",cost:0}, {...call,cost:0}, {...call,error:"failed"}]) {
     assert.equal(eligible(result([call,other])),undefined);
   }
+  assert.deepEqual(eligible({...result([call]),content:[...plain,{type:"image"}]}),[call]);
   for (const other of [{content:plain},result(null),result([], {fullOutputPath:"output"}),
-    {...result([]),content:[{type:"image"}]}, {...result([]),content:[{type:"unknown"}]}]) {
+    {...result([]),content:[{type:"unknown"}]}]) {
     assert.equal(eligible(other),undefined);
   }
 });

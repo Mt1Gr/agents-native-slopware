@@ -485,6 +485,63 @@ test("caught edits never claim success and narrow groups prioritize saved output
   assert.match(await s.see(/─{58}/,"failed-edit-narrow"),branches);
 });
 
+test("timeouts distinguish saved and lost output even beside another command", async t => {
+  const s = await session(t,{fixture:true,fullscreen:true,settings:{codemode:{mode:"on"}}});
+  const args = {command:"seq 1 3000; sleep 5",timeout:0.5};
+  s.request.call("bash",args);
+  const saved = await s.pi.tool();
+  assert.match(saved.input,/Full output: .*pi-bash/);
+  saved.call("codemode",{code:'text("unsaved-log")'});
+  (await s.pi.tool()).call("bash",args);
+  const failed = await s.pi.tool();
+  assert.match(failed.input,/Could not save the full output: .*ENOTDIR/);
+  failed.call("bash",{command:"echo done"});
+  (await s.pi.tool()).say("Logs checked.");
+  const closed = await s.see(/Logs checked/);
+  assert.match(closed,/✗ timeout 0\.5s · output saved/);
+  assert.match(closed,/✗ timeout 0\.5s · output save failed\n   ├─ ▸ 1 command/);
+  s.press("C-o");
+  await s.see(/Could not save the full output: .*ENOTDIR/);
+});
+
+test("timeouts, image reads and mixed agent results stay individually expandable", async t => {
+  const extensions = [preview, resolve(import.meta.dirname,"../../extensions/intercom/index.ts")];
+  const s = await session(t,{fullscreen:true,settings:{extensions,codemode:{mode:"on"}}});
+  s.request.call("bash",{command:"echo waiting; sleep 5",timeout:0.2});
+  (await s.pi.tool()).say("Timeout checked.");
+  const closed = await s.see(/Timeout checked/);
+  assert.match(closed,/┌─ ▸ ✗ timeout 0\.2s · 1 command/);
+  assert.doesNotMatch(closed,/waiting|Command timed out/);
+  s.click(/✗ timeout/);
+  await s.see(/waiting[\s\S]*Command timed out after 0\.2 seconds/);
+
+  // Replay a failed delivery without contacting another session.
+  const assistant = s.entries().find(e => e.message?.role === "assistant").message;
+  const history = SessionManager.create(s.pi.dir,globSync(s.pi.dir+"/sessions/*")[0]);
+  history.appendMessage({role:"user",content:"Check the preview",timestamp:Date.now()});
+  const calls = ["read","task_status"].map((name,i)=>({name,id:`nested_${i}`,args:"{}",status:"ok"}));
+  const image = {type:"image",mimeType:"image/png",data:"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="};
+  for (const [name,args,details,content] of [
+    ["codemode",{code:"await tools.task_status({action:'list'})"},{calls},[{type:"text",text:"task details"}]],
+    ["intercom",{action:"send",to:"review",message:"check"},{delivered:false,code:"E_TARGET_NOT_FOUND"},[{type:"text",text:"Target not found"}]],
+    ["read",{path:"preview.png"},{},[image]],
+  ]) {
+    const id = `call_${name}`;
+    history.appendMessage({...assistant,content:[{type:"toolCall",name,id,arguments:args}]});
+    history.appendMessage({role:"toolResult",toolName:name,toolCallId:id,isError:name==="intercom",details,content,timestamp:Date.now()});
+  }
+  s.tm("new-window","pi","--model","fixture/fake","--session",history.getSessionId());
+  s.resize(96);
+  const tree = /┌─ ▸ 1 read · task_status\n   ├─ ▸ ✗ Failed · intercom send · E_TARGET_NOT_FOUND · review\n   ├─ ▸ read preview.png/;
+  assert.doesNotMatch(await s.see(tree),/task details|Target not found|\[Image:/);
+  for (const [header,body] of [[/1 read · task_status/,/task details/],[/✗ Failed/,/Target not found/],[/▸ read preview/,/\[Image: .*image\/png/]]) {
+    s.click(header);
+    await s.see(body);
+    s.click(body);
+    await s.see(tree);
+  }
+});
+
 test("a standalone failed command keeps its exit code and opens at the first line", async t => {
   const s = await session(t,{fullscreen:true,settings:{codemode:{mode:"on"}}});
   s.resize(82,25);
@@ -573,7 +630,7 @@ test("read headers retain Pi's ranges and labels, and the group obeys the config
   s.click(/▸ 5 reads/);
   const screen = await s.see(/▾ 5 reads/);
   assert.match(screen,/^  │  ▸ read sample.ts:2-3$/m);
-  assert.match(screen,/^  │  ▸ \[skill\] demo:2-3 \(ctrl\+o to expand\)$/m);
+  assert.match(screen,/^  │  ▸ read demo\/SKILL.md:2-3$/m);
   assert.match(screen,/^  │  ▸ read resource AGENTS.md:2-3 \(ctrl\+o to expand\)$/m);
   writeFileSync(resolve(s.pi.dir,"keybindings.json"),JSON.stringify({"app.tools.expand":"f8"}));
   s.press("/reload","Enter");

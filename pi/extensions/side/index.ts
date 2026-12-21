@@ -1,17 +1,45 @@
 import { contentText } from "@earendil-works/pi-ai";
 import { estimateTokens, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { MouseRegion, Text, type TUI } from "@earendil-works/pi-tui";
+import { HStack, isViewportTUI, MouseRegion, Text, type TUI } from "@earendil-works/pi-tui";
+import { createSideAgent, watchMain } from "./agent.ts";
 import { clean, panel, type Tab } from "./panel.ts";
 import { pinEditor, showPins } from "./prompt.ts";
 import { reference } from "./reference.ts";
 
 const acceptsPins = (text: string) => !text.startsWith("!") && (!text.startsWith("/") || text.startsWith("/skill:"));
 
+const drawerWidth = (width: number) => Math.max(1, Math.floor(width / 3));
+
+// Keep Pi's overlay focus and mouse handling, but reserve its columns in the underlying layout.
+function reserveDrawer(tui: TUI) {
+  if (isViewportTUI(tui)) {
+    const [main] = tui["getMountedRoots"]();
+    const space = { render: (width: number) => [" ".repeat(drawerWidth(width))], invalidate() {} };
+    tui.setLayoutRoot(new HStack([{ component: main, basis: 0, grow: 1 }, space]));
+    return () => tui.setLayoutRoot(main);
+  }
+  // Regular mode stacks the transcript and dock from the top. Fill any spare rows
+  // before the dock so a short conversation doesn't leave the editors at different heights.
+  const [document, ...dock] = tui.children;
+  const restore = tui.children.map(child => {
+    const render = child.render;
+    child.render = width => {
+      const lines = render.call(child, Math.max(1, width - drawerWidth(width)));
+      if (child !== document || lines.length >= tui.terminal.rows) return lines;
+      const gap = tui.terminal.rows - lines.length - dock.reduce((n, part) => n + part.render(width).length, 0);
+      return gap > 0 ? [...lines, ...Array(gap).fill("")] : lines;
+    };
+    return () => { child.render = render; };
+  });
+  return () => restore.forEach(undo => undo());
+}
+
 export default function side(pi: ExtensionAPI) {
   const tabs: Tab[] = [];
   let active: Tab | undefined;
   let hide: (() => void) | undefined;
   let refresh: (() => void) | undefined;
+  const calls = watchMain(pi, () => refresh?.());
   let clearPins: (() => void) | undefined;
   let compacting = false;
 
@@ -20,14 +48,24 @@ export default function side(pi: ExtensionAPI) {
   pi.on("session_compact", () => { compacting = false; });
   pi.on("session_compact_failed", () => { compacting = false; });
 
-  function reset() {
+  const closing = new Set<Promise<void>>();
+  function discard(tab: Tab, ctx: ExtensionContext) {
+    tab.running?.abort();
+    const cleanup = tab.ask.dispose()
+      .catch(error => ctx.ui.notify(`Side cleanup failed: ${error}`, "warning"))
+      .finally(() => closing.delete(cleanup));
+    closing.add(cleanup);
+  }
+
+  async function reset(_: unknown, ctx: ExtensionContext) {
     hide?.();
     compacting = false;
     clearPins?.();
     clearPins = undefined;
-    for (const tab of tabs) tab.running?.abort();
+    for (const tab of tabs) discard(tab, ctx);
     tabs.length = 0;
     active = undefined;
+    await Promise.all(closing);
   }
   pi.on("session_shutdown", reset);
   pi.on("session_tree", reset);
@@ -125,10 +163,15 @@ export default function side(pi: ExtensionAPI) {
   async function open(args: string, ctx: ExtensionContext, selected = active) {
     if (ctx.mode !== "tui" || hide) return;
     if (!ctx.model) return ctx.ui.notify("Select a model before opening /side.", "warning");
+    let terminal: TUI["terminal"];
     await ctx.ui.custom<void>((tui, theme, _keys, done) => {
+      terminal = tui.terminal;
+      const restore = reserveDrawer(tui);
       hide = done;
       refresh = () => tui.requestRender();
-      return panel(tui, theme, pi, ctx, tabs, selected, args.trim(), {
+      return panel(tui, theme, tabs, selected, args.trim(), {
+        calls, discard: tab => discard(tab, ctx), isIdle: () => ctx.isIdle(),
+        createAgent: () => createSideAgent(ctx, pi, calls),
         select(tab) { active = tab; },
         pin: tab => pin(tab, ctx, tui),
         update(tab) {
@@ -137,9 +180,9 @@ export default function side(pi: ExtensionAPI) {
           refresh?.();
         },
         done,
-        dispose() { hide = refresh = undefined; },
+        dispose() { restore(); hide = refresh = undefined; },
       });
-    }, { overlay: true, overlayOptions: { width: "88%", minWidth: 66, margin: 1 } });
+    }, { overlay: true, overlayOptions: { anchor: "top-right", get width() { return drawerWidth(terminal.columns); } } });
   }
 
   pi.registerCommand("side", {

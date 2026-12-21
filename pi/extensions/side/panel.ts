@@ -1,6 +1,6 @@
-import { getMarkdownTheme, getSelectListTheme, keyText, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
+import { getMarkdownTheme, getSelectListTheme, keyText, type Theme } from "@earendil-works/pi-coding-agent";
 import { CURSOR_MARKER, Editor, getKeybindings, isKeyRelease, Markdown, matchesKey, stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type TUI } from "@earendil-works/pi-tui";
-import { createSideAgent } from "./agent.ts";
+import type { createSideAgent, watchMain } from "./agent.ts";
 
 export const clean = (s: string) => stripTerminalSequences(s).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, " ");
 type Turn = { question: string; answer: string };
@@ -22,15 +22,19 @@ export type Tab = {
 type Action = { label: string; run: () => void };
 type Target = { x: number; y: number; width: number; run: () => void };
 
-export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionContext,
+export function panel(tui: TUI, theme: Theme,
   tabs: Tab[], previous: Tab | undefined, question: string, actions: {
+    calls: ReturnType<typeof watchMain>;
+    isIdle(): boolean;
+    createAgent(): Tab["ask"];
+    discard(tab: Tab): void;
     select(tab?: Tab): void;
     pin(tab: Tab): string | undefined;
     update(tab: Tab): void;
     done(): void;
     dispose(): void;
   }): Component & { dispose(): void } {
-  const border = (s: string) => theme.fg("border", s);
+  const border = (s: string) => theme.fg("borderMuted", s);
   const key = (s: string) => theme.fg("accent", s);
   const dim = (s: string) => theme.fg("dim", s);
   const selected = (s: string) => theme.bg("selectedBg", theme.bold(theme.fg("text", s)));
@@ -39,6 +43,7 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
   let active: Tab;
   let menu: Action[] = [], index = 0, notice = "";
   let bottom = 0, page = 1;
+  let tooSmall = false;
 
   async function send(tab: Tab, question: string) {
     if (!question || tab.running) return;
@@ -76,7 +81,7 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
 
   function create() {
     const editor = new Editor(tui, { borderColor: border, selectList: getSelectListTheme() });
-    const tab: Tab = { title: "Side", editor, ask: createSideAgent(ctx, pi), turns: [], shared: 0 };
+    const tab: Tab = { title: "Side", editor, ask: actions.createAgent(), turns: [], shared: 0 };
     tabs.push(tab);
     select(tab);
     return tab;
@@ -93,7 +98,7 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
   }
 
   function close() {
-    active.running?.abort();
+    actions.discard(active);
     const i = tabs.indexOf(active);
     tabs.splice(i, 1);
     if (tabs.length) select(tabs[Math.min(i, tabs.length - 1)]);
@@ -135,11 +140,11 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
     const closeButton = active.pinned ? "" : "× ";
     const titles = tabs.map(tab => {
       const suffix = tab === active ? closeButton : "";
-      const max = Math.min(22, width - 17 - suffix.length);
+      const max = Math.min(22, width - (tabs.length > 1 ? 13 : 8) - suffix.length);
       return ` ${truncateToWidth(label(tab), max)} ${suffix}`;
     });
     let first = tabs.indexOf(active), last = first;
-    let free = width - 9 - visibleWidth(titles[first]);
+    let free = width - 6 - visibleWidth(titles[first]);
     while (first > 0 || last < tabs.length - 1) {
       const next = first > 0 ? first - 1 : last + 1;
       const cost = visibleWidth(titles[next]) + 2;
@@ -148,9 +153,9 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
       first = Math.min(first, next);
       last = Math.max(last, next);
     }
-    let row = border("╭");
+    let row = border("│");
     for (let i = first; i <= last; i++) {
-      row += border("──");
+      row += i === first ? " " : "  ";
       const tab = tabs[i];
       const x = visibleWidth(row);
       const buttonWidth = tab === active ? closeButton.length : 0;
@@ -161,10 +166,23 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
     }
     const hidden = tabs.length - (last - first + 1);
     const more = hidden ? ` +${hidden} ` : "";
-    const x = width - 6 - more.length;
+    const x = width - 4 - more.length;
     if (hidden) targets.push({ x, y: 0, width: more.length, run: picker });
-    targets.push({ x: width - 6, y: 0, width: 3, run: create });
-    return row + border("─".repeat(Math.max(0, x - visibleWidth(row)))) + dim(more) + key(" + ") + border("──╮");
+    targets.push({ x: width - 4, y: 0, width: 3, run: create });
+    return row + " ".repeat(Math.max(0, x - visibleWidth(row))) + dim(more) + key(" +  ");
+  }
+
+  function activity() {
+    const running = [...actions.calls.values()].filter(call => call.state === "running");
+    const call = running.at(-1);
+    if (!call) return [dim(actions.isIdle() ? "Main · idle" : "Main · working")];
+    const args = call.args as { command?: string; path?: string };
+    const detail = args?.command ?? args?.path;
+    const title = call.tool === "bash" ? "$" : call.tool;
+    const description = detail ? `${title} ${clean(String(detail)).replace(/\s+/g, " ")}` : title;
+    const output = clean(call.output ?? "").trim().split("\n").at(-1);
+    return [key("Main") + dim(` · running${running.length > 1 ? ` (${running.length})` : ""}`),
+      description, dim(output?.trim() ?? "")];
   }
 
   function history(width: number) {
@@ -199,6 +217,10 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
     handleInput(data) {
       if (isKeyRelease(data)) return;
       const keys = getKeybindings();
+      if (tooSmall) {
+        if (keys.matches(data, "tui.select.cancel")) actions.done();
+        return;
+      }
       notice = "";
       if (menu.length) {
         if (keys.matches(data, "tui.select.cancel") || matchesKey(data, "alt+t")) menu = [];
@@ -227,19 +249,28 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
     },
     render(width) {
       targets.length = 0;
-      const height = Math.min(tui.terminal.rows - 2, Math.round(tui.terminal.rows * .8));
+      const height = tui.terminal.rows;
       const cancel = keyText("tui.select.cancel").split("/")[0].replace(/^escape$/, "esc");
-      if (width < 20 || height < 7) return [truncateToWidth(`Resize · ${cancel} hide`, width)];
+      tooSmall = width < 20 || height < 7;
+      if (tooSmall) return Array.from({ length: height }, (_, i) =>
+        truncateToWidth(i === 0 ? `│ ${cancel} hide` : i === 1 ? "│ Resize" : "│", width));
       const pad = width < 44 ? 2 : 3;
-      const room = width - 2 * pad;
+      const room = width - 2 * pad + 1;
       const inset = " ".repeat(pad - 1);
+      // Match Pi's editor and the widgets and footer below it, including UI Prompt's padded rows.
+      const mainWidth = tui.terminal.columns - (tui.mode === "fullscreen" ? width : 0);
+      const [editorRows, below, footer] = tui.children.slice(-3).map(c => c.render(mainWidth).length);
+      const tail = Math.max(1, Math.min(below + footer, height - 6));
+      const mainTop = height - tail - editorRows;
+      const mainBottom = height - tail - 1;
+      const rows = [header(width)];
+      const meetsMain = () => rows.length === mainTop || rows.length === mainBottom;
       const line = (text = "", right = "") => {
         const space = room - visibleWidth(right);
         const left = visibleWidth(text) > space ? truncateToWidth(text, space) : text;
-        return border("│") + inset + left + " ".repeat(space - visibleWidth(left)) + right + inset + border("│");
+        return border(meetsMain() ? "┤" : "│") + inset + left + " ".repeat(space - visibleWidth(left)) + right + inset;
       };
-      const rows = [header(width)];
-      const end = border("╰" + "─".repeat(width - 2) + "╯");
+      const rule = (suffix = "") => border((meetsMain() ? "┼" : "├") + "─".repeat(Math.max(0, width - 1 - suffix.length)) + suffix);
       if (menu.length) {
         const count = Math.min(menu.length, height - 5);
         const start = Math.min(Math.max(0, index - Math.floor(count / 2)), menu.length - count);
@@ -249,13 +280,13 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
           const name = ` ${truncateToWidth(action.label, room - 2)} `;
           rows.push(line(start + i === index ? selected(name) : name));
         });
-        while (rows.length < height - 2) rows.push(line());
+        while (rows.length < height - 1) rows.push(line());
         const back = key(cancel) + dim(" back");
         const up = keyText("tui.select.up"), down = keyText("tui.select.down");
         const move = up === "up" && down === "down" ? "↑↓" : `${up}/${down}`;
         const confirm = keyText("tui.select.confirm").replace(/^enter$/, "↵");
         targets.push({ x: pad, y: rows.length, width: visibleWidth(back), run() { menu = []; } });
-        return [...rows, line(back + dim(`    ${move} select    ${confirm} open`)), end];
+        return [...rows, line(back + dim(room < 32 ? `  ${move}  ${confirm} open` : `    ${move} select    ${confirm} open`))];
       }
       const action = extra();
       const button = action ? key(action.label) : key("↵");
@@ -264,40 +295,47 @@ export function panel(tui: TUI, theme: Theme, pi: ExtensionAPI, ctx: ExtensionCo
       editor.focused = true;
       let input = editor.render(inputWidth).slice(1, -1);
       if (!editor.getText()) {
-        const hint = active.turns.length || active.running ? "Ask a follow-up…" : "Ask a side question…";
+        const hint = active.turns.length || active.running ? "Ask a follow-up…" : inputWidth < 21 ? "Ask a question…" : "Ask a side question…";
         input[0] = CURSOR_MARKER + theme.inverse(" ") + dim(truncateToWidth(hint, inputWidth - 1));
       }
-      const error = notice ? wrapTextWithAnsi(theme.fg("warning", notice), room).slice(0, height - 6) : [];
-      // A warning replaces the lower divider. Reserve one row each for history and input.
-      const available = height - 4 - Math.max(1, error.length);
-      const limit = available - 1;
+      const available = height - tail - 3;
+      const error = notice ? wrapTextWithAnsi(theme.fg("warning", notice), room).slice(0, available - 2) : [];
+      const limit = available - error.length - 1;
       if (input.length > limit) {
         const start = Math.max(0, input.findIndex(line => line.includes(CURSOR_MARKER)) - limit + 1);
         input = input.slice(start, start + limit);
       }
-      page = available - input.length;
+      const inputRows = Math.min(limit, Math.max(input.length, editorRows - 2));
+      const remaining = available - inputRows - error.length;
+      if (remaining >= 6) {
+        rows.push(line());
+        for (const text of activity()) rows.push(line(text));
+        rows.push(rule());
+      }
+      page = remaining - (rows.length - 1);
       const body = history(room);
       bottom = Math.max(0, body.length - page);
       const top = Math.min(active.scroll ?? bottom, bottom);
       for (let i = 0; i < page; i++) rows.push(line(body[top + i]));
       const position = bottom ? ` ${top + 1}–${top + page}/${body.length} ` : "";
-      const rule = (suffix = "") => line(theme.fg("borderMuted", "─".repeat(Math.max(0, room - suffix.length)) + suffix));
+      for (const message of error) rows.push(line(message));
       rows.push(rule(position));
-      targets.push({ x: width - pad - visibleWidth(button), y: rows.length, width: visibleWidth(button),
+      targets.push({ x: pad + room - visibleWidth(button), y: rows.length, width: visibleWidth(button),
         run: action?.run ?? (() => editor.handleInput("\r")) });
       input.forEach((s, i) => rows.push(line((i ? "  " : key("› ")) + s, i ? "" : button)));
-      if (error.length) rows.push(...error.map(s => line(s)));
-      else rows.push(rule());
-      const compact = room < 44;
+      while (rows.length < mainBottom) rows.push(line());
+      rows.push(rule());
+      while (rows.length < height - 1) rows.push(line());
+      const compact = room < 40;
       const hide = key(cancel) + dim(compact ? "" : " hide");
       const chats = key("alt+t") + dim(compact ? "" : " chats");
       const label = active.pinned ? "Unpin" : "Pin";
       const share = active.shared < active.turns.length ?
-        key("alt+a") + dim(room < 24 ? "" : ` ${label}${compact ? "" : " context"}`) : "";
+        key("alt+a") + dim(room < 23 ? "" : ` ${label}${compact ? "" : " context"}`) : "";
       targets.push({ x: pad, y: rows.length, width: visibleWidth(hide), run: actions.done },
         { x: pad + visibleWidth(hide) + 2, y: rows.length, width: visibleWidth(chats), run: picker },
-        { x: width - pad - visibleWidth(share), y: rows.length, width: visibleWidth(share), run: pin });
-      return [...rows, line(hide + "  " + chats, share), end];
+        { x: pad + room - visibleWidth(share), y: rows.length, width: visibleWidth(share), run: pin });
+      return [...rows, line(hide + "  " + chats, share)];
     },
   };
 }

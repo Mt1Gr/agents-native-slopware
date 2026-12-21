@@ -107,9 +107,11 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 
 ### Side chat
 
-Run `/side` to open or resume the popup. `/side Why add jitter?` starts a new tab and asks immediately. Each tab takes a snapshot of main’s conversation, model and thinking level when it opens. It can use enabled built-in read and search tools, without main’s extension hooks. It cannot edit files or run shell commands. Inside the popup, paste text or code and press Enter. Slash commands and mentions are literal text.
+Run `/side` to open or resume the drawer in the right third of the terminal. `/side Why add jitter?` starts a new tab and asks immediately. The live header shows main’s current tool and its latest output line. Each Side model request sees main’s current conversation and recent tool output, even before a Bash script finishes. Pending steering and follow-up messages stay in main’s queue.
 
-Click a tab or **+** in fullscreen, or press **Alt+T** for the chat list, New, Close and contextual Stop or Retry. Scroll with the wheel or Alt+U / Alt+I. **Esc** hides the popup without cancelling. Tabs and drafts live in memory and clear on branch navigation, session switch, reload or exit. If another extension registers `/side`, disable one in `pi config`.
+Each tab keeps the model and thinking level it opened with. Side runs enabled Pi tools and tool hooks in a separate in-memory session. Tasks, Background and Schedule require a saved or interactive session, so use them in main. **Both sessions share the working directory.** Side can run commands and edit files that main is using. Only pinned questions and answers go into main’s conversation. Inside the drawer, paste text or code and press Enter. Slash commands and mentions are literal text.
+
+Click a tab or **+** in fullscreen, or press **Alt+T** for the chat list, New, Close and contextual Stop or Retry. Scroll with the wheel or Alt+U / Alt+I. **Esc** hides the drawer without cancelling. Tabs and drafts live in memory and clear on branch navigation, session switch, reload or exit. If another extension registers `/side`, disable one in `pi config`.
 
 **Alt+A** pins this tab’s new completed questions and answers to your next main message. Pins appear above the editor by default. UI Prompt places them before your draft as links like `[side:1]`. In fullscreen, click a link to reopen that chat without changing your draft, or use `/side`. Press **Alt+A** again in that tab to unpin it. Nothing is sent when main goes idle. Later replies stay private until you pin them.
 

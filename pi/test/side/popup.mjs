@@ -9,15 +9,17 @@ async function setup(t, extensions = ["side"], settings = {}, keybindings) {
   const pi = await sandbox(t, { subagents: false, prompt: "Review retries", keybindings,
     extensions: extensions.map(name => resolve(import.meta.dirname, name.endsWith(".ts") ? name : `../../extensions/${name}/index.ts`)), settings,
   });
+  pi.tm("parent", "resize-window", "-t", "main", "-x", "144", "-y", "24");
   const pane = () => pi.tm("parent", "capture-pane", "-p", "-t", "main");
   const keys = (...args) => pi.tm("parent", "send-keys", "-t", "main", ...args);
   const see = text => until(text, () => pane().includes(text));
   function frame() {
-    // Count from the bottom because the test driver trims leading whitespace.
-    const lines = pane().split("\n").reverse();
-    const bottom = lines.findIndex(line => line.includes("╰"));
-    const top = lines.findIndex(line => line.includes("╭"));
-    return { width: lines[bottom].match(/╰─+╯/)[0].length, height: top - bottom + 1, bottom };
+    const lines = pane().split("\n");
+    const columns = Number(pi.tm("parent", "display-message", "-p", "#{pane_width}"));
+    const divider = lines.at(-1).indexOf("│");
+    // The driver trims the first row's leading spaces.
+    assert.ok(lines.slice(1).every(row => /[│├┤┼]/.test(row[divider])), pane());
+    return { width: columns - divider, height: lines.length };
   }
   return { ...pi, pane, keys, see, frame };
 }
@@ -181,6 +183,95 @@ test("pinning during compaction cannot change an earlier queued message", async 
   earlier.say("Done.");
 });
 
+test("Side respects hook-only policies and runs nested tools in its own session", async t => {
+  const pi = await setup(t, ["side", "identity.ts", "policy.ts", "subagents", "background", "schedule"],
+    { defaultTools: ["+codemode", "+tool_search"] });
+  writeFileSync(resolve(pi.dir, "sample.txt"), "original");
+  pi.start.say("Ready.");
+  await pi.see("Ready.");
+  pi.keys("/side Inspect sample", "Enter");
+  const side = await pi.input("Inspect sample");
+  for (const name of ["codemode", "tool_search"]) assert.ok(side.names.includes(name), side.names.join(", "));
+  for (const name of ["task", "task_status", "background_agent", "background_status", "schedule"]) {
+    assert.ok(pi.start.names.includes(name), name);
+    assert.ok(!side.names.includes(name), name);
+  }
+  side.call("nested_read", {});
+  const read = await pi.tool();
+  read.call("write", { path: "sample.txt", content: "changed" });
+  const write = await pi.tool();
+  assert.match(write.input, /Writes disabled by policy/);
+  assert.equal(readFileSync(resolve(pi.dir, "sample.txt"), "utf8"), "original");
+  assert.match(read.input, /original/);
+  write.say("Done.");
+  await pi.see("Done.");
+  pi.keys("Escape");
+  await until("hidden", () => !pi.pane().includes("esc hide"));
+  pi.keys("/reload", "Enter");
+  await pi.see("Reloaded keybindings");
+  assert.equal(readFileSync(resolve(pi.dir, "shutdown.txt"), "utf8"), "closed");
+});
+
+test("Side ignores hidden input while the terminal is too narrow", async t => {
+  const pi = await setup(t, ["side"], { tuiMode: "fullscreen" });
+  pi.start.say("Ready.");
+  await pi.see("Ready.");
+  pi.keys("/side", "Enter");
+  await pi.see("esc hide");
+  pi.keys("Keep draft");
+  await pi.see("Keep draft");
+  const resize = width => pi.tm("parent", "resize-window", "-t", "main", "-x", width, "-y", "24");
+  resize("57");
+  await pi.see("│ Resize");
+  pi.keys("hidden", "M-t", "Escape");
+  await until("dismissed", () => !pi.pane().includes("│ Resize"));
+  resize("144");
+  pi.keys("/side", "Enter");
+  await pi.see("Keep draft");
+  assert.doesNotMatch(pi.pane(), /hidden/);
+});
+
+test("Side sees live Bash output across its own tools without changing queued messages", async t => {
+  const pi = await setup(t, ["side", "identity.ts", "ui-prompt"], { tuiMode: "fullscreen" });
+  pi.start.call("bash", { command: "echo phase-$((6*7)); while ! test -f ready; do sleep .1; done; echo finished" });
+  await pi.see("phase-42");
+  pi.keys("Afterwards", "M-Enter", "First", "Enter");
+  await pi.see("Steering:");
+  pi.keys("/side Check progress", "Enter");
+  const side = await pi.input("Check progress");
+  await pi.see("Main · running");
+  assert.deepEqual(pi.frame(), { width: 48, height: 24 });
+  assert.match(pi.pane(), /│  phase-42/);
+  assert.match(pi.pane(), /─+ ~ ─┼─+\n.*› .*\n.*│\n.*│\n─{96}┼─{47}/);
+  const live = JSON.stringify(side.messages);
+  assert.match(live, /phase-42/);
+  assert.match(live, /running/);
+  assert.doesNotMatch(live, /Afterwards|First/);
+  side.call("session_identity", {});
+  const identity = await pi.tool();
+  assert.match(identity.input, /^[a-f0-9-]{36}$/);
+  assert.notEqual(identity.input, pi.id);
+  identity.call("write", { path: "side.txt", content: "private file" });
+  const written = await pi.tool();
+  assert.equal(readFileSync(resolve(pi.dir, "side.txt"), "utf8"), "private file");
+  writeFileSync(resolve(pi.dir, "ready"), "");
+  const main = await pi.input("First");
+  await pi.see("Main · working");
+  assert.doesNotMatch(pi.pane(), /│  phase-42/);
+  assert.doesNotMatch(JSON.stringify(main.messages), /Check progress|side.txt|private file/);
+  written.call("bash", { command: "cat side.txt" });
+  const continued = await pi.tool();
+  assert.match(continued.input, /private file/);
+  assert.doesNotMatch(JSON.stringify(continued.messages), /Main tool activity|Afterwards/);
+  assert.ok(continued.messages.some(m => m.role === "tool" && JSON.stringify(m).includes("phase-42")));
+  continued.say("Private answer.");
+  await pi.see("Private answer.");
+  main.say("Steered.");
+  const queued = await pi.input("Afterwards");
+  assert.doesNotMatch(JSON.stringify(queued.messages), /Private answer|Check progress|side.txt/);
+  queued.say("Done.");
+});
+
 test("steering carries only the pinned snapshot while side tabs keep working", async t => {
   const pi = await setup(t);
   const { keys, see, pane } = pi;
@@ -191,7 +282,7 @@ test("steering carries only the pinned snapshot while side tabs keep working", a
   assert.match(JSON.stringify(first.messages), /Review retries/);
   assert.doesNotMatch(JSON.stringify(first.messages), /Unfinished review/);
   assert.ok(first.names.includes("read"));
-  assert.ok(!first.names.includes("bash"));
+  assert.ok(first.names.includes("bash"));
   keys("Draft here", "M-t");
   await see("New chat");
   keys("Down", "Enter");
@@ -281,7 +372,7 @@ test("hide preserves drafts, Stop and Retry isolate cancelled text, and close co
 });
 
 test("a multiline draft leaves the streaming answer visible in a short pane", async t => {
-  const pi = await setup(t);
+  const pi = await setup(t, ["side"], { tuiMode: "regular", quietStartup: true });
   pi.start.say("Ready.");
   await pi.see("Ready.");
   pi.tm("parent", "resize-window", "-t", "main", "-x", "80", "-y", "13");
@@ -289,10 +380,13 @@ test("a multiline draft leaves the streaming answer visible in a short pane", as
   const q = await pi.input("Why jitter?");
   q.stream("Spread retries");
   await pi.see("Spread retries");
+  await pi.see("─".repeat(54) + "┼");
   const initial = pi.frame();
+  assert.equal(pi.pane().match(/─{54}┼─/g)?.length, 2);
   pi.keys("What", "C-j", "about", "C-j", "the", "C-j", "limit?");
   await pi.see("limit?");
   assert.match(pi.pane(), /Spread retries.*What.*about.*the.*limit\?/s);
+  assert.match(pi.pane(), /─{54}┤.*the/);
   assert.deepEqual(pi.frame(), initial);
   q.say(" over time.");
 });
@@ -309,9 +403,9 @@ test("a wrapped pin warning fits without moving the footer", async t => {
   await pi.see("tiny");
   pi.keys("/side Why jitter?", "Enter");
   (await pi.input("Why jitter?")).say("Spread retries. ".repeat(70));
-  await pi.see("Pin context");
-  pi.tm("parent", "resize-window", "-t", "main", "-x", "22", "-y", "13");
-  await pi.see("╰──────────────────╯");
+  await pi.see("alt+a Pin");
+  pi.tm("parent", "resize-window", "-t", "main", "-x", "60", "-y", "13");
+  await pi.see("┼───────────────────");
   const initial = pi.frame();
   pi.keys("M-a");
   await pi.see("Not enough room");
@@ -427,8 +521,8 @@ test("pinned drafts keep both borders at full width as the prompt grows", async 
     await until(text, () => pi.pane().split("[side:1]").at(-1).includes(text));
     const rows = pi.pane().split("\n");
     const first = rows.indexOf("[side:1] one");
-    assert.equal(rows[first - 1], "─".repeat(76) + " ~ ─");
-    assert.equal(rows[first + Math.max(3, i + 1)], "─".repeat(80));
+    assert.equal(rows[first - 1], "─".repeat(140) + " ~ ─");
+    assert.equal(rows[first + Math.max(3, i + 1)], "─".repeat(144));
     assert.ok(rows.slice(first + i + 1, first + 3).every(row => !row));
   }
 });
@@ -439,8 +533,8 @@ test("click targets follow tab overflow and scrolling survives hide and resize",
   function click(label) {
     const lines = pane().split("\n").reverse();
     // tm() trims the left margin when the header is the first visible line.
-    if (lines.at(-1).startsWith("╭")) {
-      lines[lines.length - 1] = " ".repeat(lines.find(line => line.includes("╰")).indexOf("╰")) + lines.at(-1);
+    if (lines.at(-1).startsWith("│")) {
+      lines[lines.length - 1] = " ".repeat(lines[0].indexOf("│")) + lines.at(-1);
     }
     const i = lines.findIndex(line => line.includes(label));
     assert.ok(i >= 0, label);
@@ -450,11 +544,10 @@ test("click targets follow tab overflow and scrolling survives hide and resize",
   }
   pi.start.say("Ready.");
   await see("Ready.");
-  pi.tm("parent", "resize-window", "-t", "main", "-x", "100", "-y", "24");
   keys("/side", "Enter");
   await see("Ask a side question");
   const wide = pi.frame();
-  assert.equal(wide.width, 88);
+  assert.deepEqual(wide, { width: 48, height: 24 });
   keys("Explain the retry limit", "Enter");
   const q = await pi.input("Explain the retry limit");
   q.stream(Array.from({ length: 30 }, (_, i) => `Line ${i}`).join("\n\n"));
@@ -464,16 +557,16 @@ test("click targets follow tab overflow and scrolling survives hide and resize",
   await see("Pin context");
   keys("M-u", "M-u", "M-u", "M-u", "M-u");
   await see("Line 0");
-  click("+ ──╮");
+  click(" +");
   await see("Ask a side question");
   assert.match(pane(), /Side ×/);
   assert.equal(pane().split("×").length, 2);
   click("×");
   await see("Line 0");
-  click("+ ──╮");
+  click(" +");
   await see("Ask a side question");
   assert.deepEqual(pi.frame(), wide);
-  pi.tm("parent", "resize-window", "-t", "main", "-x", "32", "-y", "16");
+  pi.tm("parent", "resize-window", "-t", "main", "-x", "91", "-y", "16");
   await see("+1");
   const narrow = pi.frame();
   assert.equal(narrow.width, 30);

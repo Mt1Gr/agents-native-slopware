@@ -18,8 +18,9 @@ function fixture() {
   const models = createModels();
   models.setProvider(faux.provider);
   const sessionManager = SessionManager.inMemory();
-  const ctx = { model: faux.getModel(), modelRegistry: new ModelRegistry(models), sessionManager, cwd: import.meta.dirname };
+  const ctx = { model: faux.getModel(), modelRegistry: new ModelRegistry(models), sessionManager, cwd: import.meta.dirname, isProjectTrusted: () => false };
   const pi = {
+    getFlag: () => undefined,
     getThinkingLevel: () => "high",
     getActiveTools: () => ["bash", "edit", "write", "read", "grep", "ls", "external"],
     getAllTools: () => ["bash", "edit", "write", "read", "grep", "ls", "find", "external"].map(name => ({
@@ -29,7 +30,7 @@ function fixture() {
   return { ctx, pi, faux, sessionManager };
 }
 
-test("a tab freezes the projected main conversation, model and reasoning, not partial turns or main instructions", async () => {
+test("a tab refreshes main's projection but keeps its model and reasoning and excludes incomplete exchanges", async t => {
   const { ctx, pi, faux, sessionManager: main } = fixture();
   main.appendMessage(user("before compaction"));
   const kept = main.appendMessage(user("before edit"));
@@ -45,8 +46,7 @@ test("a tab freezes the projected main conversation, model and reasoning, not pa
   main.appendMessage(reply([call("unfinished"), call("missing")], { stopReason: "toolUse" }));
   main.appendMessage(result("unfinished"));
   const ask = createSideAgent(ctx, pi);
-  main.appendMessage(user("later main message"));
-  const leaf = main.getLeafId();
+  t.after(ask.dispose);
   ctx.model = undefined;
   pi.getThinkingLevel = () => "off";
   const requests = [];
@@ -55,23 +55,27 @@ test("a tab freezes the projected main conversation, model and reasoning, not pa
     return reply(answer);
   }));
   assert.equal(await ask("side question", signal, ignore), "first answer");
+  const leaf = main.appendMessage(user("later main message"));
   assert.equal(await ask("follow-up", signal, ignore), "second answer");
+  assert.doesNotMatch(JSON.stringify(requests[0].messages), /later main message/);
+  assert.match(JSON.stringify(requests[1].messages), /later main message/);
   for (const { messages, reasoning, model } of requests) {
     assert.equal(model.id, "side");
     assert.equal(reasoning, "high");
     assert.match(getCurrentSystemPrompt(messages), /reference material/);
     const transcript = JSON.stringify(messages);
     for (const term of ["summary", "after edit", "done result", "complete", "current request", "side question"]) assert.ok(transcript.includes(term), term);
-    assert.doesNotMatch(transcript, /before compaction|before edit|main system|partial|orphan|unfinished|missing|later main message/);
+    assert.doesNotMatch(transcript, /before compaction|before edit|main system|partial|orphan|unfinished|missing/);
   }
   assert.equal(contentText(requests[1].messages.at(-2).content), "first answer");
   assert.equal(requests[1].messages.at(-1).content, "follow-up");
   assert.equal(main.getLeafId(), leaf);
 });
 
-test("only enabled native inspection tools run; visible text streams across tool rounds", async () => {
+test("Side runs enabled tools without falling back to shadowed builtins and streams across tool rounds", async t => {
   const { ctx, pi, faux } = fixture();
   const ask = createSideAgent(ctx, pi);
+  t.after(ask.dispose);
   const requests = [];
   faux.setResponses([
     reply([fauxThinking("secret"), fauxText("Checking"), call("inspect"), fauxToolCall("bash", { command: "true" })], { stopReason: "toolUse" }),
@@ -83,10 +87,10 @@ test("only enabled native inspection tools run; visible text streams across tool
   }));
   const updates = [];
   assert.equal(await ask("inspect", signal, text => updates.push(text)), "Answer");
-  assert.deepEqual(getCurrentTools(requests[0]).map(tool => tool.name).sort(), ["ls", "read"]);
+  assert.deepEqual(getCurrentTools(requests[0]).map(tool => tool.name).sort(), ["bash", "edit", "ls", "read", "write"]);
   const results = requests[1].filter(message => message.role === "toolResult");
   assert.match(contentText(results[0].content), /function fixture/);
-  assert.equal(results[1].isError, true);
+  assert.equal(results[1].isError, false);
   assert.ok(updates.length > 2);
   assert.equal(updates.at(-1), "Checking\n\nAnswer");
   updates.forEach((text, i) => assert.ok(text.startsWith(updates[i - 1] ?? "")));
@@ -95,9 +99,10 @@ test("only enabled native inspection tools run; visible text streams across tool
   assert.deepEqual(getCurrentTools(requests[2]), []);
 });
 
-test("failed, truncated, empty and cancelled attempts leave no history, even after tools", async () => {
+test("failed, truncated, empty and cancelled attempts leave no history, even after tools", async t => {
   const { ctx, pi, faux } = fixture();
   const ask = createSideAgent(ctx, pi);
+  t.after(ask.dispose);
   let final;
   faux.setResponses([
     reply("remember this"), reply(call("discard"), { stopReason: "toolUse" }),

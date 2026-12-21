@@ -105,6 +105,14 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | Thinking Arrows | Change thinking effort with Shift+↑ or Shift+↓. Save the default with Ctrl+S. |
 | Notify | Show up to 200 characters of the final reply in a desktop notification unless terminal status takes over. |
 
+### Follow-ups
+
+While Pi works, **Alt+Enter** queues a follow-up. UI Prompt runs them in order, one per response, without changing your saved settings. **Enter** still steers the current turn.
+
+Press **Alt+Up** to choose a follow-up, or open it directly if there's only one. The editor opens above your draft. Use **Page Up** and **Page Down** to move through a long message. **Enter** saves it in place, **Esc** cancels, and clearing the text and pressing **Enter** removes it. Steering still runs while you edit.
+
+This uses Pi's built-in footer and queue. With a replacement footer such as Omarchy, Pi's usual queue controls apply.
+
 ### Side chat
 
 Run `/side` to open or resume the drawer in the right third of the terminal. `/side Why add jitter?` starts a new tab and asks immediately. The live header shows main’s current tool and its latest output line. Each Side model request sees main’s current conversation and recent tool output, even before a Bash script finishes. Pending steering and follow-up messages stay in main’s queue.

@@ -3,11 +3,18 @@ import { Container, CURSOR_MARKER, renderFakeCursor, visibleWidth, type TUI, typ
 import { restorePromptHistory } from "../../editor-history.ts";
 import { projectLabel } from "./label.ts";
 import { contributions, pinPrefix } from "./contributions.ts";
+import { followUps } from "./queue.ts";
 
 const [cursorStart, cursorEnd] = renderFakeCursor("\0").split("\0");
 
 export default function uiPrompt(pi: ExtensionAPI) {
   let disconnect: (() => void) | undefined;
+  let editing: Promise<void> | undefined;
+  let queue: ReturnType<typeof followUps>;
+  // Pi polls steering before follow-ups, even after a response without tools.
+  pi.on("turn_end", async ({ toolResults }) => {
+    if (editing && !toolResults.length && queue?.followUpNext()) await editing;
+  });
   pi.on("session_shutdown", () => disconnect?.());
   // Wait until all session_start handlers have installed their editors, in either load order.
   pi.on("resources_discover", async ({ reason }, ctx) => {
@@ -35,7 +42,6 @@ export default function uiPrompt(pi: ExtensionAPI) {
       const factory = ctx.ui.getEditorComponent()!;
       disconnect?.();
       const { parts, dispose } = contributions(pi, factory);
-      disconnect = dispose;
       // Omarchy reserves 20 columns for Pi's spinner and scroll indicator, plus three for padding.
       const room = (width: number) => omarchy ? Math.max(1, width - 23) : width - 5;
       ctx.ui.setFooter((_, theme, data) => {
@@ -57,6 +63,18 @@ export default function uiPrompt(pi: ExtensionAPI) {
         private paddingRows = 0;
         private pins = pinPrefix([], 0, ctx.ui.theme);
 
+        handleInput(data: string) {
+          if (queue && keys.matches(data, "app.message.dequeue")) {
+            const edit = queue.edit();
+            if (edit) {
+              editing = edit.catch(error => ctx.ui.notify(String(error), "error"))
+                .finally(() => { editing = undefined; });
+              return;
+            }
+          }
+          super.handleInput(data);
+        }
+
         render(width: number) {
           this.pins = pinPrefix(parts.pins ?? [], width, ctx.ui.theme);
           const { prefix, indent } = this.pins;
@@ -67,7 +85,7 @@ export default function uiPrompt(pi: ExtensionAPI) {
           const padding = " ".repeat(indent);
           for (let i = 1; i < lines.length; i++) {
             if (i === rows + 1) continue;
-            if (parts.tasks?.selected && i <= rows) {
+            if ((editing || parts.tasks?.selected) && i <= rows) {
               lines[i] = lines[i].replace(CURSOR_MARKER, "").replace(cursorStart, "").replace(cursorEnd, "");
             }
             lines[i] = (i === 1 ? prefix : padding) + lines[i];
@@ -119,6 +137,8 @@ export default function uiPrompt(pi: ExtensionAPI) {
         }
       }
       const editor = new ProjectEditor(tui, theme, keys, { embedWorkingStatus: omarchy });
+      queue = footer instanceof FooterComponent ? followUps(footer, tui, ctx, keys, editor) : undefined;
+      disconnect = () => { queue?.dispose(); queue = undefined; dispose(); };
       if (reason === "reload") restorePromptHistory(editor, ctx);
       return editor;
     });

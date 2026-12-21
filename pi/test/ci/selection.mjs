@@ -7,7 +7,7 @@ test("Side changes cover both pickers and installation without unrelated deadlin
   const { files, web } = select(["pi/extensions/side/reference.ts", "pi/test/side/popup.mjs", "pi/README.md"]);
   assert.equal(web, false);
   assert.deepEqual(new Set(files), new Set(["install", "side/agent", "side/popup", "skill-picker/integration",
-    "thread-picker/integration", "ui-prompt/integration", "subagents/panel"]));
+    "thread-picker/integration", "ui-prompt/integration", "ui-prompt/queue", "subagents/panel"]));
   assert.deepEqual(runtimeFiles(files, "compiled"), files.filter(name => name !== "side/agent"));
 });
 

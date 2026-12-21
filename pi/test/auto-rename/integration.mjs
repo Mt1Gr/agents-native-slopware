@@ -14,8 +14,8 @@ test("Pi names the session before the first reply and /auto-rename uses the conv
   const [agent, title] = pi.start.names.length ? [pi.start, second] : [second, pi.start];
   assert.deepEqual(title.names, []);
   assert.equal(title.model, agent.model);
-  title.say('"Login fix"');
-  await until("automatic name", () => pane().includes("Login fix"));
+  title.say('"Fix login after the session token expires"');
+  await until("automatic name", () => pane().includes("Fix login after the session token expires"));
   agent.say("Fixed token expiry.");
   await until("first reply", () => pane().includes("Fixed token expiry."));
 

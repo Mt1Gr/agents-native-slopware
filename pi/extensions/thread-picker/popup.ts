@@ -16,8 +16,8 @@ function column(text: string, width: number) {
   return clipped + " ".repeat(width - visibleWidth(clipped));
 }
 
-function preview(exchange: Exchange, width: number, height: number, theme: Theme) {
-  const { question, answer, writing } = exchange;
+function preview(exchange: Exchange, width: number, height: number, theme: Theme, writing = false) {
+  const { question, answer } = exchange;
   if (!question && !answer) return [theme.fg("muted", "No messages yet")];
   const response = answer || (writing ? "…" : "No reply yet");
   if (height < 5) {
@@ -164,8 +164,8 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
   }
 
   function detail(t: Thread, width: number, height: number) {
-    const current = live.get(t.id)?.exchange;
-    if (current) return preview(current, width, height, theme);
+    const current = live.get(t.id);
+    if (current?.exchange) return preview(current.exchange, width, height, theme, current.writing);
     if (!t.path) return [dim("Preview unavailable")];
     if (saved?.id !== t.id) {
       const selected = saved = {id: t.id};
@@ -244,7 +244,9 @@ export function openPicker(tui: TUI, theme: Theme, editor: Editor, preference: {
       const list: string[] = [];
       if (!solo) for (const [offset, t] of matches.slice(start, start + page).entries()) {
         const active = start + offset === index;
-        const mark = (active ? accent("› ") : "  ") + (live.has(t.id) ? accent("● ") : dim("○ "));
+        const peer = live.get(t.id);
+        const bulb = peer ? theme.fg(peer.writing ? "success" : "accent", "● ") : dim("○ ");
+        const mark = (active ? accent("› ") : "  ") + bulb;
         const time = dim(age(t.modified).padStart(5));
         const lines = step === 2
           ? [mark + column(t.title, listWidth - 9) + time, "    " + t.project + (t.branch ? dim(" · " + t.branch) : "")]

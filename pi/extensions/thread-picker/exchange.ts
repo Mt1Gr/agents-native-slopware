@@ -3,9 +3,10 @@ import { open } from "node:fs/promises";
 import { parseSessionEntries, parseSkillBlock, type ExtensionAPI, type FileEntry, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { line } from "../../tui/text.ts";
 
-export type Exchange = { question: string; answer: string; writing?: boolean };
+export type Exchange = { question: string; answer: string };
 export type Thread = {
   id: string; title: string; project: string; branch?: string; path?: string; modified: number;
+  writing?: boolean;
   exchange?: Exchange;
 };
 
@@ -87,8 +88,9 @@ export function publish(pi: ExtensionAPI, marker: string) {
     if (current.exchange) {
       const question = questionText(text(message));
       if (current.title === "New session") current.title = question.slice(0, 200);
-      current.exchange = {question, answer: "", writing: true};
+      current.exchange = {question, answer: ""};
     }
+    current.writing = true;
     current.modified = Date.now();
     flush();
   });
@@ -99,7 +101,7 @@ export function publish(pi: ExtensionAPI, marker: string) {
     timer ??= setTimeout(() => {
       if (!current?.exchange) return;
       current.exchange.answer = line(partial);
-      current.exchange.writing = true;
+      current.writing = true;
       flush();
     }, 150);
   });
@@ -107,8 +109,8 @@ export function publish(pi: ExtensionAPI, marker: string) {
     if (!current || message.role !== "assistant") return;
     if (current.exchange) {
       current.exchange.answer = line(text(message).slice(-5000)) || current.exchange.answer;
-      current.exchange.writing = message.stopReason === "toolUse";
     }
+    current.writing = message.stopReason === "toolUse";
     current.modified = Date.now();
     flush();
   });
@@ -118,8 +120,8 @@ export function publish(pi: ExtensionAPI, marker: string) {
     flush();
   });
   pi.on("agent_end", () => {
-    if (!current?.exchange?.writing) return;
-    current.exchange.writing = false;
+    if (!current?.writing) return;
+    current.writing = false;
     flush();
   });
   pi.on("session_shutdown", () => { clearTimeout(timer); timer = undefined; current = undefined; });

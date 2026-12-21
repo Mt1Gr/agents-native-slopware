@@ -97,9 +97,14 @@ test("@@ tracks new activity in a --no-session peer without saving its messages"
   tm("send-keys", "-t", "peer", "Private prompt", "Enter");
   const reply = await pi.input("Private prompt");
   await until("active peer visible", () => pane().includes("● New session"), 3000);
+  // The selected row's arrow stays in the accent color. Only a working
+  // peer switches foreground between the arrow and the filled dot.
+  const working = () => /› \x1b\[38;[\d;]+m●/.test(tm("capture-pane", "-ep", "-t", "main"));
+  assert.ok(working());
   const started = snapshot().modified;
   reply.say("Private reply");
   await until("peer finished", () => snapshot().modified > started);
+  await until("open peer returns to idle without preview", () => pane().includes("› ● New session") && !working());
   assert.equal(snapshot().exchange, undefined);
   assert.doesNotMatch(readFileSync(marker, "utf8"), /Private prompt|Private reply/);
 });

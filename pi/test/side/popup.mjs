@@ -557,19 +557,25 @@ test("pinned drafts keep both borders at full width as the prompt grows", async 
 test("click targets follow tab overflow and scrolling survives hide and resize", async t => {
   const pi = await setup(t, ["side", "ui-prompt"]);
   const { keys, see, pane } = pi;
+  function clickHeader(label) {
+    // tm() trims the first row. Measure from the drawer divider, not main's text.
+    const rows = pane().split("\n");
+    const divider = rows.at(-1).indexOf("│");
+    const header = rows[0].slice(rows[0].lastIndexOf("│"));
+    const offset = header.lastIndexOf(label);
+    assert.ok(divider >= 0 && offset > 0, header);
+    const x = divider + offset + 1;
+    keys("-l", `\x1b[<0;${x};1M\x1b[<0;${x};1m`);
+  }
   function click(label) {
     const lines = pane().split("\n").reverse();
-    // tm() trims the left margin when the header is the first visible line.
-    if (lines.at(-1).startsWith("│")) {
-      lines[lines.length - 1] = " ".repeat(lines[0].indexOf("│")) + lines.at(-1);
-    }
     const i = lines.findIndex(line => line.includes(label));
     assert.ok(i >= 0, label);
     const x = lines[i].indexOf(label) + 1;
     const y = Number(pi.tm("parent", "display-message", "-p", "#{pane_height}")) - i;
     keys("-l", `\x1b[<0;${x};${y}M\x1b[<0;${x};${y}m`);
   }
-  pi.start.say("Ready.");
+  pi.start.say("Ready. Check retries + timeouts.");
   await see("Ready.");
   keys("/side", "Enter");
   await see("Ask a side question");
@@ -584,26 +590,26 @@ test("click targets follow tab overflow and scrolling survives hide and resize",
   await see("Pin context");
   keys("M-u", "M-u", "M-u", "M-u", "M-u");
   await see("Line 0");
-  click(" +");
+  clickHeader("+");
   await see("Ask a side question");
   assert.match(pane(), /Side ×/);
   assert.equal(pane().split("×").length, 2);
-  click("×");
+  clickHeader("×");
   await see("Line 0");
-  click(" +");
+  clickHeader("+");
   await see("Ask a side question");
   assert.deepEqual(pi.frame(), wide);
   pi.tm("parent", "resize-window", "-t", "main", "-x", "91", "-y", "16");
   await see("+1");
   const narrow = pi.frame();
   assert.equal(narrow.width, 30);
-  click("+1");
+  clickHeader("+1");
   await see("New chat");
   assert.deepEqual(pi.frame(), narrow);
   click("Explain the retry");
   await see("Line 0");
   assert.deepEqual(pi.frame(), narrow);
-  click("×");
+  clickHeader("×");
   await see("Discard chat");
   click("Keep chat");
   await see("Line 0");

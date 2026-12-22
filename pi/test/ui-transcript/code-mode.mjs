@@ -211,9 +211,12 @@ test("ambiguous targets cannot change the apparent file or action count", async 
   await s.call('await tools.bash({command:"echo 1"}); await tools.read({path:"normal.ts"})');
   s.request.say("File check complete.");
   const screen = await s.see(/File check complete/,"ambiguous");
-  for (const path of ["abc","a b",...paths.slice(2)]) assert.equal(readFileSync(resolve(s.pi.dir,path),"utf8"),"saved");
-  assert.equal(existsSync(resolve(s.pi.dir,"@abc")),false);
-  assert.equal(existsSync(resolve(s.pi.dir,paths[1])),false);
+  // Pi 1.10 normalized both names; 1.11 writes them literally. Neither may create aliases.
+  const normalized = ["abc","a b"];
+  const literal = paths.slice(0,2);
+  const [written, absent] = existsSync(resolve(s.pi.dir,paths[0])) ? [literal,normalized] : [normalized,literal];
+  for (const path of [...written,...paths.slice(2)]) assert.equal(readFileSync(resolve(s.pi.dir,path),"utf8"),"saved");
+  for (const path of absent) assert.equal(existsSync(resolve(s.pi.dir,path)),false);
   const expected = [...Array(4).fill("1 write"),"Wrote normal.ts"].map(label=>"▸ codemode · "+label);
   const other = ["▸ 1 command","▸ 1 read · 1 command","▸ 1 command · 1 read"];
   s.press("C-o");

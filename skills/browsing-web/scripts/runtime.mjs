@@ -143,14 +143,15 @@ export function createSession(id = randomUUID()) {
       if (command === 'guide') {
         if (!state.pid) throw new Error('Open a permitted HTTP(S) page first.');
         if (options.isolated || !options.consent) throw new Error('Guidance requires interactive Pi. Use preview for manual takeover.');
+        const methods = target ?? viewer?.methods ?? 'private';
+        if (!['private','labels','screenshots','both'].includes(methods)) throw new Error('Use guide private, labels, screenshots or both.');
         if (viewer) {
+          await viewer.authorize(options, methods);
           await pw.run(['tab-list'], options.signal);
           if (!viewer.connected) options.link(viewer.url);
           return 'Use the existing guide. Browser actions remain paused.';
         }
         if (state.url) throw new Error('Dashboard already open. Close the viewer with show --kill before switching to guidance.');
-        const methods = target ?? 'private';
-        if (!['private','labels','screenshots','both'].includes(methods)) throw new Error('Use guide private, labels, screenshots or both.');
         viewer = await pw.guide(options, methods);
         state.paused = state.guided = true;
         await save(file, state);
@@ -252,5 +253,5 @@ export function createSession(id = randomUUID()) {
       return output(await pw.run(args, options.signal), dir);
     });
   }
-  return { run, close };
+  return { run, close, revoke() { viewer?.revoke(); } };
 }

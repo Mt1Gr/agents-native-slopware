@@ -28,7 +28,8 @@
   const pause = document.querySelector('#pause'), crop = document.querySelector('#crop');
   const box = document.querySelector('#box'), note = document.querySelector('#note');
   const socket = new WebSocket('ws://' + location.host + location.pathname);
-  const send = data => { if (socket.readyState === 1) socket.send(JSON.stringify(data)); };
+  let generation, single, paused = true;
+  const send = data => { if (socket.readyState === 1) socket.send(JSON.stringify({generation, ...data})); };
   let choosing = false, start, bounds, sequence = 0;
   function layout() {
     const scale = Math.min(area.clientWidth / canvas.width, area.clientHeight / canvas.height);
@@ -54,15 +55,23 @@
     start = bounds = undefined;
     crop.textContent = active ? 'Cancel' : 'Choose area';
     canvas.style.cursor = active ? 'crosshair' : 'default';
-    message(active ? 'Drag over a safe area. Pi will see changes here after clicks. Avoid private data.' : '');
+    const help = single ? 'Drag over a safe area to share it once.' : 'Drag over a safe area. Pi will see changes here after clicks. Avoid private data.';
+    message(active ? help : '');
     layout();
     canvas.focus();
   }
   crop.onclick = () => { send({ type: 'clear' }); choose(!choosing); };
-  pause.onclick = () => { choose(false); send({ type: 'toggle' }); };
+  pause.onclick = event => {
+    if (event.detail > 1) return;
+    choose(false);
+    send({ type: paused ? 'resume' : 'pause' });
+  };
   socket.onmessage = async ({data}) => {
     if (typeof data === 'string') {
       const state = JSON.parse(data);
+      generation = state.generation;
+      single = state.single;
+      paused = state.paused;
       site.textContent = site.title = state.origin;
       mode.textContent = state.mode;
       pause.hidden = !state.allowed;
@@ -101,6 +110,13 @@
     if (type === 'pointerup') {
       start = undefined;
       if (bounds.width < 8 || bounds.height < 8) return;
+      if (single) {
+        const shot = document.createElement('canvas');
+        shot.width = bounds.width; shot.height = bounds.height;
+        shot.getContext('2d').drawImage(canvas, -bounds.x, -bounds.y);
+        send({type:'crop', ...bounds, image:shot.toDataURL('image/jpeg', 0.8).split(',')[1]});
+        return choose(false);
+      }
       choosing = false; canvas.style.cursor = 'default'; crop.textContent = 'Change area';
       send({type:'crop', ...bounds});
     }

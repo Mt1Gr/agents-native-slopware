@@ -76,8 +76,9 @@ export function playwright(cwd, sockets) {
   }
 
   async function guide(options, methods) {
-    const { result } = await run(['run-code', 'page => page.context().pages().indexOf(page)'], options.signal);
-    const child = spawn(await nodePath(), [fileURLToPath(new URL('./guide.mjs', import.meta.url)), result], {
+    // The pinned CLI and its viewer share Playwright's server-side page ID.
+    const { result } = await run(['run-code', 'page => page._guid'], options.signal);
+    const child = spawn(await nodePath(), [fileURLToPath(new URL('./guide.mjs', import.meta.url)), JSON.parse(result)], {
       cwd, env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true,
     });
     const lines = createInterface({ input: child.stdout });
@@ -88,6 +89,20 @@ export function playwright(cwd, sockets) {
     }));
     const viewer = {
       connected: false, url: undefined,
+      revoke() {
+        viewer.methods = undefined;
+        options.observe({ discard: true });
+        child.stdin.write('private\n');
+      },
+      async authorize(next, requested) {
+        if (viewer.methods === requested) return;
+        if (viewer.url) viewer.revoke();
+        const choice = await next.consent(viewer.origin, requested);
+        if (!choice) throw new Error('Guidance cancelled.');
+        options = next;
+        viewer.methods = requested;
+        child.stdin.write(choice + '\n');
+      },
       pause() { child.stdin.write('pause\n'); },
       async stop() {
         child.stdin.end();
@@ -104,11 +119,9 @@ export function playwright(cwd, sockets) {
         lines.on('line', async line => {
           const event = JSON.parse(line);
           if (event.origin) {
-            try {
-              const choice = await options.consent(event.origin, methods);
-              if (!choice) throw new Error('Guidance cancelled.');
-              child.stdin.write(choice + '\n');
-            } catch (error) { reject(error); }
+            viewer.origin = event.origin;
+            try { await viewer.authorize(options, methods); }
+            catch (error) { reject(error); }
           } else if (event.url) {
             viewer.url = event.url;
             resolve();

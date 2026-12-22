@@ -3,18 +3,19 @@ import { Type } from "typebox";
 
 export default function browser(pi: ExtensionAPI) {
   let session: Promise<ReturnType<typeof import("../../../skills/browsing-web/scripts/runtime.mjs").createSession>> | undefined;
-  let wake: ReturnType<typeof setTimeout> | undefined;
   let pending: (() => void) | undefined;
   let delivered: string | undefined;
-  function discard() {
-    clearTimeout(wake);
+  let branch = 0;
+  pi.on("agent_settled", ({ aborted }) => {
+    if (aborted) pending = undefined;
+    else pending?.();
+  });
+  pi.on("session_tree", async () => {
+    branch++;
     pending = undefined;
-  }
-  function deliver() {
-    clearTimeout(wake);
-    pending?.();
-  }
-  pi.on("agent_end", () => { if (pending) wake = setTimeout(deliver, 100); });
+    delivered = undefined;
+    (await session)?.revoke();
+  });
 
   pi.registerTool({
     name: "browser",
@@ -27,6 +28,7 @@ export default function browser(pi: ExtensionAPI) {
     async execute(_id, { args }, signal, onUpdate, ctx) {
       session ??= import("../../../skills/browsing-web/scripts/runtime.mjs").then(m => m.createSession());
       const owner = session;
+      const task = branch;
       const text = await (await session).run(args, {
         signal,
         isolated: Boolean(process.env.PI_TASK_RUN),
@@ -47,12 +49,12 @@ export default function browser(pi: ExtensionAPI) {
         },
         observe: (event: { discard?: boolean; mode?: string; connected?: boolean; labels?: string[]; image?: string }) => {
           if (session !== owner) return;
-          if (event.discard) discard();
+          if (event.discard) pending = undefined;
           if (event.mode !== undefined) {
             if (!event.mode || event.mode === "Private") delivered = undefined;
             ctx.ui.setStatus("browser", event.mode && !event.connected ? "Viewer disconnected · paused" : event.mode || undefined);
           }
-          if (!event.labels && !event.image) return;
+          if (task !== branch || (!event.labels && !event.image)) return;
           const key = event.image ?? JSON.stringify(event.labels);
           if (key === delivered) return;
           pending = () => {
@@ -64,7 +66,7 @@ export default function browser(pi: ExtensionAPI) {
               content: event.image ? [{ type: "text", text }, { type: "image", data: event.image, mimeType: "image/jpeg" }]
                 : text + JSON.stringify(event.labels) }, { triggerTurn: true, deliverAs: "followUp" });
           };
-          deliver();
+          pending();
         },
         progress: (text: string) => onUpdate?.({ content: [{ type: "text", text }], details: {} }),
       });
@@ -73,7 +75,7 @@ export default function browser(pi: ExtensionAPI) {
   });
 
   pi.on("session_shutdown", async () => {
-    discard();
+    pending = undefined;
     delivered = undefined;
     const current = session;
     session = undefined;

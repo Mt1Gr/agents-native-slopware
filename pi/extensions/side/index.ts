@@ -1,6 +1,7 @@
 import { contentText } from "@earendil-works/pi-ai";
 import { estimateTokens, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { HStack, isViewportTUI, MouseRegion, Text, type TUI } from "@earendil-works/pi-tui";
+import { HStack, isViewportTUI, MouseRegion, Text, type Component, type OverlayHandle, type TUI } from "@earendil-works/pi-tui";
+import { withoutCursor } from "../../tui/text.ts";
 import { createSideAgent, watchMain } from "./agent.ts";
 import { clean, panel, type Tab } from "./panel.ts";
 import { pinEditor, showPins } from "./prompt.ts";
@@ -10,10 +11,16 @@ const acceptsPins = (text: string) => !text.startsWith("!") && (!text.startsWith
 
 const drawerWidth = (width: number) => Math.max(1, Math.floor(width / 3));
 
+// Pi provides these on TuiBase but omits them from the extension's TUI interface.
+type DrawerHost = TUI & {
+  getMountedRoots(): readonly Component[];
+  getFocusedComponent(): Component | null;
+};
+
 // Keep Pi's overlay focus and mouse handling, but reserve its columns in the underlying layout.
-function reserveDrawer(tui: TUI) {
+function reserveDrawer(tui: DrawerHost) {
   if (isViewportTUI(tui)) {
-    const [main] = tui["getMountedRoots"]();
+    const [main] = tui.getMountedRoots();
     const space = { render: (width: number) => [" ".repeat(drawerWidth(width))], invalidate() {} };
     tui.setLayoutRoot(new HStack([{ component: main, basis: 0, grow: 1 }, space]));
     return () => tui.setLayoutRoot(main);
@@ -121,7 +128,7 @@ export default function side(pi: ExtensionAPI) {
       return warning;
     }
     clearPins?.();
-    clearPins = pinned.length ? showPins(pi, editor, ctx, pinned, selected => void open("", ctx, selected),
+    clearPins = pinned.length ? showPins(pi, editor, ctx, pinned, selected => open("", ctx, selected),
       text => compacting && acceptsPins(text), () => unpinUnsupported(ctx)) : undefined;
   }
 
@@ -160,13 +167,37 @@ export default function side(pi: ExtensionAPI) {
     }
   });
 
-  async function open(args: string, ctx: ExtensionContext, selected = active) {
+  function open(args: string, ctx: ExtensionContext, selected = active) {
     if (ctx.mode !== "tui" || hide) return;
     if (!ctx.model) return ctx.ui.notify("Select a model before opening /side.", "warning");
     let terminal: TUI["terminal"];
-    await ctx.ui.custom<void>((tui, theme, _keys, done) => {
+    let main: Component | null;
+    let restoreEditor: (() => void) | undefined;
+    function onHandle(drawer: OverlayHandle) {
+      const editor = main;
+      if (!editor?.handleMouse) return;
+      const { handleMouse, render } = editor;
+      editor.handleMouse = event => {
+        const result = handleMouse.call(editor, event);
+        // Otherwise Pi restores the overlay on the first keystroke after the click.
+        if (result?.focus && drawer.isFocused()) drawer.unfocus();
+        return result;
+      };
+      editor.render = width => {
+        const rows = render.call(editor, width);
+        return drawer.isFocused() ? rows.map(withoutCursor) : rows;
+      };
+      restoreEditor = () => {
+        editor.handleMouse = handleMouse;
+        editor.render = render;
+      };
+    }
+    // Let Pi accept main prompts while the drawer stays open.
+    void ctx.ui.custom<void>((ui, theme, _keys, done) => {
+      const tui = ui as DrawerHost;
       terminal = tui.terminal;
       const restore = reserveDrawer(tui);
+      main = tui.getFocusedComponent();
       hide = done;
       refresh = () => tui.requestRender();
       return panel(tui, theme, tabs, selected, args.trim(), {
@@ -180,13 +211,19 @@ export default function side(pi: ExtensionAPI) {
           refresh?.();
         },
         done,
-        dispose() { restore(); hide = refresh = undefined; },
+        dispose() {
+          restoreEditor?.();
+          restore();
+          hide = refresh = undefined;
+        },
       });
-    }, { overlay: true, overlayOptions: { anchor: "top-right", get width() { return drawerWidth(terminal.columns); } } });
+    }, { overlay: true, onHandle,
+      overlayOptions: { anchor: "top-right", get width() { return drawerWidth(terminal.columns); } } })
+      .catch(error => ctx.ui.notify(String(error), "error"));
   }
 
   pi.registerCommand("side", {
     description: "Open side chats or start a new one with /side <question>",
-    handler: open,
+    async handler(args, ctx) { open(args, ctx); },
   });
 }

@@ -554,6 +554,32 @@ test("pinned drafts keep both borders at full width as the prompt grows", async 
   }
 });
 
+test("clicking either editor moves typing between drafts without hiding Side", async t => {
+  const pi = await setup(t, ["side", "ui-prompt"], { tuiMode: "fullscreen" });
+  pi.start.say("Ready.");
+  await pi.see("Ready.");
+  pi.keys("/side", "Enter");
+  await pi.see("Ask a side question");
+  pi.keys("Why retry?");
+  await pi.see("Why retry?");
+  function click(x) {
+    const rows = pi.pane().split("\n");
+    const y = rows.findIndex(row => row.includes("retry?")) + 1;
+    pi.keys("-l", `\x1b[<0;${x};${y}M\x1b[<0;${x};${y}m`);
+  }
+  click(10);
+  pi.keys("Add tests");
+  await until("main draft", () => /Add tests +│ +› Why retry\?/.test(pi.pane()));
+  click(pi.pane().split("\n").find(row => row.includes("retry?")).indexOf("retry?") + 1);
+  pi.keys("not ");
+  await pi.see("Why not retry?");
+  click(20);
+  pi.keys("!", "Enter");
+  (await pi.input("Add tests!")).say("Done.");
+  await pi.see("Done.");
+  await pi.see("Why not retry?");
+});
+
 test("click targets follow tab overflow and scrolling survives hide and resize", async t => {
   const pi = await setup(t, ["side", "ui-prompt"]);
   const { keys, see, pane } = pi;

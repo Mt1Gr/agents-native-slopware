@@ -1,5 +1,6 @@
 import { getMarkdownTheme, getSelectListTheme, keyText, type Theme } from "@earendil-works/pi-coding-agent";
-import { CURSOR_MARKER, Editor, getKeybindings, isKeyRelease, Markdown, matchesKey, stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type TUI } from "@earendil-works/pi-tui";
+import { CURSOR_MARKER, Editor, getKeybindings, isKeyRelease, Markdown, matchesKey, stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { withoutCursor } from "../../tui/text.ts";
 import type { createSideAgent, watchMain } from "./agent.ts";
 
 export const clean = (s: string) => stripTerminalSequences(s).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, " ");
@@ -20,7 +21,7 @@ export type Tab = {
 };
 
 type Action = { label: string; run: () => void };
-type Target = { x: number; y: number; width: number; run: () => void };
+type Target = { x: number; y: number; width: number; run: (event: TuiMouseEvent) => void };
 
 export function panel(tui: TUI, theme: Theme,
   tabs: Tab[], previous: Tab | undefined, question: string, actions: {
@@ -33,7 +34,7 @@ export function panel(tui: TUI, theme: Theme,
     update(tab: Tab): void;
     done(): void;
     dispose(): void;
-  }): Component & { dispose(): void } {
+  }): Component & { focused: boolean; dispose(): void } {
   const border = (s: string) => theme.fg("borderMuted", s);
   const key = (s: string) => theme.fg("accent", s);
   const dim = (s: string) => theme.fg("dim", s);
@@ -206,6 +207,7 @@ export function panel(tui: TUI, theme: Theme,
   }
 
   return {
+    focused: false,
     dispose() {
       for (const tab of tabs) tab.editor.onSubmit = undefined;
       actions.dispose();
@@ -243,7 +245,8 @@ export function panel(tui: TUI, theme: Theme,
       if (event.type === "wheel") scroll(event.wheelDelta ?? 0);
       if (event.type === "click" && event.button === "left") {
         const target = targets.find(t => event.y === t.y && event.x >= t.x && event.x < t.x + t.width);
-        target?.run();
+        tui.setFocus(this);
+        target?.run(event);
       }
       return { handled: true };
     },
@@ -292,19 +295,19 @@ export function panel(tui: TUI, theme: Theme,
       const button = action ? key(action.label) : key("↵");
       const inputWidth = room - visibleWidth(button) - 3;
       const editor = active.editor;
+      const focused = this.focused;
+      // Keep the marker for clipping even when the main editor owns the cursor.
       editor.focused = true;
       let input = editor.render(inputWidth).slice(1, -1);
       if (!editor.getText()) {
         const hint = active.turns.length || active.running ? "Ask a follow-up…" : inputWidth < 21 ? "Ask a question…" : "Ask a side question…";
-        input[0] = CURSOR_MARKER + theme.inverse(" ") + dim(truncateToWidth(hint, inputWidth - 1));
+        input[0] = (focused ? CURSOR_MARKER + theme.inverse(" ") : " ") + dim(truncateToWidth(hint, inputWidth - 1));
       }
       const available = height - tail - 3;
       const error = notice ? wrapTextWithAnsi(theme.fg("warning", notice), room).slice(0, available - 2) : [];
       const limit = available - error.length - 1;
-      if (input.length > limit) {
-        const start = Math.max(0, input.findIndex(line => line.includes(CURSOR_MARKER)) - limit + 1);
-        input = input.slice(start, start + limit);
-      }
+      const start = Math.max(0, input.findIndex(line => line.includes(CURSOR_MARKER)) - limit + 1);
+      input = input.slice(start, start + limit);
       const inputRows = Math.min(limit, Math.max(input.length, editorRows - 2));
       const remaining = available - inputRows - error.length;
       if (remaining >= 6) {
@@ -322,7 +325,14 @@ export function panel(tui: TUI, theme: Theme,
       rows.push(rule(position));
       targets.push({ x: pad + room - visibleWidth(button), y: rows.length, width: visibleWidth(button),
         run: action?.run ?? (() => editor.handleInput("\r")) });
-      input.forEach((s, i) => rows.push(line((i ? "  " : key("› ")) + s, i ? "" : button)));
+      input.forEach((s, i) => {
+        const x = pad + 2;
+        targets.push({ x, y: rows.length, width: inputWidth, run: event => editor.handleMouse({
+          ...event, x: event.x - x, y: start + i + 1, width: inputWidth,
+        }) });
+        const prefix = i ? "  " : focused ? key("› ") : dim("› ");
+        rows.push(line(prefix + (focused ? s : withoutCursor(s)), i ? "" : button));
+      });
       while (rows.length < mainBottom) rows.push(line());
       rows.push(rule());
       while (rows.length < height - 1) rows.push(line());

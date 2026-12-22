@@ -1,11 +1,10 @@
 import { CustomEditor, FooterComponent, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Container, CURSOR_MARKER, renderFakeCursor, visibleWidth, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { Container, visibleWidth, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { restorePromptHistory } from "../../editor-history.ts";
+import { withoutCursor } from "../../tui/text.ts";
 import { projectLabel } from "./label.ts";
 import { contributions, pinPrefix } from "./contributions.ts";
 import { followUps } from "./queue.ts";
-
-const [cursorStart, cursorEnd] = renderFakeCursor("\0").split("\0");
 
 export default function uiPrompt(pi: ExtensionAPI) {
   let disconnect: (() => void) | undefined;
@@ -91,7 +90,7 @@ export default function uiPrompt(pi: ExtensionAPI) {
           for (let i = 1; i < lines.length; i++) {
             if (i === rows + 1) continue;
             if ((editing || parts.tasks?.selected) && i <= rows) {
-              lines[i] = lines[i].replace(CURSOR_MARKER, "").replace(cursorStart, "").replace(cursorEnd, "");
+              lines[i] = withoutCursor(lines[i]);
             }
             lines[i] = (i === 1 ? prefix : padding) + lines[i];
           }

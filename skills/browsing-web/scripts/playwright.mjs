@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
@@ -74,6 +75,58 @@ export function playwright(cwd, sockets) {
     env.PLAYWRIGHT_MCP_EXECUTABLE_PATH = path;
   }
 
+  async function guide(options, methods) {
+    const { result } = await run(['run-code', 'page => page.context().pages().indexOf(page)'], options.signal);
+    const child = spawn(await nodePath(), [fileURLToPath(new URL('./guide.mjs', import.meta.url)), result], {
+      cwd, env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true,
+    });
+    const lines = createInterface({ input: child.stdout });
+    const stopped = new Promise(resolve => child.once('close', () => {
+      viewer.closed = true;
+      options.observe({ discard: true, mode: '' });
+      resolve();
+    }));
+    const viewer = {
+      connected: false, url: undefined,
+      pause() { child.stdin.write('pause\n'); },
+      async stop() {
+        child.stdin.end();
+        const timeout = setTimeout(() => child.kill(), 3000);
+        await stopped;
+        clearTimeout(timeout);
+      },
+    };
+    child.stdin.on('error', () => child.kill());
+    try {
+      await new Promise((resolve, reject) => {
+        child.once('error', reject);
+        child.once('close', () => reject(new Error('Cannot share this tab. Use preview for manual takeover.')));
+        lines.on('line', async line => {
+          const event = JSON.parse(line);
+          if (event.origin) {
+            try {
+              const choice = await options.consent(event.origin, methods);
+              if (!choice) throw new Error('Guidance cancelled.');
+              child.stdin.write(choice + '\n');
+            } catch (error) { reject(error); }
+          } else if (event.url) {
+            viewer.url = event.url;
+            resolve();
+          } else {
+            if (event.connected) clearTimeout(viewer.fallback);
+            if ('connected' in event) viewer.connected = event.connected;
+            options.observe(event);
+          }
+        });
+      });
+      options.signal?.throwIfAborted();
+      return viewer;
+    } catch (error) {
+      await viewer.stop();
+      throw error;
+    }
+  }
+
   async function preview(state) {
     const log = join(cwd, 'dashboard.log');
     if (state.url) {
@@ -81,6 +134,7 @@ export function playwright(cwd, sockets) {
         await fetch(state.url, { method: 'HEAD', signal: AbortSignal.timeout(1000) });
       } catch { delete state.url; }
     }
+    const existing = !!state.url;
     if (!state.url) {
       const executable = await nodePath();
       const file = await open(log, 'w', 0o600);
@@ -104,8 +158,8 @@ export function playwright(cwd, sockets) {
     const remote = env.SSH_CONNECTION || (process.platform === 'linux' && !env.DISPLAY && !env.WAYLAND_DISPLAY);
     if (remote) return `Private dashboard: ${state.url}. Forward port ${port} privately (ssh -N -L ${port}:127.0.0.1:${port} user@host) before opening it locally.`;
     const opener = { darwin: 'open', win32: 'explorer.exe' }[process.platform] ?? 'xdg-open';
-    await execute(opener, [state.url], { timeout: 5000 }).catch(() => {});
+    if (!existing) await execute(opener, [state.url], { timeout: 5000 }).catch(() => {});
     return `Open ${state.url} in your browser.`;
   }
-  return { run, setup, preview };
+  return { run, setup, preview, guide };
 }

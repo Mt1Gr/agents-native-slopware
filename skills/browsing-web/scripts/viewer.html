@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guided browsing</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #15171a; color: #e6e8eb; font: 13px system-ui; height: 100dvh; display: flex; flex-direction: column }
+  header { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border-bottom: 1px solid #373b40 }
+  button { background: #292d32; color: inherit; border: 1px solid #444950; border-radius: 5px; font: inherit; padding: 4px 8px; cursor: pointer; white-space: nowrap }
+  button:hover, button:focus-visible { background: #40454b }
+  #site { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #c5cbd2 }
+  #mode { color: #8fe1be; white-space: nowrap }
+  main { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; position: relative }
+  canvas { position: absolute; outline: none; touch-action: none }
+  #box { position: absolute; pointer-events: none; border: 2px solid #0077ff; box-shadow: 0 0 0 1px white }
+  #note { position: absolute; max-width: 90%; background: #25282d; padding: 10px 14px; border-radius: 6px; pointer-events: none }
+  @media(max-width: 480px) { header { flex-wrap: wrap } #site { flex-basis: 100% } }
+</style>
+<header>
+  <span id="site"></span><span id="mode">Private</span>
+  <button id="crop" hidden>Choose area</button><button id="pause" hidden>Pause</button>
+</header>
+<main><canvas tabindex="0" aria-label="Live browser tab"></canvas><div id="box" hidden></div><div id="note" role="status">Connecting…</div></main>
+<script>
+  const canvas = document.querySelector('canvas'), area = document.querySelector('main');
+  const site = document.querySelector('#site'), mode = document.querySelector('#mode');
+  const pause = document.querySelector('#pause'), crop = document.querySelector('#crop');
+  const box = document.querySelector('#box'), note = document.querySelector('#note');
+  const socket = new WebSocket('ws://' + location.host + location.pathname);
+  const send = data => { if (socket.readyState === 1) socket.send(JSON.stringify(data)); };
+  let choosing = false, start, bounds, sequence = 0;
+  function layout() {
+    const scale = Math.min(area.clientWidth / canvas.width, area.clientHeight / canvas.height);
+    canvas.style.width = canvas.width * scale + 'px';
+    canvas.style.height = canvas.height * scale + 'px';
+    box.hidden = !bounds;
+    if (bounds) Object.assign(box.style, {
+      left: canvas.offsetLeft + bounds.x * scale + 'px', top: canvas.offsetTop + bounds.y * scale + 'px',
+      width: bounds.width * scale + 'px', height: bounds.height * scale + 'px'
+    });
+  }
+  let resize;
+  function fit() {
+    layout();
+    clearTimeout(resize);
+    resize = setTimeout(() => send({type:'resize', width:area.clientWidth, height:area.clientHeight}), 120);
+  }
+  new ResizeObserver(fit).observe(area);
+  socket.onopen = fit;
+  function message(text) { note.hidden = !text; note.textContent = text; }
+  function choose(active) {
+    choosing = active;
+    start = bounds = undefined;
+    crop.textContent = active ? 'Cancel' : 'Choose area';
+    canvas.style.cursor = active ? 'crosshair' : 'default';
+    message(active ? 'Drag over a safe area. Pi will see changes here after clicks. Avoid private data.' : '');
+    layout();
+    canvas.focus();
+  }
+  crop.onclick = () => { send({ type: 'clear' }); choose(!choosing); };
+  pause.onclick = () => { choose(false); send({ type: 'toggle' }); };
+  socket.onmessage = async ({data}) => {
+    if (typeof data === 'string') {
+      const state = JSON.parse(data);
+      site.textContent = site.title = state.origin;
+      mode.textContent = state.mode;
+      pause.hidden = !state.allowed;
+      pause.textContent = state.paused ? 'Resume' : 'Pause';
+      crop.hidden = !state.canCrop;
+      if (state.paused) choose(false);
+      if (!choosing) message(state.notice);
+      return;
+    }
+    const n = ++sequence;
+    const image = await createImageBitmap(data);
+    if (n === sequence) {
+      if (canvas.width !== image.width || canvas.height !== image.height) {
+        canvas.width = image.width; canvas.height = image.height; layout();
+      }
+      canvas.getContext('2d').drawImage(image, 0, 0);
+    }
+    image.close();
+  };
+  socket.onclose = ({reason}) => {
+    sequence++;
+    canvas.hidden = box.hidden = pause.hidden = crop.hidden = true;
+    mode.textContent = 'Disconnected';
+    message(reason || 'Viewer closed. Check Pi before repeating an action.');
+  };
+  canvas.oncontextmenu = event => event.preventDefault();
+  for (const type of ['pointerdown', 'pointermove', 'pointerup']) canvas.addEventListener(type, e => {
+    const x = Math.max(0, Math.min(canvas.width, Math.round(e.offsetX * canvas.width / canvas.clientWidth)));
+    const y = Math.max(0, Math.min(canvas.height, Math.round(e.offsetY * canvas.height / canvas.clientHeight)));
+    if (type === 'pointerdown') { canvas.focus(); canvas.setPointerCapture(e.pointerId); }
+    if (!choosing) return send({type, x, y, button: e.button});
+    if (type === 'pointerdown') { start = {x,y}; message(''); }
+    if (!start) return;
+    bounds = {x: Math.min(start.x,x), y: Math.min(start.y,y), width: Math.abs(x-start.x), height: Math.abs(y-start.y)};
+    layout();
+    if (type === 'pointerup') {
+      start = undefined;
+      if (bounds.width < 8 || bounds.height < 8) return;
+      choosing = false; canvas.style.cursor = 'default'; crop.textContent = 'Change area';
+      send({type:'crop', ...bounds});
+    }
+  });
+  canvas.onwheel = e => { e.preventDefault(); if (!choosing) send({type:'wheel', x:e.deltaX, y:e.deltaY}); };
+  for (const type of ['keydown','keyup']) canvas.addEventListener(type, e => {
+    if (choosing) { if (e.key === 'Escape') choose(false); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') return;
+    e.preventDefault(); send({type, key:e.key === ' ' ? 'Space' : e.key});
+  });
+  canvas.onpaste = e => { e.preventDefault(); if (!choosing) send({type:'paste', text:e.clipboardData.getData('text/plain')}); };
+  canvas.onblur = () => send({type:'blur'});
+  canvas.focus();
+</script>
+</html>

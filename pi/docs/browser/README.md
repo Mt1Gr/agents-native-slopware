@@ -4,6 +4,16 @@ Ask Pi to interact with a site. The [normal Git install](../../README.md#install
 
 If you use a standalone Pi binary, make sure Pi can find Node.js 22.19+ on `PATH`. You don’t need a global Playwright install. To check the launcher without downloading Chromium, ask Pi to run the `browser` tool with `["--version"]`. It should report the [pinned Playwright CLI version](../../../skills/browsing-web/scripts/package.json). The first `open` reports download percentages separately for Chromium and FFmpeg.
 
+## Get guidance while you click
+
+Ask “Guide me through this form while I click.” Where the service permits Playwright, Pi keeps the original tab and fits it to the pane. Pick what to share for this task and site: **Private**, page labels, a screenshot area, or both. The choices depend on site rules as understood by the agent and whether the model accepts images. Shared observations enter model history. Pi can respond to changed headings and controls after a click without a “next” message. While busy it keeps only the latest update.
+
+For screenshots, choose **Choose area** and drag around a safe region such as a step heading. Pi can see new content in that rectangle after clicks. Keyboard input, scrolling, resizing and navigation clear the selection. **Pause before sensitive steps**, including login and payment. Page filters cannot detect every secret or layout change. Pause discards unsent updates, but cannot recall anything already sent. **Resume** restores observation only. To return control, tell Pi to continue and confirm the handback. This reads a fresh page snapshot.
+
+For a split, run interactive Pi directly in Herdr TUI, Herdr Desktop or Rex Terminal with `terminal-browser` on `PATH` (tested with 0.19.0). Herdr TUI needs `kitty_graphics = true` under `[terminal]` and a graphics-capable terminal. Pi uses a separate viewer profile and leaves your terminal settings alone. Narrow terminals split below. If the viewer cannot open, Pi shows a private loopback link. Keep it private and forward its port over SSH when remote. Only one viewer can control the tab. Ask Pi to show the guide again after a disconnect. The same one-hour limit as takeover applies.
+
+If the service rules out Playwright, use your regular browser and ask for a walkthrough. Where synthetic input and local agent controls are allowed, Pi can also offer to open the public site directly in a separate Terminal Browser pane. This starts a fresh session without Playwright or automatic feedback. Close that pane when finished.
+
 ## Watch or take over
 
 - “Let me watch you work” opens Playwright’s dashboard while Pi continues.

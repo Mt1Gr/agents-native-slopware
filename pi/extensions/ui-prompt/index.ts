@@ -33,7 +33,8 @@ export default function uiPrompt(pi: ExtensionAPI) {
 
     // Pi mounts the footer last. Omarchy already moved the path out of its stats row.
     const dock = terminal.children.at(-1);
-    const footer = dock instanceof Container ? dock.children[0] : undefined;
+    if (!(dock instanceof Container)) return;
+    const footer = dock.children[0];
     if (!footer || (!omarchy && !(footer instanceof FooterComponent))) return;
 
     const project = await projectLabel(pi, ctx);
@@ -44,6 +45,10 @@ export default function uiPrompt(pi: ExtensionAPI) {
       const { parts, dispose } = contributions(pi, factory);
       // Omarchy reserves 20 columns for Pi's spinner and scroll indicator, plus three for padding.
       const room = (width: number) => omarchy ? Math.max(1, width - 23) : width - 5;
+      // Only Pi's built-in footer exposes the session. Restore it synchronously
+      // before wrapping Omarchy's original rows, without rendering it onscreen.
+      if (omarchy) ctx.ui.setFooter(undefined);
+      const nativeFooter = omarchy ? dock.children[0] : footer;
       ctx.ui.setFooter((_, theme, data) => {
         project.branch = () => data.getGitBranch();
         return {
@@ -137,7 +142,7 @@ export default function uiPrompt(pi: ExtensionAPI) {
         }
       }
       const editor = new ProjectEditor(tui, theme, keys, { embedWorkingStatus: omarchy });
-      queue = footer instanceof FooterComponent ? followUps(footer, tui, ctx, keys, editor) : undefined;
+      queue = nativeFooter instanceof FooterComponent ? followUps(nativeFooter, tui, ctx, keys, editor) : undefined;
       disconnect = () => { queue?.dispose(); queue = undefined; dispose(); };
       if (reason === "reload") restorePromptHistory(editor, ctx);
       return editor;

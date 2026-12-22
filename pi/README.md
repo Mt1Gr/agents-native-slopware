@@ -109,9 +109,9 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 
 While Pi works, **Alt+Enter** queues a follow-up. UI Prompt runs them in order, one per response, without changing your saved settings. **Enter** still steers the current turn.
 
-Press **Alt+Up** to choose a follow-up, or open it directly if there's only one. The editor opens above your draft. Use **Page Up** and **Page Down** to move through a long message. **Enter** saves it in place, **Esc** cancels, and clearing the text and pressing **Enter** removes it. Steering still runs while you edit.
+Press **Alt+Up** (or your `app.message.dequeue` shortcut) to choose a follow-up, or open it directly if there's only one. The editor opens above your draft. Use **Page Up** and **Page Down** to move through a long message. **Enter** saves it in place, **Esc** cancels, and clearing the text and pressing **Enter** removes it. Steering still runs while you edit.
 
-This uses Pi's built-in footer and queue. With a replacement footer such as Omarchy, Pi's usual queue controls apply.
+Individual editing works with Pi’s built-in footer and with Omarchy in fullscreen. Look for **to edit a follow-up** below the queue. If the hint says **to edit all queued messages**, Pi will put the whole queue into one draft. This happens when only steering messages are queued or UI Prompt’s queue editor is inactive.
 
 ### Side chat
 

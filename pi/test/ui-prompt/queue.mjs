@@ -4,9 +4,16 @@ import { test } from "node:test";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 
 const project = resolve(import.meta.dirname, "../../extensions/ui-prompt/index.ts");
+const omarchy = resolve(import.meta.dirname, "omarchy.ts");
 
-test("follow-ups keep their position and draft when the turn finishes during editing", async t => {
-  const pi = await sandbox(t, { subagents: false, extensions: [project], settings: { followUpMode: "all", tuiMode: "fullscreen" } });
+for (const [name, extensions] of Object.entries({ Pi: [project], Omarchy: [project, omarchy] })) {
+  test(`${name}: follow-ups keep their position and draft when the turn finishes during editing`,
+    t => checkEdit(t, extensions));
+}
+
+async function checkEdit(t, extensions) {
+  const pi = await sandbox(t, { subagents: false, extensions, settings: { followUpMode: "all", tuiMode: "fullscreen" },
+    keybindings: { "app.message.dequeue": ["alt+q"] } });
   const send = (...keys) => pi.tm("parent", "send-keys", ...keys);
   const pane = () => pi.tm("parent", "capture-pane", "-p");
   for (const [i, text] of ["Check logs", "Check logs", "Report results"].entries()) {
@@ -14,12 +21,12 @@ test("follow-ups keep their position and draft when the turn finishes during edi
     await until(text, () => pane().split("Follow-up:").length === i + 2);
   }
   await until("edit hint", () => pane().includes("to edit a follow-up"));
-  send("Draft for later", "M-Up");
+  send("Draft for later", "M-q");
   await until("picker", () => pane().includes("3. Report results"));
   assert.match(pane(), /3\. Report results[\s\S]*─+ ~ ─\nDraft for later/);
   send("Escape");
   await until("picker closed", () => !pane().includes("Edit follow-up"));
-  send("!", "M-Up");
+  send("!", "M-q");
   await until("picker reopened", () => pane().includes("3. Report results"));
   send("Down", "Enter");
   await until("editor", () => pane().includes("clear to remove"));
@@ -36,7 +43,7 @@ test("follow-ups keep their position and draft when the turn finishes during edi
   }
   send("?");
   await until("draft focused", () => pane().includes("Draft for later!?"));
-});
+}
 
 test("the selected follow-up stays visible when the queue is taller than the picker", async t => {
   const pi = await sandbox(t, { subagents: false, extensions: [project], settings: { tuiMode: "fullscreen" } });

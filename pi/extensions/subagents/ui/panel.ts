@@ -1,5 +1,5 @@
 import { CustomEditor, type ContextUsage, type ExtensionAPI, type ExtensionContext, type Theme, keyHint, keyText, rawKeyHint } from "@earendil-works/pi-coding-agent";
-import { Input, type Markdown, type Terminal, type Text, getKeybindings, isKeyRelease, isKeyRepeat, matchesKey, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { Input, type Markdown, type OverlayHandle, type Terminal, type Text, getKeybindings, isKeyRelease, isKeyRepeat, matchesKey, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { savedSession } from "../runtime/runs.ts";
 import { line, type Run } from "./format.ts";
 import { preview } from "./preview.ts";
@@ -128,6 +128,7 @@ export function taskPanel(
     redraw();
     try {
       let terminal: Terminal;
+      let overlay: OverlayHandle;
       await ctx.ui.custom<void>((tui, theme, keys, done) => {
         terminal = tui.terminal;
         let transcript: (Text | Markdown)[] = [];
@@ -252,6 +253,8 @@ export function taskPanel(
                 tui.requestRender();
                 return;
               }
+              // Hiding directly would focus the next visible overlay instead of the editor.
+              overlay.unfocus();
               return done();
             }
             if (sending) return;
@@ -348,7 +351,7 @@ export function taskPanel(
             ];
           }
         };
-      }, {overlay:true, overlayOptions:{
+      }, {overlay:true, onHandle(handle) { overlay = handle; }, overlayOptions:{
         // Pi re-reads width on resize. A borderless view must cover the parent.
         get width() { return terminal.rows < minFrameRows ? "100%" as const : "76%" as const; },
         minWidth:60, anchor:"center",
@@ -425,7 +428,7 @@ export function taskPanel(
     const unsubscribe = ctx.ui.onTerminalInput(data => {
       if (!list.runs.length || viewing || isKeyRelease(data)) return;
       const focus = focusedEditor();
-      if (yieldToEditor() || tui.hasOverlay() || !focus || focus.isShowingAutocomplete()) return;
+      if (yieldToEditor() || !focus || focus.isShowingAutocomplete()) return;
       const { runs, selected, currentCount, selectionIndex } = list;
       const bindings = getKeybindings();
       if (bindings.matches(data,selected ? "tui.select.down" : "tui.editor.cursorDown")) {

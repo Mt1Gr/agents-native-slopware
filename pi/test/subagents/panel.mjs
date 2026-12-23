@@ -301,6 +301,39 @@ test("selection spans truncated rows and yields to an extension draft", async t 
   assert.ok(lines().some(row=>row.includes("↓ inspect")));
 });
 
+test("Down follows focus between Side's chat menu and the main task list", async t => {
+  const side = resolve(import.meta.dirname,"../../extensions/side/index.ts");
+  const pi = await sandbox(t,{extensions:[project,side],settings:{tuiMode:"fullscreen"}});
+  const pane = () => pi.tm("parent","capture-pane","-p","-t","main");
+  const press = (...keys) => pi.tm("parent","send-keys","-t","main",...keys);
+  const see = text => until(text,()=>pane().includes(text));
+  pi.tm("parent","resize-window","-t","main","-x","144","-y","32");
+  pi.start.call("task",{name:"audit",prompt:"Review retries"});
+  (await pi.tool()).say("Audit started");
+  await pi.input("Review retries");
+  await see("Audit started");
+  press("/side","Enter");
+  await see("Ask a side question");
+  press("Side draft","M-t");
+  await see("↵ open");
+  press("Down","Enter");
+  await see("Ask a side question");
+  assert.match(pane(),/↓ inspect/);
+
+  const y = pane().split("\n").findIndex(row=>row.includes("Ask a side question")) + 1;
+  press("-l",`\x1b[<0;2;${y}M\x1b[<0;2;${y}m`);
+  press("Down");
+  await see("› audit");
+  press("Enter");
+  await see("Steer");
+  await see("parent › Review retries");
+  press("Escape");
+  await see("enter view");
+  press("Escape");
+  await see("↓ inspect");
+  assert.match(pane(),/Ask a side question/);
+});
+
 test("a parent draft arriving during preview gets its cursor only after close", async t => {
   const pi = await sandbox(t,{extensions:[project,resolve(import.meta.dirname,"support/draft.ts")]});
   const pane = () => pi.tm("parent","capture-pane","-pe","-t","main");

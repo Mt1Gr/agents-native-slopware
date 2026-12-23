@@ -28,13 +28,15 @@ The dashboard listens on loopback. On a remote machine, use a private SSH tunnel
 
 ## Reuse a login
 
-Ask “Open Linear with my work profile and remember it.” Approve the association, take over to sign in, then tell Pi to continue. Next time Pi can select the profile for that exact origin across projects. Ask for a fresh browser for a signed-out test. With multiple matches, specify the account. A busy profile stays with its current owner. Subagents start without an inherited login.
+Ask “Open Linear with my work profile and remember it.” Approve the association. Next time Pi can select the profile for that exact origin across projects. Ask for a fresh browser for a signed-out test. With multiple matches, specify the account. A busy profile stays with its current owner. Subagents start without an inherited login.
+
+When sign-in is needed, the browsing skill tells Pi to use any authorized password manager CLI available on its `PATH`, including custom wrappers. No browser alias is required. Pi can run the CLI locally and pass the matching fields directly to the login form without putting them in chat. If the vault is locked or a device needs your touch, Pi asks for that step, then continues the task. Never paste secrets into chat.
 
 Managed sessions ignore your global Playwright CLI configuration. Use the same spelling for a profile across projects: `Work` and `work` cannot be separate profiles. If someone deletes or replaces the profile while you’re approving an open, Pi stops so you can choose again.
 
 Browser keeps its data under `$XDG_DATA_HOME/agents-browser` (default `~/.local/share/agents-browser`). Named profiles stay there after shutdown or uninstall. Ask Pi to forget a profile to delete **all** its saved site data after confirmation. Temporary session files, including screenshots, are removed on normal shutdown. Save files you want to keep first. A forced exit can leave private files behind. A browser restart can restore cookies but loses unsaved edits.
 
-## Optional 1Password login
+## Optional interactive 1Password shortcut
 
 For a trusted agent, install and sign in to [1Password CLI](https://developer.1password.com/docs/cli/). In the private data directory above create `credentials.json` with an alias, exact origin and [secret reference](https://developer.1password.com/docs/cli/secret-reference-syntax/), never a password. For example:
 
@@ -47,8 +49,8 @@ For a trusted agent, install and sign in to [1Password CLI](https://developer.1p
 }
 ```
 
-Ask Pi to open that login page using `work-login`. Approve loading the field and confirm the fill on the intended page. Playwright reads the value from a private temporary file at launch. The helper removes it after launch and passes a generated name to `fill`. Use takeover for MFA, a locked vault or a session already in progress.
+Ask Pi to open that login page using `work-login`. Approve loading the field and confirm the fill on the intended page. Playwright reads the value from a private temporary file at launch. The helper removes it after launch and passes a generated name to `fill`. Only this shortcut requires loading at launch. A trusted local integration such as Keeper CLI with Playwright can sign in on an existing tab after verifying the account, page, frame and submission destination.
 
-If a credential contains a double quote, backslash or control character, Playwright can miss it during redaction. Pi opens the page without loading that credential. Sign in yourself through takeover and finish the login before handing back control.
+If a credential contains a double quote, backslash or control character, Playwright can miss it during redaction. Pi opens the page without loading that credential. Use takeover only if no safe sign-in path is available or a step requires you personally.
 
 **Only use trusted agents and sites.** The browser tool supports Playwright CLI commands including `eval` and `run-code`. Neither Playwright redaction nor profile separation protects secrets from an agent with shell or script access. A site can read a filled value. Avoid tracing, screenshots and recording during login.

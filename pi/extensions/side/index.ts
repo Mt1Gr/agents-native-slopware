@@ -1,15 +1,23 @@
-import { contentText } from "@earendil-works/pi-ai";
+import { randomUUID } from "node:crypto";
+import { getCurrentSystemMessage } from "@earendil-works/pi-ai";
 import { estimateTokens, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { HStack, isViewportTUI, MouseRegion, Text, type Component, type OverlayHandle, type TUI } from "@earendil-works/pi-tui";
 import { withoutCursor } from "../../tui/text.ts";
 import { createSideAgent, watchMain } from "./agent.ts";
-import { clean, panel, type Tab } from "./panel.ts";
-import { pinEditor, showPins } from "./prompt.ts";
+import { clean, panel, type Chat } from "./panel.ts";
+import { openPane } from "./pane.ts";
 import { reference } from "./reference.ts";
 
-const acceptsPins = (text: string) => !text.startsWith("!") && (!text.startsWith("/") || text.startsWith("/skill:"));
-
 const drawerWidth = (width: number) => Math.max(1, Math.floor(width / 3));
+
+// Immediately after compaction, Pi has no fresh provider usage for the retained context.
+function projectedTokens(ctx: ExtensionContext) {
+  const { messages } = ctx.sessionManager.buildSessionProjection();
+  const system = getCurrentSystemMessage(messages);
+  let tokens = system ? estimateTokens(system) : 0;
+  for (const message of messages) if (message.role !== "system") tokens += estimateTokens(message);
+  return tokens;
+}
 
 // Pi provides these on TuiBase but omits them from the extension's TUI interface.
 type DrawerHost = TUI & {
@@ -42,23 +50,19 @@ function reserveDrawer(tui: DrawerHost) {
 }
 
 export default function side(pi: ExtensionAPI) {
-  const tabs: Tab[] = [];
-  let active: Tab | undefined;
+  let active: Chat | undefined;
   let hide: (() => void) | undefined;
   let refresh: (() => void) | undefined;
   const calls = watchMain(pi, () => refresh?.());
-  let clearPins: (() => void) | undefined;
   let compacting = false;
-
-  // Pi defers input hooks for drafts queued during compaction, but runs /side immediately.
   pi.on("session_before_compact", () => { compacting = true; });
   pi.on("session_compact", () => { compacting = false; });
   pi.on("session_compact_failed", () => { compacting = false; });
 
   const closing = new Set<Promise<void>>();
-  function discard(tab: Tab, ctx: ExtensionContext) {
-    tab.running?.abort();
-    const cleanup = tab.ask.dispose()
+  function discard(chat: Chat, ctx: ExtensionContext) {
+    chat.running?.abort();
+    const cleanup = chat.ask.dispose()
       .catch(error => ctx.ui.notify(`Side cleanup failed: ${error}`, "warning"))
       .finally(() => closing.delete(cleanup));
     closing.add(cleanup);
@@ -67,10 +71,7 @@ export default function side(pi: ExtensionAPI) {
   async function reset(_: unknown, ctx: ExtensionContext) {
     hide?.();
     compacting = false;
-    clearPins?.();
-    clearPins = undefined;
-    for (const tab of tabs) discard(tab, ctx);
-    tabs.length = 0;
+    if (active) discard(active, ctx);
     active = undefined;
     await Promise.all(closing);
   }
@@ -97,79 +98,42 @@ export default function side(pi: ExtensionAPI) {
     });
   });
 
-  const pins = () => tabs.filter(tab => tab.pinned);
+  // sendMessage returns void. Pi writes immediately when idle, or after the current turn's tools.
+  function checkAppend(ctx: ExtensionContext) {
+    const pending = active?.pending;
+    if (!active || !pending) return;
+    const written = ctx.sessionManager.getBranch().some(entry => entry.type === "custom_message" &&
+      entry.customType === "side" && (entry.details as { id?: string })?.id === pending.id);
+    if (!written && !ctx.isIdle()) return;
+    active.pending = undefined;
+    if (written) active.shared = pending.end;
+    refresh?.();
+    if (!written) return "Could not append to main. Retry with Alt+A.";
+  }
+  pi.on("turn_start", (_, ctx) => { checkAppend(ctx); });
+  pi.on("agent_settled", (_, ctx) => {
+    const warning = checkAppend(ctx);
+    if (warning) ctx.ui.notify(warning, "warning");
+  });
 
-  function tooLarge(ctx: ExtensionContext, content: string) {
+  function append(chat: Chat, ctx: ExtensionContext) {
+    if (compacting) return "Wait for compaction to finish before appending.";
+    const content = reference(chat);
     const usage = ctx.getContextUsage();
-    return usage && estimateTokens({ role: "user", content, timestamp: Date.now() }) > usage.contextWindow - (usage.tokens ?? 0);
+    if (usage && estimateTokens({ role: "user", content, timestamp: Date.now() }) > usage.contextWindow - (usage.tokens ?? projectedTokens(ctx))) {
+      return "Not enough room in main. Run /compact there, then retry.";
+    }
+    const title = chat.turns[chat.shared].question.replace(/\s+/g, " ").slice(0, 80);
+    const id = randomUUID();
+    pi.sendMessage({ customType: "side", content, display: true, details: { title, id } }, { triggerTurn: false });
+    chat.pending = { id, end: chat.turns.length };
+    return checkAppend(ctx);
   }
 
-  const warning = "Not enough room in main. Run /compact there, then retry.";
-  function unpinUnsupported(ctx: ExtensionContext): undefined {
-    for (const tab of tabs) tab.pinned = undefined;
-    clearPins?.();
-    clearPins = undefined;
-    ctx.ui.notify("Side context unpinned. This editor cannot safely submit it.", "warning");
-  }
-
-  function pin(tab: Tab, ctx: ExtensionContext, tui: TUI) {
-    if (compacting) return "Wait for compaction to finish before changing pins.";
-    if (tab.submitted && ctx.hasPendingMessages()) return "Wait for the queued message before pinning this chat again.";
-    const editor = pinEditor(tui);
-    if (!editor) {
-      if (tab.pinned) return unpinUnsupported(ctx);
-      return "This editor cannot safely submit pinned context.";
-    }
-    tab.submitted = undefined;
-    tab.pinned = tab.pinned ? undefined : tab.turns.length;
-    const pinned = pins();
-    if (tab.pinned && tooLarge(ctx, pinned.map(reference).join("\n\n"))) {
-      tab.pinned = undefined;
-      return warning;
-    }
-    clearPins?.();
-    clearPins = pinned.length ? showPins(pi, editor, ctx, pinned, selected => open("", ctx, selected),
-      text => compacting && acceptsPins(text), () => unpinUnsupported(ctx)) : undefined;
-  }
-
-  pi.on("input", (event, ctx) => {
-    if (event.source !== "interactive") return;
-    // Skill Picker can already have expanded a $mention to a native skill prompt.
-    if (!acceptsPins(event.text)) return;
-    const pinned = pins();
-    if (!pinned.length) return;
-    const refs = pinned.map(reference);
-    const draft = /^\/skill:\S+$/.test(event.text) ? event.text + " " : event.text;
-    const text = [draft, ...refs].join("\n\n");
-    if (tooLarge(ctx, text)) {
-      ctx.ui.setEditorText([event.text, ctx.ui.getEditorText()].filter(Boolean).join("\n\n"));
-      ctx.ui.notify(warning, "warning");
-      return { action: "handled" };
-    }
-    for (const [i, tab] of pinned.entries()) {
-      tab.submitted = { end: tab.pinned!, reference: refs[i] };
-      tab.pinned = undefined;
-    }
-    clearPins?.();
-    clearPins = undefined;
-    return { action: "transform", text, images: event.images };
-  });
-
-  // Input can still fail validation or be intercepted. Only delivery commits the snapshot.
-  pi.on("message_start", ({ message }) => {
-    if (message.role !== "user" || !tabs.some(tab => tab.submitted)) return;
-    const text = contentText(message.content, "");
-    for (const tab of tabs) {
-      if (!tab.submitted || !text.includes(tab.submitted.reference)) continue;
-      tab.shared = tab.submitted.end;
-      tab.submitted = undefined;
-      refresh?.();
-    }
-  });
-
-  function open(args: string, ctx: ExtensionContext, selected = active) {
+  function open(args: string, ctx: ExtensionContext) {
     if (ctx.mode !== "tui" || hide) return;
     if (!ctx.model) return ctx.ui.notify("Select a model before opening /side.", "warning");
+    checkAppend(ctx);
     let terminal: TUI["terminal"];
     let main: Component | null;
     let restoreEditor: (() => void) | undefined;
@@ -200,16 +164,22 @@ export default function side(pi: ExtensionAPI) {
       main = tui.getFocusedComponent();
       hide = done;
       refresh = () => tui.requestRender();
-      return panel(tui, theme, tabs, selected, args.trim(), {
-        calls, discard: tab => discard(tab, ctx), isIdle: () => ctx.isIdle(),
+      return panel(tui, theme, active, args.trim(), {
+        calls, discard: chat => discard(chat, ctx), isIdle: () => ctx.isIdle(),
         createAgent: () => createSideAgent(ctx, pi, calls),
-        select(tab) { active = tab; },
-        pin: tab => pin(tab, ctx, tui),
-        update(tab) {
-          if (!tabs.includes(tab)) return;
-          if (!tab.running && (!hide || active !== tab)) tab.unread = true;
-          refresh?.();
+        select(chat) { active = chat; },
+        append: chat => append(chat, ctx),
+        promote(chat) {
+          const saved = chat.ask.save();
+          discard(chat, ctx);
+          active = undefined;
+          const file = saved.getSessionFile()!;
+          const resume = `Side saved. Resume with:\npi --session '${file.replaceAll("'", "'\\''")}'`;
+          void openPane(ctx.cwd, file).then(opened => {
+            if (!opened) ctx.ui.notify(resume, "info");
+          }).catch(error => ctx.ui.notify(`${resume}\n${clean(String(error))}`, "warning"));
         },
+        update() { refresh?.(); },
         done,
         dispose() {
           restoreEditor?.();
@@ -223,7 +193,7 @@ export default function side(pi: ExtensionAPI) {
   }
 
   pi.registerCommand("side", {
-    description: "Open side chats or start a new one with /side <question>",
+    description: "Open Side or ask /side <question>",
     async handler(args, ctx) { open(args, ctx); },
   });
 }

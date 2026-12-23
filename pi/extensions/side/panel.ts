@@ -5,18 +5,15 @@ import type { createSideAgent, watchMain } from "./agent.ts";
 
 export const clean = (s: string) => stripTerminalSequences(s).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, " ");
 type Turn = { question: string; answer: string };
-export type Tab = {
-  title: string;
+export type Chat = {
   editor: Editor;
   ask: ReturnType<typeof createSideAgent>;
   turns: Turn[];
   current?: Turn;
   running?: AbortController;
   error?: string;
-  unread?: boolean;
   shared: number;
-  pinned?: number;
-  submitted?: { end: number; reference: string };
+  pending?: { id: string; end: number };
   scroll?: number;
 };
 
@@ -24,14 +21,15 @@ type Action = { label: string; run: () => void };
 type Target = { x: number; y: number; width: number; run: (event: TuiMouseEvent) => void };
 
 export function panel(tui: TUI, theme: Theme,
-  tabs: Tab[], previous: Tab | undefined, question: string, actions: {
+  previous: Chat | undefined, question: string, actions: {
     calls: ReturnType<typeof watchMain>;
     isIdle(): boolean;
-    createAgent(): Tab["ask"];
-    discard(tab: Tab): void;
-    select(tab?: Tab): void;
-    pin(tab: Tab): string | undefined;
-    update(tab: Tab): void;
+    createAgent(): Chat["ask"];
+    discard(chat: Chat): void;
+    select(chat: Chat): void;
+    append(chat: Chat): string | undefined;
+    promote(chat: Chat): void;
+    update(): void;
     done(): void;
     dispose(): void;
   }): Component & { focused: boolean; dispose(): void } {
@@ -41,93 +39,86 @@ export function panel(tui: TUI, theme: Theme,
   const selected = (s: string) => theme.bg("selectedBg", theme.bold(theme.fg("text", s)));
   const targets: Target[] = [];
   let replies = new WeakMap<Turn, Markdown>();
-  let active: Tab;
+  let active = previous ?? create();
   let menu: Action[] = [], index = 0, notice = "";
   let bottom = 0, page = 1;
   let tooSmall = false;
 
-  async function send(tab: Tab, question: string) {
-    if (!question || tab.running) return;
-    if (!tab.turns.length) tab.title = truncateToWidth(clean(question).replace(/\s+/g, " "), 22);
+  async function send(chat: Chat, question: string) {
+    if (!question || chat.running) return;
     const turn = { question, answer: "" };
-    tab.current = turn;
-    tab.error = tab.scroll = undefined;
-    tab.editor.disableSubmit = true;
-    const controller = tab.running = new AbortController();
+    chat.current = turn;
+    chat.error = chat.scroll = undefined;
+    chat.editor.disableSubmit = true;
+    const controller = chat.running = new AbortController();
     try {
-      turn.answer = await tab.ask(question, controller.signal, text => {
+      turn.answer = await chat.ask(question, controller.signal, text => {
         turn.answer = text;
-        actions.update(tab);
+        actions.update();
       });
       controller.signal.throwIfAborted();
-      tab.turns.push(turn);
-      tab.current = undefined;
+      chat.turns.push(turn);
+      chat.current = undefined;
     } catch (error) {
-      tab.error = controller.signal.aborted ? "Stopped" : String(error);
+      chat.error = controller.signal.aborted ? "Stopped" : String(error);
     } finally {
-      tab.running = undefined;
-      tab.editor.disableSubmit = false;
-      actions.update(tab);
+      chat.running = undefined;
+      chat.editor.disableSubmit = false;
+      actions.update();
     }
   }
 
-  function select(tab: Tab) {
-    active = tab;
-    active.unread = false;
-    tab.editor.onSubmit = text => void send(tab, text);
-    actions.select(tab);
+  function select(chat: Chat) {
+    chat.editor.onSubmit = text => void send(chat, text);
+    actions.select(chat);
     notice = "";
     menu = [];
   }
 
-  function create() {
+  function create(): Chat {
     const editor = new Editor(tui, { borderColor: border, selectList: getSelectListTheme() });
-    const tab: Tab = { title: "Side", editor, ask: actions.createAgent(), turns: [], shared: 0 };
-    tabs.push(tab);
-    select(tab);
-    return tab;
+    return { editor, ask: actions.createAgent(), turns: [], shared: 0 };
   }
 
-  if (previous && !question) select(previous);
-  else if (question) void send(create(), question);
-  else create();
+  function fresh(prompt = "") {
+    function replace() {
+      actions.discard(active);
+      active = create();
+      select(active);
+      if (prompt) void send(active, prompt);
+    }
+    if (!active.current && !active.turns.length && !active.editor.getText()) return replace();
+    index = 0;
+    menu = [{ label: "Keep chat", run: () => {} }, { label: "Discard & start new", run: replace }];
+  }
 
-  function pin() {
-    if (active.shared === active.turns.length) return;
-    notice = actions.pin(active) ?? "";
+  select(active);
+  if (question && previous) fresh(question);
+  else if (question) void send(active, question);
+
+  function append() {
+    if (active.pending || active.shared === active.turns.length) return;
+    notice = actions.append(active) ?? "";
     if (!notice) actions.done();
   }
 
-  function close() {
-    actions.discard(active);
-    const i = tabs.indexOf(active);
-    tabs.splice(i, 1);
-    if (tabs.length) select(tabs[Math.min(i, tabs.length - 1)]);
-    else {
-      actions.select();
-      actions.done();
+  function promote() {
+    if (!active.turns.length || active.running) return;
+    if (active.editor.getText()) {
+      notice = "Send or clear your draft before opening Pi.";
+      return;
     }
-  }
-
-  function requestClose() {
-    if (active.running || active.editor.getText() || active.current || active.shared < active.turns.length) {
-      menu = [{ label: "Keep chat", run: () => select(active) }, { label: "Discard chat", run: close }];
-      index = 0;
-    } else close();
+    try {
+      actions.promote(active);
+      actions.done();
+    } catch (error) {
+      notice = clean(String(error));
+    }
   }
 
   function extra(): Action | undefined {
     if (active.running) return { label: "Stop", run: () => active.running?.abort() };
     if (active.error) return { label: "Retry", run: () => void send(active, active.current!.question) };
-  }
-  const label = (tab: Tab) => (tab.running ? "… " : tab.error ? "! " : tab.unread ? "● " : "") + tab.title;
-  function picker() {
-    index = tabs.indexOf(active);
-    menu = tabs.map(tab => ({ label: label(tab), run: () => select(tab) }));
-    menu.push({ label: "+ New chat", run: create });
-    const action = extra();
-    if (action) menu.push(action);
-    if (!active.pinned) menu.push({ label: "Close chat", run: requestClose });
   }
   function scroll(delta: number) {
     if (menu.length) index = Math.max(0, Math.min(menu.length - 1, index + delta));
@@ -135,42 +126,6 @@ export function panel(tui: TUI, theme: Theme,
       const next = Math.min(active.scroll ?? bottom, bottom) + delta;
       active.scroll = next >= bottom ? undefined : Math.max(0, next);
     }
-  }
-
-  function header(width: number) {
-    const closeButton = active.pinned ? "" : "× ";
-    const titles = tabs.map(tab => {
-      const suffix = tab === active ? closeButton : "";
-      const max = Math.min(22, width - (tabs.length > 1 ? 13 : 8) - suffix.length);
-      return ` ${truncateToWidth(label(tab), max)} ${suffix}`;
-    });
-    let first = tabs.indexOf(active), last = first;
-    let free = width - 6 - visibleWidth(titles[first]);
-    while (first > 0 || last < tabs.length - 1) {
-      const next = first > 0 ? first - 1 : last + 1;
-      const cost = visibleWidth(titles[next]) + 2;
-      if (free < cost + (last - first + 2 < tabs.length ? 5 : 0)) break;
-      free -= cost;
-      first = Math.min(first, next);
-      last = Math.max(last, next);
-    }
-    let row = border("│");
-    for (let i = first; i <= last; i++) {
-      row += i === first ? " " : "  ";
-      const tab = tabs[i];
-      const x = visibleWidth(row);
-      const buttonWidth = tab === active ? closeButton.length : 0;
-      const width = visibleWidth(titles[i]) - buttonWidth;
-      targets.push({ x, y: 0, width, run: () => select(tab) });
-      if (buttonWidth) targets.push({ x: x + width, y: 0, width: buttonWidth, run: requestClose });
-      row += tab === active ? selected(titles[i]) : theme.fg("muted", titles[i]);
-    }
-    const hidden = tabs.length - (last - first + 1);
-    const more = hidden ? ` +${hidden} ` : "";
-    const x = width - 4 - more.length;
-    if (hidden) targets.push({ x, y: 0, width: more.length, run: picker });
-    targets.push({ x: width - 4, y: 0, width: 3, run: create });
-    return row + " ".repeat(Math.max(0, x - visibleWidth(row))) + dim(more) + key(" +  ");
   }
 
   function activity() {
@@ -209,7 +164,7 @@ export function panel(tui: TUI, theme: Theme,
   return {
     focused: false,
     dispose() {
-      for (const tab of tabs) tab.editor.onSubmit = undefined;
+      active.editor.onSubmit = undefined;
       actions.dispose();
     },
     invalidate() {
@@ -225,7 +180,7 @@ export function panel(tui: TUI, theme: Theme,
       }
       notice = "";
       if (menu.length) {
-        if (keys.matches(data, "tui.select.cancel") || matchesKey(data, "alt+t")) menu = [];
+        if (keys.matches(data, "tui.select.cancel")) menu = [];
         else if (keys.matches(data, "tui.select.up")) index = (index + menu.length - 1) % menu.length;
         else if (keys.matches(data, "tui.select.down")) index = (index + 1) % menu.length;
         else if (keys.matches(data, "tui.select.confirm")) {
@@ -234,8 +189,10 @@ export function panel(tui: TUI, theme: Theme,
           action.run();
         }
       } else if (keys.matches(data, "tui.select.cancel")) actions.done();
-      else if (matchesKey(data, "alt+t")) picker();
-      else if (matchesKey(data, "alt+a")) pin();
+      else if (matchesKey(data, "alt+n")) fresh();
+      else if (matchesKey(data, "alt+a")) append();
+      else if (matchesKey(data, "alt+p")) promote();
+      else if (matchesKey(data, "alt+s")) extra()?.run();
       else if (keys.matches(data, "tui.select.pageUp") || matchesKey(data, "alt+u")) scroll(-page);
       else if (keys.matches(data, "tui.select.pageDown") || matchesKey(data, "alt+i")) scroll(page);
       else active.editor.handleInput(data);
@@ -266,7 +223,7 @@ export function panel(tui: TUI, theme: Theme,
       const tail = Math.max(1, Math.min(below + footer, height - 6));
       const mainTop = height - tail - editorRows;
       const mainBottom = height - tail - 1;
-      const rows = [header(width)];
+      const rows = [border("│") + inset + theme.bold("Side")];
       const meetsMain = () => rows.length === mainTop || rows.length === mainBottom;
       const line = (text = "", right = "") => {
         const space = room - visibleWidth(right);
@@ -292,7 +249,7 @@ export function panel(tui: TUI, theme: Theme,
         return [...rows, line(back + dim(room < 32 ? `  ${move}  ${confirm} open` : `    ${move} select    ${confirm} open`))];
       }
       const action = extra();
-      const button = action ? key(action.label) : key("↵");
+      const button = action ? key((room >= 29 ? "alt+s " : "") + action.label) : key("↵");
       const inputWidth = room - visibleWidth(button) - 3;
       const editor = active.editor;
       const focused = this.focused;
@@ -336,16 +293,24 @@ export function panel(tui: TUI, theme: Theme,
       while (rows.length < mainBottom) rows.push(line());
       rows.push(rule());
       while (rows.length < height - 1) rows.push(line());
-      const compact = room < 40;
-      const hide = key(cancel) + dim(compact ? "" : " hide");
-      const chats = key("alt+t") + dim(compact ? "" : " chats");
-      const label = active.pinned ? "Unpin" : "Pin";
-      const share = active.shared < active.turns.length ?
-        key("alt+a") + dim(room < 23 ? "" : ` ${label}${compact ? "" : " context"}`) : "";
-      targets.push({ x: pad, y: rows.length, width: visibleWidth(hide), run: actions.done },
-        { x: pad + visibleWidth(hide) + 2, y: rows.length, width: visibleWidth(chats), run: picker },
-        { x: pad + room - visibleWidth(share), y: rows.length, width: visibleWidth(share), run: pin });
-      return [...rows, line(hide + "  " + chats, share)];
+      const shortcuts = [
+        { shortcut: cancel, label: "hide", run: actions.done },
+        { shortcut: "alt+n", label: "New", run: () => fresh() },
+      ];
+      if (!active.pending && active.shared < active.turns.length) shortcuts.push({ shortcut: "alt+a", label: "Append", run: append });
+      if (active.turns.length && !active.running) shortcuts.push({ shortcut: "alt+p", label: "Pi", run: promote });
+      const full = shortcuts.reduce((n, item) => n + visibleWidth(item.shortcut + item.label) + 3, -2);
+      const compact = shortcuts.map(item => item.shortcut).join(" ");
+      if (visibleWidth(compact) > room) shortcuts.shift();
+      const gap = full > room ? " " : "  ";
+      let footerText = "";
+      for (const { shortcut, label, run } of shortcuts) {
+        if (footerText) footerText += gap;
+        const text = key(shortcut) + (full <= room ? dim(` ${label}`) : "");
+        targets.push({ x: pad + visibleWidth(footerText), y: rows.length, width: visibleWidth(text), run });
+        footerText += text;
+      }
+      return [...rows, line(footerText)];
     },
   };
 }

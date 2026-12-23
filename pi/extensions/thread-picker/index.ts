@@ -6,7 +6,6 @@ import { getAgentDir, parseSessionEntries, SessionManager, type ExtensionAPI, ty
 import { decodePrintableKey, Editor, isKeyRelease } from "@earendil-works/pi-tui";
 import { checkout } from "../../checkout.ts";
 import { line } from "../../tui/text.ts";
-import { sideReferences } from "../side/reference.ts";
 import { publish, questionText, text, type Thread } from "./exchange.ts";
 import { openPicker } from "./popup.ts";
 
@@ -158,8 +157,7 @@ export default function threadPicker(pi: ExtensionAPI) {
 
   pi.on("before_agent_start", async (event, ctx) => {
     if (ctx.mode !== "tui" || event.messageType !== "user" || !event.prompt.includes("@pi:")) return;
-    const draft = event.prompt.replace(sideReferences, "");
-    const ids = new Set(Array.from(draft.matchAll(/(?<!\S)@pi:([\w.-]*[\w-])/g), m => m[1]));
+    const ids = new Set(Array.from(event.prompt.matchAll(/(?<!\S)@pi:([\w.-]*[\w-])/g), m => m[1]));
     if (!ids.size) return;
     const self = ctx.sessionManager.getSessionId();
     ids.delete(self);

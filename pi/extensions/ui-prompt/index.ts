@@ -3,7 +3,7 @@ import { Container, visibleWidth, type TUI, type TuiMouseEvent } from "@earendil
 import { restorePromptHistory } from "../../editor-history.ts";
 import { withoutCursor } from "../../tui/text.ts";
 import { projectLabel } from "./label.ts";
-import { contributions, pinPrefix } from "./contributions.ts";
+import { contributions } from "./contributions.ts";
 import { followUps } from "./queue.ts";
 
 export default function uiPrompt(pi: ExtensionAPI) {
@@ -65,7 +65,6 @@ export default function uiPrompt(pi: ExtensionAPI) {
         private start = 0;
         private end = 0;
         private paddingRows = 0;
-        private pins = pinPrefix([], 0, ctx.ui.theme);
 
         handleInput(data: string) {
           if (queue && keys.matches(data, "app.message.dequeue")) {
@@ -80,19 +79,11 @@ export default function uiPrompt(pi: ExtensionAPI) {
         }
 
         render(width: number) {
-          this.pins = pinPrefix(parts.pins ?? [], width, ctx.ui.theme);
-          const { prefix, indent } = this.pins;
-          // Pi wraps the draft and autocomplete in the inset; both borders span the terminal.
-          const lines = super.render(width - indent);
+          const lines = super.render(width);
           // Count visual rows after wrapping, excluding borders and autocomplete.
           const rows = this["renderedVisibleLineCount"];
-          const padding = " ".repeat(indent);
-          for (let i = 1; i < lines.length; i++) {
-            if (i === rows + 1) continue;
-            if ((editing || parts.tasks?.selected) && i <= rows) {
-              lines[i] = withoutCursor(lines[i]);
-            }
-            lines[i] = (i === 1 ? prefix : padding) + lines[i];
+          if (editing || parts.tasks?.selected) {
+            for (let i = 1; i <= rows; i++) lines[i] = withoutCursor(lines[i]);
           }
           this.paddingRows = tui.mode === "fullscreen" ? Math.max(0, 3 - rows) : 0;
           if (this.paddingRows) lines.splice(rows + 1, 0, ...Array(this.paddingRows).fill(""));
@@ -100,7 +91,6 @@ export default function uiPrompt(pi: ExtensionAPI) {
         }
 
         protected renderTopBorder(width: number, hidden: number) {
-          width += this.pins.indent;
           this.end = 0;
           if (tui.mode !== "fullscreen" || width < 6 || (hidden && !omarchy)) return super.renderTopBorder(width, hidden);
           const { text, clickWidth } = project.render(room(width));
@@ -112,7 +102,6 @@ export default function uiPrompt(pi: ExtensionAPI) {
         }
 
         protected renderBottomBorder(width: number, hidden: number) {
-          width += this.pins.indent;
           const tasks = parts.tasks;
           const reserve = hidden ? visibleWidth(`─ ↓ ${hidden} more ─`) : 1;
           const room = width - 4 - reserve;
@@ -130,14 +119,9 @@ export default function uiPrompt(pi: ExtensionAPI) {
             project.toggle();
             return { handled: true, render: true };
           }
-          const { links, indent } = this.pins;
-          if (event.button === "left" && event.y === 1 && event.x < indent) {
-            if (event.type === "click") links.find(l => event.x >= l.start && event.x < l.end)?.open();
-            return { handled: true };
-          }
           const rows = this["renderedVisibleLineCount"];
           const y = event.y > rows ? Math.max(rows + 1, event.y - this.paddingRows) : event.y;
-          return super.handleMouse({ ...event, width: event.width - indent, x: Math.max(0, event.x - indent), y });
+          return super.handleMouse({ ...event, y });
         }
       }
       const editor = new ProjectEditor(tui, theme, keys, { embedWorkingStatus: omarchy });

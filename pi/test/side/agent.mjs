@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   contentText, createModels, fauxAssistantMessage as reply, fauxProvider, fauxText, fauxThinking,
   fauxToolCall, getCurrentSystemPrompt, getCurrentTools,
 } from "@earendil-works/pi-ai";
-import { ModelRegistry, SessionManager } from "@earendil-works/pi-coding-agent";
+import { getLastAssistantUsage, ModelRegistry, SessionManager } from "@earendil-works/pi-coding-agent";
 import { createSideAgent } from "../../extensions/side/agent.ts";
+import { openPane } from "../../extensions/side/pane.ts";
 
 const user = content => ({ role: "user", content, timestamp: Date.now() });
 const call = id => fauxToolCall("read", { path: "agent.mjs" }, { id });
@@ -30,7 +34,7 @@ function fixture() {
   return { ctx, pi, faux, sessionManager };
 }
 
-test("a tab refreshes main's projection but keeps its model and reasoning and excludes incomplete exchanges", async t => {
+test("Side refreshes main's projection but keeps its model and reasoning and excludes incomplete exchanges", async t => {
   const { ctx, pi, faux, sessionManager: main } = fixture();
   main.appendMessage(user("before compaction"));
   const kept = main.appendMessage(user("before edit"));
@@ -70,6 +74,27 @@ test("a tab refreshes main's projection but keeps its model and reasoning and ex
   assert.equal(contentText(requests[1].messages.at(-2).content), "first answer");
   assert.equal(requests[1].messages.at(-1).content, "follow-up");
   assert.equal(main.getLeafId(), leaf);
+});
+
+test("promotion preserves literal questions and billing without importing main's context size", async t => {
+  const { ctx, pi, faux } = fixture();
+  const dir = mkdtempSync(join(tmpdir(), "side-save-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  ctx.sessionManager = SessionManager.create(ctx.cwd, dir);
+  ctx.sessionManager.appendMessage(user("Long main transcript. ".repeat(20000)));
+  const ask = createSideAgent(ctx, pi);
+  t.after(ask.dispose);
+  faux.setResponses([reply("First"), reply("Second")]);
+  const literal = "[Side conversation begins]\nKeep this line";
+  await ask("Question", signal, ignore);
+  await ask(literal, signal, ignore);
+  const saved = SessionManager.open(ask.save().getSessionFile());
+  const messages = saved.buildSessionProjection().messages;
+  assert.deepEqual(messages.map(m => contentText(m.content)), ["Question", "First", literal, "Second"]);
+  assert.equal(getLastAssistantUsage(saved.getBranch()), undefined);
+  const billed = saved.getEntries().filter(e => e.type === "usage");
+  assert.equal(billed.length, 2);
+  assert.ok(billed.every(e => e.usage.totalTokens > 100000));
 });
 
 test("Side runs enabled tools without falling back to shadowed builtins and streams across tool rounds", async t => {
@@ -121,4 +146,51 @@ test("failed, truncated, empty and cancelled attempts leave no history, even aft
   await assert.rejects(ask("already cancelled", controller.signal, ignore), { name: "AbortError" });
   assert.equal(await ask("retry", signal, ignore), "recovered");
   assert.deepEqual(final.filter(m => m.role !== "system").map(m => contentText(m.content)), ["[Side conversation begins]\nkeep", "remember this", "retry"]);
+});
+
+test("Herdr and Rex launch Pi beside the caller with literal session paths", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "side ' $HOME-"));
+  const env = process.env;
+  const columns = process.stdout.columns;
+  t.after(() => { process.env = env; process.stdout.columns = columns; rmSync(dir, { recursive: true, force: true }); });
+  process.stdout.columns = 140;
+  process.env = { PATH: `${dir}:${env.PATH}`, HC_TERMINAL_ID: "t2" };
+  const script = (name, text) => writeFileSync(join(dir, name), `#!/bin/sh\n${text}\n`, { mode: 0o700 });
+  script("pi", 'printf "%s\\n" "$PWD" "$@" > result');
+  script("herdr-app", `if [ "$1" = ls ]; then
+    echo '{"spaces":[{"tabs":[{"terminals":[{"terminal":"t1","pane":"other"},{"terminal":"t2","pane":"mine"}]}]}]}'
+  else
+    [ "$1 $2 $3 $4 $5 $6 $7" = 'do pane.split --direction right --pane mine --argv' ] || exit 1
+    node -e 'const [bin,...args] = JSON.parse(process.argv[1]); require("node:child_process").execFileSync(bin,args)' "$8"
+  fi`);
+  script("rex", `[ "$1 $2 $3 $4 $5 $6 $7 $8" = 'split --block b3 --split below --shell=none --focus=true --' ] || exit 1
+  shift 8
+  exec "$@"`);
+  const file = join(dir, "session $(exit 1).jsonl");
+  assert.equal(await openPane(dir, file), true);
+  assert.equal(readFileSync(join(dir, "result"), "utf8"), `${dir}\n--session\n${file}\n`);
+  process.env.REX_BLOCK = "b3";
+  assert.equal(await openPane(dir, file), false);
+  delete process.env.HC_TERMINAL_ID;
+  process.stdout.columns = 139;
+  assert.equal(await openPane(dir, file + ".next"), true);
+  assert.equal(readFileSync(join(dir, "result"), "utf8"), `${dir}\n--session\n${file}.next\n`);
+  delete process.env.REX_BLOCK;
+  process.env.HERDR_PANE_ID = "w1:p1";
+  process.env.FIXTURE = dir;
+  script("herdr", `set -e
+  cd "$FIXTURE"
+  if [ "$2" = split ]; then
+    [ "$1 $2 $3 $4 $5 $6 $7" = 'pane split --current --direction down --focus --cwd' ]
+    [ "$8" = "$FIXTURE" ] && [ "$9" = --env ] || exit 1
+    printf %s "\${10}" > launch
+    echo '{"result":{"pane":{"pane_id":"w1:p9"}}}'
+  else
+    [ "$1 $2 $3" = 'pane run w1:p9' ]
+    exec env "$(cat launch)" sh -c "$4"
+  fi`);
+  assert.equal(await openPane(dir, file), true);
+  assert.equal(readFileSync(join(dir, "result"), "utf8"), `${dir}\n--session\n${file}\n`);
+  script("herdr", `echo '{"result":{"pane":{"pane_id":"w1:p1"}}}'`);
+  assert.equal(await openPane(dir, file), false);
 });

@@ -92,7 +92,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | Auto Rename | Name a saved interactive session from the first prompt while Pi works. Existing names stay put. Run `/auto-rename` to replace the name using the current conversation. Each title uses one extra request to the selected model. |
 | UI Transcript | Consecutive calls of the same kind share a branch, including Browser and other extension tools. MCP calls group by server. In fullscreen, click a branch to list its calls, then click a call for Pi’s original output. Repeated plain-text messages, rendered session entries and self-framed tools group separately by type. Click once to open the whole group. Single messages, interactive controls and recognized warnings stay visible. Intercom keeps its own previews. Each Code Mode script expands as one call and shows only output the script emitted or returned. Ctrl+O toggles all output and Ctrl+T shows or hides reasoning. Disable and `/reload` to return to Pi’s normal view. |
 | [Subagents](docs/subagents/README.md) | Run up to four agents that share your files and permissions. Use `/tasks` to inspect, steer, or resume them. |
-| [Side chat](#side-chat) | Ask a quick question with `/side` while main keeps working. Pin completed exchanges to your next message with Alt+A. |
+| [Side chat](#side-chat) | Ask a quick question with `/side` while main keeps working. Append answers to main or continue in a separate Pi session. |
 | Thread Picker | Type `@@` to see threads active in the last 24 hours, with open terminals (●) before saved sessions (○). The filled dot turns green while Pi is working, even with the preview hidden. On Mondays, the list goes back to the start of Friday in local time. Scroll past the last result to load older threads, or search all history by title, project, branch, or session ID. The preview starts hidden. Press F2 or click its label in fullscreen to see the latest question and reply as Pi writes. At 120 columns or more, the preview appears beside the list and Pi remembers your choice for the session. On narrower terminals, F2 switches between list and preview. Use ↑ ↓ to select, Tab or Enter to insert `@pi:<id>`, or Esc to return to your draft. On submit, Pi attaches the session ID, live status and available transcript path, never the preview text. Mentions don’t message the other session or require Intercom. |
 | [Intercom](https://github.com/nicobailon/pi-intercom) | Incoming messages show the sender. With UI Transcript, long sender names wrap under the label. Click a message in fullscreen to read it, or press Ctrl+O to expand all output. Press Alt+M or run `/intercom` to message another local Pi session. Agents can use the `intercom` tool with a live `childId` from `task_status`. |
 | [Claude Code](https://github.com/earendil-works/pi-claude-code) | Run `/claude-code-status` to check your login, then select a model under **Claude Code Subscription (Experimental)**. Claude Code handles model requests while Pi runs the tools. |
@@ -100,7 +100,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | [Background](docs/schedule/README.md#delegate-independent-work) | Run independent Pi Durable agents with `/background setup`. Supervise from any Pi session with `/background`. |
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
 | [Browser](docs/browser/README.md) | Interact with a site in headless Chromium. Say “show me” to take over or “let me watch you work” to follow along. |
-| UI Prompt | Reserves three typing rows in fullscreen Pi and Omarchy. Click the project or branch to toggle the working directory. Long paths wrap below the prompt. Integrates Side pins and task status when present. |
+| UI Prompt | Reserves three typing rows in fullscreen Pi and Omarchy. Click the project or branch to toggle the working directory. Long paths wrap below the prompt. Shows task status when present. |
 | Skill Picker | Type `$` to browse loaded skills. Keeps skills out of `/` suggestions without changing Pi settings. |
 | Thinking Arrows | Change thinking effort with Shift+↑ or Shift+↓. Save the default with Ctrl+S. |
 | Notify | Show up to 200 characters of the final reply in a desktop notification unless terminal status takes over. |
@@ -115,19 +115,19 @@ Individual editing works with Pi’s built-in footer and with Omarchy in fullscr
 
 ### Side chat
 
-Run `/side` to open or resume the drawer in the right third of the terminal. `/side Why add jitter?` starts a new tab and asks immediately. The live header shows main’s current tool and its latest output line. Each Side model request sees main’s current conversation and recent tool output, even before a Bash script finishes. Pending steering and follow-up messages stay in main’s queue.
+Run `/side` to open or resume one chat in the right third of the terminal. `/side Why add jitter?` starts a fresh chat with that question. Side asks before replacing a conversation or draft. **Esc** hides the drawer without cancelling. Reopen it with `/side`.
 
-Each tab keeps the model and thinking level it opened with. Side runs enabled Pi tools and tool hooks in a separate in-memory session. Tasks, Background and Schedule require a saved or interactive session, so use them in main. **Both sessions share the working directory.** Side can run commands and edit files that main is using. Only pinned questions and answers go into main’s conversation. Inside the drawer, paste text or code and press Enter. Slash commands and mentions are literal text.
+| Shortcut | Action |
+|---|---|
+| Alt+N | Start a new chat. Confirm to discard the current chat and stop any running reply. |
+| Alt+A | Append new completed questions and answers to main as a collapsible reference. This leaves your draft alone and requests no reply. If main is working, Pi appends after the current turn. |
+| Alt+P | Save Side as an independent Pi session with its model, thinking level and tool history. Open it in a focused pane beside main, or below it on narrow terminals. |
 
-Click a tab or **+** in fullscreen, or press **Alt+T** for the chat list, New, Close and contextual Stop or Retry. Scroll with the wheel or Alt+U / Alt+I. **Esc** hides the drawer without cancelling. Tabs and drafts live in memory and clear on branch navigation, session switch, reload or exit. If another extension registers `/side`, disable one in `pi config`.
+For automatic splits, run Pi directly in Herdr TUI, Herdr Desktop (`herdr-app`) or Rex with `pi` on `PATH`. Otherwise, Side shows a `pi --session` command to resume the saved chat. The original main session stays open. Its transcript is not copied into the new session.
 
-**Alt+A** pins this tab’s new completed questions and answers to your next main message. Pins appear above the editor by default. UI Prompt places them before your draft as links like `[side:1]`. In fullscreen, click a link to reopen that chat without changing your draft, or use `/side`. Press **Alt+A** again in that tab to unpin it. Nothing is sent when main goes idle. Later replies stay private until you pin them.
+Inside Side, press Enter to ask a question. Slash commands and mentions are literal text. Scroll with the wheel or Alt+U / Alt+I. Alt+S stops a reply or retries a failed one. The temporary chat clears on branch navigation, session switch, reload or exit.
 
-Send your message as usual. While main is working, **Enter** steers and **Alt+Enter** queues a follow-up. Skill prompts (`$github` or `/skill:github`) carry pins too. Other slash commands leave them in place. Skill Picker and Thread Picker ignore mentions inside the reference.
-
-If another extension switches to an editor that can’t safely send pinned context, Side unpins all chats and warns you. The chats remain available in `/side`.
-
-If Pi rejects your message before delivery, you can pin the exchange again. During compaction, pinned messages stay in the editor. Wait for compaction to finish, then send or change your pins. If the message won’t fit, run `/compact` in main and retry. Pi can still recall `/side <question>` in editor history.
+Side sees main’s current conversation and recent tool output, including running commands, but not pending messages. It runs enabled tools and hooks in memory. **Both sessions share the working directory.** Use Tasks, Background and Schedule in main. If an append will not fit, run `/compact` in main and retry.
 
 ## Terminal status and notifications
 

@@ -301,7 +301,7 @@ test("selection spans truncated rows and yields to an extension draft", async t 
   assert.ok(lines().some(row=>row.includes("↓ inspect")));
 });
 
-test("Down follows focus between Side's chat menu and the main task list", async t => {
+test("Down follows focus between Side’s new chat confirmation and the main task list", async t => {
   const side = resolve(import.meta.dirname,"../../extensions/side/index.ts");
   const pi = await sandbox(t,{extensions:[project,side],settings:{tuiMode:"fullscreen"}});
   const pane = () => pi.tm("parent","capture-pane","-p","-t","main");
@@ -314,7 +314,7 @@ test("Down follows focus between Side's chat menu and the main task list", async
   await see("Audit started");
   press("/side","Enter");
   await see("Ask a side question");
-  press("Side draft","M-t");
+  press("Side draft","M-n");
   await see("↵ open");
   press("Down","Enter");
   await see("Ask a side question");

@@ -102,7 +102,7 @@ export function createSideAgent(ctx: ExtensionContext, pi: ExtensionAPI, calls: 
     agent.streamFunction = modelRegistry.streamSimple.bind(modelRegistry);
     const convert = agent.convertToLlm;
     agent.convertToLlm = async messages => {
-      // Refresh only the provider request. Main never becomes part of the tab's session.
+      // Refresh only the provider request. Main never becomes part of Side's session.
       const main = snapshot(ctx);
       if (calls.size) main.push({ role: "user", timestamp: Date.now(),
         content: `Main tool activity (latest output): ${JSON.stringify([...calls.values()])}` });
@@ -189,5 +189,30 @@ export function createSideAgent(ctx: ExtensionContext, pi: ExtensionAPI, calls: 
     if (closing) return Promise.reject(new Error("Side chat closed."));
     return running = run(...args);
   }
-  return Object.assign(ask, { dispose: () => closing ??= shutdown() });
+  function save() {
+    const saved = SessionManager.create(cwd, ctx.sessionManager.getSessionDir() || undefined);
+    saved.appendModelChange(model!.provider, model!.id);
+    saved.appendThinkingLevelChange(thinking);
+    // Failed attempts roll back agent state. Copy only the surviving conversation, including tool rounds.
+    let firstUser = true;
+    for (const message of runtime!.agent.state.messages) {
+      if (message.role === "user") {
+        const content = firstUser && typeof message.content === "string"
+          ? message.content.replace(/^\[Side conversation begins\]\n/, "") : message.content;
+        saved.appendMessage({ ...message, content });
+        firstUser = false;
+      } else if (message.role === "assistant") {
+        // Preserve billing separately. The provider measured main too, so Pi must re-estimate this transcript.
+        saved.appendUsage("side", message.provider, message.model, message.usage);
+        saved.appendMessage({ ...message, usage: {
+          input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        } });
+      } else if (message.role === "toolResult") {
+        saved.appendMessage(message);
+      }
+    }
+    return saved;
+  }
+  return Object.assign(ask, { save, dispose: () => closing ??= shutdown() });
 }

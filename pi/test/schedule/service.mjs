@@ -195,7 +195,7 @@ test("cancelling while the schedule panel loads does not open a consent overlay"
   assert.equal(await choose({ ui }, "Review project notes\n".repeat(100), ["Run if idle", "Cancel"], controller.signal), undefined);
 });
 
-test("the first schedule call waits for the service handshake before asking for consent", async t => {
+test("the first schedule call waits for the service handshake and supports cancellation", async t => {
   let socket, upstream;
   t.after(() => {
     socket?.destroy();
@@ -216,16 +216,13 @@ test("the first schedule call waits for the service handshake before asking for 
   pi.tm("parent", "send-keys", "Escape");
   await until("cancel before hello", () => !pane().includes("Working"), 3000);
   pi.tm("parent", "send-keys", "Try again", "Enter");
-  (await pi.input("Try again", 3000)).call("schedule", { prompt: "Review notes", when: "in 1 minute" });
+  (await pi.input("Try again", 3000)).call("schedule", { prompt: "Review notes", when: "in 1 minute", shipping: false });
   await until("retry", () => pane().includes("Review notes"));
   assert.doesNotMatch(pane(), /Run if idle/);
 
   // Only now let the real service receive hello and return its token.
   upstream = connect(f.path);
   socket.pipe(upstream).pipe(socket);
-  await until("consent or error", () => pane().includes("Run if idle") || pi.queue.length);
-  assert.match(pane(), /Run if idle/);
-  pi.tm("parent", "send-keys", "Enter");
   const result = await pi.tool();
   assert.match(result.input, /^Scheduled /);
   result.say("Saved");
@@ -257,19 +254,103 @@ test("reload while a schedule refresh is pending leaves the new session usable",
   await until("next turn", () => pane().includes("Resumed"));
 });
 
-test("Pi requests consent in tool-call order", async t => {
+test("extension wakeups cannot borrow an earlier user request to change schedules", async t => {
   const f = await fixture(t);
+  const monitor = await f.peer("observer");
+  const hook = join(f.dir, "wake.ts");
+  await writeFile(hook, `export default pi => {
+    pi.registerCommand("wake", { description: "Wake", handler: async () => {
+      pi.sendMessage({ customType: "update", content: "Page update", display: false }, { triggerTurn: true });
+    }});
+    pi.registerCommand("inject", { description: "Inject", handler: async () => pi.sendUserMessage("Extension input") });
+  }`);
+  const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts"), hook],
+    env: { XDG_RUNTIME_DIR: f.dir }, prompt: "Review notes tomorrow at 09:00" });
+  pi.start.call("schedule", { prompt: "Review notes", when: "tomorrow 09:00", shipping: false });
+  (await pi.tool()).say("Saved");
+  const job = await anchoredJob(monitor);
+  const id = job.key.slice(0, 8);
+  for (const [command, input] of [["/wake", "Page update"], ["/inject", "Extension input"]]) {
+    pi.tm("parent", "send-keys", command, "Enter");
+    let turn = await pi.input(input);
+    for (const args of [{ prompt: "Read page", when: "in 30 minutes", shipping: false }, { action: "move", id, when: "in 30 minutes" }, { action: "cancel", id }]) {
+      turn.call("schedule", args);
+      turn = await pi.tool();
+      assert.match(turn.input, /interactive user request/);
+    }
+    turn.say(`Ignored ${input}`);
+    await until("settled", () => pi.tm("parent", "capture-pane", "-p").includes(`Ignored ${input}`));
+  }
+  assert.deepEqual((await monitor.request("list")).jobs, [job]);
+});
+
+test("Pi lists and cancels only this session's pending jobs without a dialog", async t => {
+  const f = await fixture(t);
+  const monitor = await f.peer("observer");
+  await monitor.create("deadbeef", { prompt: "Private task" });
   const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
-    env: { XDG_RUNTIME_DIR: f.dir } });
-  const pane = () => pi.tm("parent", "capture-pane", "-p");
-  pi.start.toolDelta(["First task", "Second task"].map((prompt, index) => ({ index, id: `call_${index}`, type: "function",
-    function: { name: "schedule", arguments: JSON.stringify({ prompt, when: "in 1 minute" }) } })), true);
-  await until("approval", () => pane().includes("Run if idle"));
-  assert.match(pane(), /^\s*First task\s*$/m);
-  pi.tm("parent", "send-keys", "Escape");
-  await until("second approval", () => /^\s*Second task\s*$/m.test(pane()));
-  pi.tm("parent", "send-keys", "Escape");
-  (await pi.tool()).say("Cancelled");
+    env: { XDG_RUNTIME_DIR: f.dir }, prompt: "Review notes tomorrow, ask first" });
+  pi.start.call("schedule", { action: "createWithApproval", prompt: "Review notes", when: "tomorrow 09:00", zone: "Europe/Warsaw", shipping: false });
+  const saved = await pi.tool();
+  assert.match(saved.input, /Ask when due/);
+  saved.say("Saved");
+  pi.tm("parent", "send-keys", "List my schedules and cancel the review", "Enter");
+  (await pi.input("List my schedules")).call("schedule", { action: "list" });
+  const list = await pi.tool();
+  assert.match(list.input, /Review notes/);
+  assert.doesNotMatch(list.input, /Private task/);
+  const id = list.input.slice(0, 8);
+  list.call("schedule", { action: "cancel", id: "deadbeef" });
+  const denied = await pi.tool();
+  assert.match(denied.input, /pending schedule ID/);
+  denied.call("schedule", { action: "cancel", id });
+  const cancelled = await pi.tool();
+  assert.equal(cancelled.input, `Cancelled ${id}.`);
+  cancelled.say("Cancelled");
+  await monitor.job("deadbeef", "scheduled");
+  assert.equal((await monitor.request("list")).jobs[1].status, "cancelled");
+});
+
+test("real Pi: move a recurring check earlier, skip missed slots and stop on success", async t => {
+  const f = await fixture(t);
+  const monitor = await f.peer("observer");
+  const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
+    env: { XDG_RUNTIME_DIR: f.dir }, prompt: "Check CI every 30 minutes until green" });
+  pi.start.call("schedule", { prompt: "Check CI until green", everyMinutes: 30, zone: "UTC", shipping: false });
+  const saved = await pi.tool();
+  assert.match(saved.input, /every 30 min/);
+  saved.say("Saved");
+  const first = await anchoredJob(monitor);
+  pi.tm("parent", "send-keys", "Start in 5 minutes instead", "Enter");
+  (await pi.input("Start in 5")).call("schedule", { action: "list" });
+  const list = await pi.tool();
+  assert.match(list.input, /Review required: conversation changed/);
+  list.call("schedule", { action: "move", id: first.key.slice(0, 8), when: "in 5 minutes" });
+  const moved = await pi.tool();
+  assert.match(moved.input, /Moved .*UTC.*every 30 min/);
+  moved.say("Moved");
+  const job = await anchoredJob(monitor);
+  assert.notEqual(job.anchor, first.anchor);
+  assert.ok(job.at < first.at);
+  f.wake(job.at + 65 * minute);
+  const check = await pi.input("[Scheduled");
+  assert.match(check.input, /\{"action":"cancel","id":"current"\}/);
+  check.call("schedule", { prompt: "Check again", when: "in 1 minute" });
+  const blocked = await pi.tool();
+  assert.match(blocked.input, /cannot schedule/);
+  blocked.say("Still pending");
+  const next = await monitor.job(job.key, "scheduled");
+  assert.equal(next.at, job.at + 90 * minute);
+  assert.notEqual(next.anchor, job.anchor);
+  f.wake(next.at);
+  (await pi.input("[Scheduled")).call("schedule", { action: "cancel", id: "current" });
+  const stopped = await pi.tool();
+  assert.match(stopped.input, /No further runs/);
+  stopped.say("Green");
+  await monitor.job(job.key, "finished");
+  await f.restart(next.at + 60 * minute);
+  const observer = await f.peer("observer");
+  assert.deepEqual((await observer.request("list")).jobs.map(j => j.status), ["finished"]);
 });
 
 for (const scenario of ["fresh project", "reload", "another writer", "follow-up", "model selector", "compaction", "changed worktree", "intercepted input"]) {
@@ -290,11 +371,9 @@ for (const scenario of ["fresh project", "reload", "another writer", "follow-up"
       settings: scenario === "compaction" ? { compaction: { keepRecentTokens: 1 } } : {} });
     const send = (...keys) => pi.tm("parent", "send-keys", ...keys);
     const pane = () => pi.tm("parent", "capture-pane", "-p");
-    pi.start.call("schedule", { prompt: "Review notes", when: "in 1 minute", zone: "UTC" });
-    await until("dialog", () => pane().includes("Run if idle") || pi.queue.length);
-    assert.match(pane(), /Run if idle/);
-    send("Down", "Enter");
+    pi.start.call("schedule", { prompt: "Review notes", when: "in 1 minute", zone: "UTC", shipping: false });
     const result = await pi.tool();
+    assert.match(result.input, /Run if idle/);
     if (scenario === "follow-up") {
       send("Change the task", "Enter");
       await until("queued", () => pane().includes("Change the task"));
@@ -355,23 +434,14 @@ for (const scenario of ["fresh project", "reload", "another writer", "follow-up"
   });
 }
 
-test("real Pi TUI: draft at deadline holds preapproval, then Run now starts one matching turn", async t => {
+test("real Pi TUI: draft holds one occurrence, Run now preserves automatic recurrence", async t => {
   const f = await fixture(t);
   const monitor = await f.peer("observer");
   const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
     env: { XDG_RUNTIME_DIR: f.dir }, prompt: "Review the project in the morning" });
   const send = (...keys) => pi.tm("parent", "send-keys", ...keys);
   const pane = () => pi.tm("parent", "capture-pane", "-p");
-  pi.start.call("schedule", { prompt: "Review project", when: "in 1 minute", zone: "UTC" });
-  await until("dialog", () => pane().includes("Run if idle"));
-  send("Down", "Down", "Down", "Down", "Enter");
-  await until("editor", () => pane().includes("Instruction to schedule"));
-  send("C-u", "Review project notes", "Enter");
-  await until("renewed consent", () => pane().includes("Review project notes") && pane().includes("→ Ask when due"));
-  assert.deepEqual((await monitor.request("list")).jobs, []);
-  send("Down", "Down", "Enter");
-  await until("override", () => pane().includes("changes: No"));
-  send("Down", "Enter");
+  pi.start.call("schedule", { prompt: "Review project notes", when: "in 1 minute", zone: "UTC", everyMinutes: 30, dependsOnCodeChanges: false, shipping: false });
   const result = await pi.tool();
   assert.match(result.input, /Run if idle/);
   result.say("Saved");
@@ -391,19 +461,51 @@ test("real Pi TUI: draft at deadline holds preapproval, then Run now starts one 
   const due = await pi.input("[Scheduled");
   assert.match(due.input, /Review project notes/);
   assert.match(due.input, /Perform this instruction now/);
+  const running = await monitor.job(job.key, "running");
+  assert.ok(due.input.includes(running.attempt));
   due.say("Reviewed");
-  const finished = await monitor.job(job.key, "finished");
-  assert.ok(due.input.includes(finished.attempt));
+  const next = await monitor.job(job.key, "scheduled");
+  assert.equal(next.auto, true);
   assert.match(pane(), /\[Scheduled ·/);
   assert.doesNotMatch(pane(), /Perform this instruction now/);
   assert.equal(pi.queue.length, 0);
+  f.wake(next.at);
+  const again = await pi.input("[Scheduled");
+  const current = await monitor.job(job.key, "running");
+  again.call("schedule", { action: "cancel", id: running.attempt });
+  const stale = await pi.tool();
+  assert.match(stale.input, /cannot schedule/);
+  stale.call("schedule", { action: "cancel", id: current.attempt });
+  const stopped = await pi.tool();
+  assert.match(stopped.input, /No further runs/);
+  stopped.say("Reviewed again and stopped");
+  await monitor.job(job.key, "finished");
+});
+
+test("unclassified and shipping tasks cannot start unattended series", async t => {
+  const f = await fixture(t);
+  const monitor = await f.peer("observer");
+  const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
+    env: { XDG_RUNTIME_DIR: f.dir }, prompt: "Put the build online every hour" });
+  const task = { prompt: "Put the build online", everyMinutes: 60 };
+  pi.start.call("schedule", task);
+  const missing = await pi.tool();
+  assert.match(missing.input, /Nothing scheduled/);
+  missing.call("schedule", { ...task, shipping: true });
+  const classified = await pi.tool();
+  assert.match(classified.input, /one-off/);
+  classified.call("schedule", { ...task, shipping: false, prompt: "Ship the build" });
+  const detected = await pi.tool();
+  assert.match(detected.input, /one-off/);
+  detected.say("Cannot schedule a recurring release");
+  assert.deepEqual((await monitor.request("list")).jobs, []);
 });
 
 test("real Pi TUI: shipping binds HEAD and destination, never offers unattended delivery", async t => {
   const f = await fixture(t);
   const monitor = await f.peer("observer");
   const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
-    env: { XDG_RUNTIME_DIR: f.dir, PATH: `${f.dir}:${process.env.PATH}` }, prompt: "Ship these changes at 20:00" });
+    env: { XDG_RUNTIME_DIR: f.dir, PATH: `${f.dir}:${process.env.PATH}` }, prompt: "Roll out the current build to production at 20:00" });
   const git = (...args) => execFileSync("git", args, { cwd: pi.dir, encoding: "utf8", stdio: "pipe" }).trim();
   git("init", "-b", "main");
   const commit = () => git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-m", "fixture");
@@ -411,8 +513,9 @@ test("real Pi TUI: shipping binds HEAD and destination, never offers unattended 
   const sha = git("rev-parse", "HEAD");
   const send = (...keys) => pi.tm("parent", "send-keys", ...keys);
   const pane = () => pi.tm("parent", "capture-pane", "-p");
-  pi.start.call("schedule", { prompt: "Deliver the changes", when: "in 1 minute", zone: "UTC" });
-  await until("destination", () => pane().includes("which destination"));
+  pi.start.call("schedule", { prompt: "Deliver the changes", when: "in 1 minute", zone: "UTC", shipping: false });
+  await until("destination", () => pane().includes("which destination") || pi.queue.length);
+  assert.match(pane(), /which destination/);
   send("origin refs/heads/main", "Enter");
   await until("review", () => pane().includes("Ask when due"));
   assert.ok(!pane().includes("Run if idle"));

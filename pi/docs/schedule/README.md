@@ -42,16 +42,22 @@ A powered-off machine cannot run agents. After restart, the service checks saved
 
 ## Schedule a turn
 
-Try “Continue reviewing the parser tomorrow at 09:00 Europe/Warsaw.” Verify the instruction, session, time, zone, timing rule and code dependency in Pi. If the model guessed wrong, edit the instruction, toggle the options or cancel and clarify. For a repeated local hour specify the offset, for example `2026-10-25 02:30+01:00` in Warsaw. Check `/schedules` for a saved job before repeating a request.
+Try “Continue reviewing the parser tomorrow at 09:00 Europe/Warsaw.” **Your request approves the turn.** Pi saves it without a setup dialog and shows the task, time, zone and schedule ID. The agent interprets your request and can use its usual tools when the turn runs. For a repeated local hour specify the offset, for example `2026-10-25 02:30+01:00` in Warsaw.
 
-- **Ask when due** is the default. Choose Run now, Postpone 30 minutes or Cancel schedule. Escape leaves it pending. Postponement asks for fresh consent.
-- **Run if idle** allows a continuation to start when the original session is available. At 09:00 means no earlier than 09:00. Reopening at 10:32 can start it then. **Exact minute** requires review from 09:01 onward.
+- **Run if idle** is the default. At 09:00 means no earlier than 09:00. Reopening the original session at 10:32 can start it then. If you require that exact minute, Pi asks for review from 09:01 onward.
+- Say “ask me before running” for **Ask when due**. Choose Run now, Postpone 30 minutes or Cancel schedule. Escape leaves it pending.
 - Pi waits if you have a draft, a queued message, a dialog or a running turn. Changes to the conversation (including `/compact` and context edits), conflicting tasks and missing references require review. Close duplicate sessions. Reopen the original transcript in its original directory, not a fork.
-- Keep **Uses local changes** on for edits, tests and uncertain tasks. Two such scheduled turns cannot run together in one Git worktree. Outside Git, Schedule uses the folder. If the worktree root changes, cancel the affected schedule, run `/reload` and schedule it again. Turn this option off for independent tasks such as checking CI for a fixed remote commit. This does not lock files against other programs.
+- Pi treats edits, tests and uncertain tasks as dependent on local changes. Two such turns cannot run together in one Git worktree. Outside Git, Schedule uses the folder. If the worktree root changes, cancel the affected schedule, run `/reload` and schedule it again. This does not lock files against other programs.
 
-For “Ship these changes at 20:00”, commit first. Give the exact destination, check the displayed commit and confirm again when due. If HEAD changes, cancel and reschedule. Schedule recognizes common English shipping terms. **Never preapprove a prompt that could ship**. Cancel if the commit or destination is missing. Classification and instructions cannot restrict Pi's tools or detect every change to a remote. Check the actual remote before repeating a push.
+For a recurring check, try “Check CI for PR #42 every 30 minutes until it passes.” Pi starts after one interval unless you give a first time. Intervals are fixed durations from 15 minutes to 365 days, so a 24-hour interval can shift local time at daylight saving changes. After a successful turn, Schedule skips missed intervals and arms the next one. The agent decides when the stopping condition is met and stops the series. An interrupted turn requires review. Shipping and independent background starts are one-off only.
+
+For “Ship these changes at 20:00”, commit first. Give the exact destination, check the displayed commit and confirm again when due. If HEAD changes, cancel and reschedule. Pi classifies the task and Schedule also checks common English shipping terms. **Cancel a shipping task if you see Run if idle** or the commit or destination is missing. Classification and instructions cannot restrict Pi's tools or detect every change to a remote. Check the actual remote before repeating a push.
 
 ## Manage schedules
+
+Ask “What’s scheduled here?”, “Move the CI check to Friday at 10:00” or “Cancel the CI check.” These actions cover pending turns in this session only. Moving keeps the interval and delivery mode. Cancelling stops the whole series. Extension notifications cannot create, move or cancel schedules.
+
+**Use `/schedules` to inspect jobs without changing the conversation.** Asking in chat changes the conversation, so existing automatic turns need review when due. Choosing Run now approves the held occurrence. Once it finishes successfully, an automatic series resumes its usual delivery mode.
 
 Open `/schedules` and type to filter by task, folder, session or status. The list shows local times, with the current session first. Use ↑/↓ to preview a prompt, Enter to see its original time zone and details, Tab to switch between pending jobs and history, and Esc to go back. Page Up and Page Down scroll long prompts. Back keeps your filter and selection.
 

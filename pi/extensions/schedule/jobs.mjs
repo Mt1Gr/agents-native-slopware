@@ -22,6 +22,11 @@ function update(job, changes) {
   job.revision++;
 }
 
+function hold(job) {
+  // Revoke this occurrence's approval, not the delivery mode of the whole series.
+  update(job, { status: "waiting", anchor: null, auto: !!job.everyMinutes && job.auto });
+}
+
 // Never dispatch in a Durable phase: a crash can replay the whole phase.
 export async function openJobs(path, changed, now = Date.now) {
   const deadline = defineTask({
@@ -64,7 +69,8 @@ export async function openJobs(path, changed, now = Date.now) {
     const { op, key, revision, at } = message;
     return commit(async (jobs, tx) => {
       const job = jobs.find(j => !j.agent && j.key === key);
-      if (op === "create") {
+      // A service predating recurrence must reject the request, not silently run it once.
+      if (op === "create" || op === "repeat") {
         const { prompt, zone, exact, auto, dependsOnCodeChanges, shipping, commit = null } = message;
         if (!text(key, 128) || !text(prompt, 4096) || !text(zone, 100) ||
           (shipping ? !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit) : commit !== null) ||
@@ -73,6 +79,13 @@ export async function openJobs(path, changed, now = Date.now) {
         }
         new Intl.DateTimeFormat("en", { timeZone: zone });
         const input = { ...owner, key, prompt, zone, at, exact, auto, dependsOnCodeChanges, shipping, commit };
+        if (op === "repeat") {
+          const { everyMinutes } = message;
+          if (shipping || !Number.isInteger(everyMinutes) || everyMinutes < 15 || everyMinutes > 525600) {
+            throw Error("Repeat non-shipping tasks every 15 minutes to 365 days.");
+          }
+          input.everyMinutes = everyMinutes;
+        }
         const fingerprint = JSON.stringify(input);
         if (job) {
           if (job.fingerprint !== fingerprint) throw new Error("Request ID reused");
@@ -92,7 +105,15 @@ export async function openJobs(path, changed, now = Date.now) {
       }
       if (!same(job, owner)) throw new Error("Open the original session");
       if (op === "finish" && job.status === "running" && attempts.has(job.attempt) && message.attempt === job.attempt) {
-        update(job, { status: message.ok === true ? "finished" : "review" });
+        if (message.ok !== true) update(job, { status: "review" });
+        else if (!job.everyMinutes || message.stop === true) update(job, { status: "finished" });
+        else {
+          // Skip missed slots without drifting by the duration of each run.
+          const interval = job.everyMinutes * 60000;
+          const next = job.at + Math.max(1, Math.floor((now() - job.at) / interval) + 1) * interval;
+          update(job, { status: "scheduled", at: next, task: await arm(tx, next), attempt: null, started: null,
+            anchor: text(message.anchor, 128) ? message.anchor : null });
+        }
         return;
       }
       if (op === "dismiss" && job.status === "review") {
@@ -104,17 +125,22 @@ export async function openJobs(path, changed, now = Date.now) {
         update(job, { anchor: message.anchor });
         return;
       }
-      if (op === "postpone") {
-        checkTime(at, Math.max(now(), job.at));
+      if (op === "postpone" || op === "move") {
+        if (op === "move") checkTiming({ at, zone: message.zone, exact: job.exact }, now());
+        else checkTime(at, Math.max(now(), job.at));
         if (job.status === "scheduled") await tx.signal(job.task, stop, "stop", "postpone");
         const task = await arm(tx, at);
+        if (op === "move") {
+          update(job, { task, at, zone: message.zone, status: "scheduled", anchor: null });
+          return job.revision;
+        }
         update(job, { task, at, status: "scheduled", auto: !job.shipping && message.auto === true,
           anchor: text(message.anchor, 128) ? message.anchor : null });
         return;
       }
       if (job.status === "scheduled" || job.at > now()) throw new Error("Not due");
       if (op === "hold") {
-        update(job, { status: "waiting", auto: false });
+        hold(job);
         return;
       }
       if (op !== "run") throw new Error("Invalid decision");
@@ -125,12 +151,12 @@ export async function openJobs(path, changed, now = Date.now) {
       const busy = jobs.some(j => conflicts(j) && ["running", "review"].includes(j.status));
       const earlier = jobs.some(j => pending(j) && same(job, j) && ordered(j, job) < 0);
       if (busy || earlier) {
-        update(job, { status: "waiting", auto: false });
+        hold(job);
         return { blocked: true };
       }
       for (const other of jobs) {
         if (other.key !== key && pending(other) && other.at <= now() && conflicts(other) && other.status !== "waiting") {
-          update(other, { status: "waiting", auto: false });
+          hold(other);
         }
       }
       const attempt = randomUUID();

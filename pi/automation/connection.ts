@@ -9,7 +9,7 @@ export type Job = {
   prompt: string; at: number; zone: string; exact: boolean; shipping: boolean; commit: string | null;
   dependsOnCodeChanges: boolean; auto: boolean; anchor: string | null;
   status: "scheduled" | "due" | "waiting" | "running" | "finished" | "review" | "cancelled" | "dismissed" | "dispatched";
-  started?: number; agent?: string;
+  started?: number | null; agent?: string; everyMinutes?: number;
 };
 
 export function git(cwd: string, ...args: string[]) {

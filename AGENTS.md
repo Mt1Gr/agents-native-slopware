@@ -6,3 +6,7 @@
 # Pi extension UI
 
 Load [designing-pi-tui](.agents/skills/designing-pi-tui/SKILL.md) before designing, changing or reviewing a Pi extension's terminal UI or interactions.
+
+# Pi Roam
+
+Before working on Pi Roam, read [pi-roam/AGENTS.md](pi-roam/AGENTS.md). Keep Roam-specific resources under `pi-roam/`, even when other agents can use them. Reserve root `skills/` for harness-independent workflows.

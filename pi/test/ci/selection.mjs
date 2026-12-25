@@ -8,7 +8,7 @@ test("Side changes cover both pickers and installation without unrelated deadlin
   assert.equal(web, false);
   assert.deepEqual(new Set(files), new Set(["install", "side/agent", "side/popup", "skill-picker/integration",
     "thread-picker/integration", "ui-prompt/integration", "ui-prompt/queue", "subagents/panel"]));
-  assert.deepEqual(runtimeFiles(files, "compiled"), files.filter(name => name !== "side/agent"));
+  assert.deepEqual(runtimeFiles(files, "bun"), files.filter(name => name !== "side/agent"));
 });
 
 test("task changes reach both UI extensions without making features depend on decorators", () => {
@@ -30,7 +30,7 @@ test("web tests, web production code and mixed Node-only changes have distinct c
   const mixed = select(["pi/test/web/http.test.ts", ".amp/plugins/pi-release.ts", "pi/test/schedule/setup.mjs"]);
   assert.equal(mixed.web, true);
   assert.deepEqual(new Set(mixed.files), new Set(["releases/webhook", "schedule/setup"]));
-  assert.deepEqual(runtimeFiles(mixed.files, "compiled"), []);
+  assert.deepEqual(runtimeFiles(mixed.files, "bun"), []);
   const production = select(["pi/extensions/web/http.ts"]);
   assert.equal(production.web, true);
   assert.deepEqual(new Set(production.files), new Set(["install", "ui-transcript/scenarios"]));

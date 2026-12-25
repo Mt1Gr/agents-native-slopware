@@ -87,6 +87,7 @@ jobs:
       - run: npm test
 
   test:
+    name: ${{ matrix.runtime == 'bun' && 'Bun Pi' || 'Node Pi' }}
     needs: select
     if: needs.select.outputs.runtimes != '[]'
     runs-on: ubuntu-24.04
@@ -112,7 +113,7 @@ jobs:
       - name: Select Pi runtime
         run: |
           version=$(node -p 'require("./pi/package.json").devDependencies["@earendil-works/pi-coding-agent"]')
-          if [[ '${{ matrix.runtime }}' == compiled ]]; then
+          if [[ "$PI_RUNTIME" == bun ]]; then
             curl -fsSL --retry 3 "https://github.com/earendil-works/pi/releases/download/v$version/pi-linux-x64.tar.gz" -o "$RUNNER_TEMP/pi.tar.gz"
             echo "347e2f9f2a33eca08b60587e227ea9262772bf1f344708a9b7fc31f7d2bcb6ba  $RUNNER_TEMP/pi.tar.gz" | sha256sum -c -
             tar xzf "$RUNNER_TEMP/pi.tar.gz" -C "$RUNNER_TEMP"
@@ -127,5 +128,13 @@ jobs:
       - name: Test installation and extensions in the selected CLI
         run: |
           file -L "$(command -v pi)"
-          test "$(pi --version)" = "$PI_TEST_VERSION"
+          if [[ "$PI_RUNTIME" == bun ]]; then
+            test "$(command -v pi)" -ef "$PI_TEST_EXECUTABLE"
+            # Ask the release's own JavaScriptCore without tracing the test suite.
+            version=$(BUN_JSC_dumpOptions=2 pi --version 2>"$RUNNER_TEMP/jsc-options")
+            grep -Ex '[[:space:]]*useJIT=true' "$RUNNER_TEMP/jsc-options"
+          else
+            version=$(pi --version)
+          fi
+          test "$version" = "$PI_TEST_VERSION"
           node pi/test/ci.mjs

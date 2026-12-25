@@ -11,7 +11,7 @@ if (GITHUB_EVENT_NAME === "pull_request" && PR_BASE && PR_HEAD) range = `${PR_BA
 const diff = range && spawnSync("git", ["diff", "--no-renames", "--name-only", "-z", range, "--"], { encoding: "utf8" });
 const paths = diff?.status === 0 ? diff.stdout.split("\0").filter(Boolean) : undefined;
 const { files, web, reason } = select(paths);
-const runtimes = ["node", "compiled"].filter(runtime => runtimeFiles(files, runtime).length);
+const runtimes = ["node", "bun"].filter(runtime => runtimeFiles(files, runtime).length);
 for (const [key, value] of Object.entries({ files, web, runtimes })) {
   appendFileSync(GITHUB_OUTPUT, `${key}=${JSON.stringify(value)}\n`);
 }

@@ -59,5 +59,5 @@ export function select(paths) {
 }
 
 export function runtimeFiles(files, runtime) {
-  return runtime === "compiled" ? files.filter(file => !nodeOnly.has(file)) : files;
+  return runtime === "bun" ? files.filter(file => !nodeOnly.has(file)) : files;
 }

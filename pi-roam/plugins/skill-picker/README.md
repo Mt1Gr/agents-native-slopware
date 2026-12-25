@@ -8,7 +8,7 @@ The picker uses the same skills as `@` in the current location. It grants no acc
 
 Both [Roam bundles](../../README.md#install-the-roam-bundle) install Skill Picker. Disable it in Plugins to keep it off across updates.
 
-For a standalone install instead, an owner can add this folder as a local plugin source for everyone on that Pi. From the repository root with Pi Roam 1.11+ running:
+For a standalone install instead, an owner can add this folder as a local plugin source for everyone on that Pi. From the repository root with Pi Roam 1.10+ running:
 
 ```sh
 pi-roam plugin install "$PWD/pi-roam/plugins/skill-picker"

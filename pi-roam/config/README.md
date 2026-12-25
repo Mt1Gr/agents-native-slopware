@@ -33,7 +33,7 @@ Entries can also be `{ "key": "…", "args": … }` for commands that accept arg
 
 - The installer only adds keys. It skips conflicts in the Pi file, explicit removals for the same command, and full `add` lists. It checks both meanings of `mod` and treats a single key as conflicting with a sequence starting with it. Conflicting defaults invalidate the whole manifest.
 - Other keys and arguments stay intact. Personal overrides still win. The installer skips device-managed files, symlinks, invalid JSON, and JSON with comments or trailing commas. It checks changed files with `pi-roam config check`.
-- Update the installed checkout and rerun the bundle installer to pick up more defaults. Fetching or using the sidebar updater alone does not apply shortcuts. Deleting a default from the manifest does not delete anyone's bindings. To opt out, remove the key from the command's `add` list and put it in `remove` in the Pi file.
+- Click the sidebar update arrow or rerun either bundle command to add missing defaults. Fetching alone does not apply shortcuts. Deleting a default from the manifest does not delete anyone's bindings. To opt out, remove the key from the command's `add` list and put it in `remove` in the Pi file.
 
 ## Writing a recipe
 

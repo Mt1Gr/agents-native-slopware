@@ -39,12 +39,6 @@ if [ "$mode" = all ]; then
 fi
 if [ "$mode" = roam ] || [ "$mode" = all ]; then
   sh "$repo/pi-roam/prepare.sh" "$mode" "${previous:-}"
-  shortcut=$repo/pi-roam/config/install-keybindings.mjs
-  if [ -f "$shortcut" ]; then
-    node "$shortcut"
-  else
-    echo "Skipped keyboard shortcuts: update $repo and rerun the installer" >&2
-  fi
   echo 'Enable Home folder skills in Roam if disabled.'
 else
   # Skills-only runs do not merge. Use the invoking checkout’s helper for older installs.

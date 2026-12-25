@@ -34,6 +34,7 @@ test("Roam copy-paste install delivers lplan and grilling without Pi TUI", (t) =
     "skills/grilling",
     "pi-roam/skills",
     "pi-roam/install.sh",
+    "pi-roam/config",
     "pi-roam/prepare.sh",
     "pi-roam/bundle.json",
     "pi-roam/plugins/slopware-updater",
@@ -58,7 +59,12 @@ test("Roam copy-paste install delivers lplan and grilling without Pi TUI", (t) =
     "-qm",
     "bundle",
   );
-  for (const cmd of ["npm", "pi-roam"]) writeFileSync(join(temp, cmd), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  writeFileSync(join(temp, "npm"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  writeFileSync(join(temp, "pi-roam"), `#!/bin/sh
+case "$*" in
+  'paths --json') printf '{"config":"%s/server"}' "$HOME" ;;
+  'config --json') echo '{"files":[{"name":"keybindings.json","layers":[{"layer":"admin","state":"absent"}],"problems":[]}]}' ;;
+esac\n`, { mode: 0o755 });
   const install = () =>
     execFileSync("sh", ["-s", "roam"], {
       cwd: home,
@@ -67,6 +73,16 @@ test("Roam copy-paste install delivers lplan and grilling without Pi TUI", (t) =
       env: { ...env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.${remote}.insteadOf`, GIT_CONFIG_VALUE_0: url },
     });
   install();
+  const defaults = JSON.parse(readFileSync(join(remote, "pi-roam/config/keybindings.json")));
+  const file = join(home, "server/keybindings.json");
+  assert.deepEqual(JSON.parse(readFileSync(file)), defaults);
+  // Existing installs may only have Ctrl+L. The sidebar consumes stdout as a plugin plan.
+  writeFileSync(file, JSON.stringify({ "pi.providers.change-model": { add: ["ctrl+l"] } }));
+  const plan = execFileSync("sh", ["pi-roam/prepare.sh", "update", "HEAD"], {
+    cwd: join(home, ".local/share/agents-native-slopware"), env, encoding: "utf8", stdio: "pipe",
+  });
+  assert.deepEqual(JSON.parse(readFileSync(file)), defaults);
+  assert.match(plan, /^(?:[a-z-]+ no\n)+$/);
   const skills = join(home, ".config/pi/skills");
   for (const [name, dir] of [
     ["lplan", "pi-roam/skills"],

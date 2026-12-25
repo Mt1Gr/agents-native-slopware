@@ -103,3 +103,9 @@ else
     echo 'Review pending plugin edits before choosing Apply in Plugins. Apply includes unrelated edits.'
   fi
 fi
+shortcut=$repo/pi-roam/config/install-keybindings.mjs
+if [ -f "$shortcut" ]; then
+  node "$shortcut"
+else
+  echo "Skipped keyboard shortcuts: update $repo and rerun the installer" >&2
+fi

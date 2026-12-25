@@ -89,15 +89,25 @@ interface PendingReceipt {
   fromKey: string;
   messageId: string;
   targetSocket: net.Socket;
+  spent?: ReplyGrant | AskEdge;
   scopeId?: string;
   replyTo?: string;
   demoted?: "late_reply";
   timer: NodeJS.Timeout;
 }
 
+interface ReplyGrant {
+  from: string;
+  to: string;
+  hinted: boolean;
+  state: "pending" | "available" | "spent";
+}
+
 interface DeliveryRecord {
   fingerprint: string;
   state: DeliveryState;
+  grant?: ReplyGrant;
+  spentGrant?: boolean;
   demoted?: "late_reply";
   reason?: string;
   code?: string;
@@ -121,8 +131,10 @@ interface ConnectionState {
 }
 
 interface AskEdge {
+  askId: string;
   from: string;
   to: string;
+  state: "available" | "spent";
   scopeId?: string;
   createdAt: number;
 }
@@ -161,6 +173,15 @@ interface MailboxMessage {
   targetScopeId?: string;
   message: Message;
   queuedAt: number;
+}
+
+function refusal(target: SessionInfo, message: Message, reply = false) {
+  if (target.inbox === "replies" && (!reply || message.expectsReply || message.crossMachine)) {
+    return { reason: "Target inbox is replies-only", code: "E_INBOX_REPLIES" };
+  }
+  if (message.delivery && (!target.followUp || message.expectsReply || message.replyTo !== undefined || message.crossMachine)) {
+    return { reason: "Follow-up requires a local ordinary message and a supporting receiver", code: "E_FOLLOW_UP_UNSUPPORTED" };
+  }
 }
 
 function normalizeScopeId(value: unknown): string | undefined {
@@ -491,15 +512,17 @@ class IntercomBroker {
       return;
     }
 
-    if (requiresEndpointAuth && clientMessage.type === "register" && !hasEndpointAuth) {
+    const registering = clientMessage.type === "register" || clientMessage.type === "register_replies";
+    if (requiresEndpointAuth && registering && !hasEndpointAuth) {
       throw new Error("Invalid intercom TCP endpoint credentials");
     }
 
-    if (currentKey === null && clientMessage.type !== "register") {
+    if (currentKey === null && !registering) {
       throw new Error(`Received ${clientMessage.type} before register`);
     }
 
     switch (clientMessage.type) {
+      case "register_replies":
       case "register": {
         if (!isSessionRegistration(clientMessage.session)) {
           throw new Error("Invalid register message");
@@ -560,6 +583,8 @@ class IntercomBroker {
         const info: SessionInfo = {
           id,
           endpointEpoch: randomUUID(),
+          inbox: clientMessage.type === "register_replies" ? "replies" : "open",
+          ...(session.followUp === true ? { followUp: true } : {}),
           ...(session.name !== undefined ? { name: session.name } : {}),
           ...(session.runtimeFallbackAlias !== undefined ? { runtimeFallbackAlias: session.runtimeFallbackAlias } : {}),
           cwd: session.cwd,
@@ -601,7 +626,7 @@ class IntercomBroker {
         writeMessage(socket, {
           type: "registered",
           sessionId: id,
-          features: [EXTENSION_BUS_FEATURE, EXACT_SEND_FEATURE],
+          features: [EXTENSION_BUS_FEATURE, EXACT_SEND_FEATURE, "inbox-v1"],
         });
         this.broadcast({ type: "session_joined", session: info }, key, scopeId);
 
@@ -627,6 +652,18 @@ class IntercomBroker {
             }
           }
         }
+        break;
+      }
+
+      case "set_inbox": {
+        const session = currentKey ? this.sessions.get(currentKey) : undefined;
+        const { inbox, requestId } = clientMessage;
+        if (session?.socket !== socket || (inbox !== "open" && inbox !== "replies") || typeof requestId !== "string") {
+          throw new Error("Invalid set_inbox message");
+        }
+        session.info.inbox = inbox;
+        writeMessage(socket, { type: "inbox_set", inbox, requestId });
+        this.broadcast({ type: "presence_update", session: session.info }, session.key, session.scopeId);
         break;
       }
 
@@ -731,7 +768,8 @@ class IntercomBroker {
         const message = clientMessage.message;
         const messageId = isMessage(message) ? message.id : "unknown";
 
-        if (typeof clientMessage.to !== "string" || !isMessage(message)) {
+        if (typeof clientMessage.to !== "string" || !isMessage(message) || !message.id || message.replyTo === ""
+          || (message.crossMachine && (message.replyTo || message.expectsReply))) {
           this.writeDeliveryFailure(socket, messageId, "Invalid message format", "E_INVALID_MESSAGE");
           break;
         }
@@ -746,7 +784,8 @@ class IntercomBroker {
         const brokerReceivedAt = Date.now();
         this.pruneAskEdges();
         this.pruneMessageReceiptRoutes(brokerReceivedAt);
-        const replyEdge = message.replyTo ? this.askEdges.get(message.replyTo) : undefined;
+        const ask = message.replyTo ? this.askEdges.get(message.replyTo) : undefined;
+        const replyEdge = ask?.state === "available" ? ask : undefined;
 
         const hasTargetId = clientMessage.targetId !== undefined;
         const hasTargetEpoch = clientMessage.targetEpoch !== undefined;
@@ -763,6 +802,7 @@ class IntercomBroker {
         // see disconnected sessions.
         const disconnectedTargets = this.findDisconnectedSessions(clientMessage.to, fromSession.scopeId);
         const disconnectedExact = disconnectedTargets.some((session) => session.info.id === clientMessage.to);
+        let to = clientMessage.to;
         if (hasTargetId && hasTargetEpoch && !disconnectedExact) {
           const targetId = clientMessage.targetId as string;
           const targetEpoch = clientMessage.targetEpoch as string;
@@ -781,28 +821,36 @@ class IntercomBroker {
             this.writeDeliveryFailure(socket, message.id, "Target endpoint changed before delivery", "E_TARGET_REBOUND", true);
             break;
           }
-          clientMessage.to = targetId;
+          to = targetId;
         }
 
-        const targets = disconnectedExact ? [] : this.findSessions(clientMessage.to, fromSession.scopeId);
+        const targets = disconnectedExact ? [] : this.findSessions(to, fromSession.scopeId);
         if (targets.length === 1) {
           const target = targets[0];
           const fingerprint = messageDeliveryFingerprint(message, target.info.id);
           if (this.replayOrReject(socket, currentKey, message.id, fingerprint)) {
             break;
           }
-          if (message.replyTo && !replyEdge && !this.demoteLateReply(message, currentKey, target.key)) {
+          const original = message.replyTo ? this.deliveryRecords.get(this.deliveryRecordKey(target.key, message.replyTo))?.grant : undefined;
+          const grant = original?.to === currentKey && original.state === "available" && (original.hinted || target.info.inbox === "replies") ? original : undefined;
+          const denied = refusal(target.info, message, Boolean(replyEdge || grant));
+          if (denied) {
+            this.writeDeliveryFailure(socket, message.id, denied.reason, denied.code);
+            break;
+          }
+          if (message.replyTo && !replyEdge && !grant && !this.demoteLateReply(message, currentKey, target.key)) {
             this.writeDeliveryFailure(socket, message.id, "Reply target does not match a pending ask", "E_REPLY_TARGET");
             break;
           }
           if (message.supersedes) {
-            const supersededRoute = this.messageReceiptRoutes.get(message.supersedes);
+            const supersededRoute = this.deliveryRecords.get(this.deliveryRecordKey(currentKey, message.supersedes))?.grant
+              ?? this.messageReceiptRoutes.get(message.supersedes);
             if (!supersededRoute || supersededRoute.from !== currentKey || supersededRoute.to !== target.key) {
               this.writeDeliveryFailure(socket, message.id, "Supersede target does not match a previous message from this sender to this receiver", "E_SUPERSEDE_TARGET");
               break;
             }
           }
-          if (replyEdge && (replyEdge.to !== currentKey || replyEdge.from !== target.key)) {
+          if (!grant && replyEdge && (replyEdge.to !== currentKey || replyEdge.from !== target.key)) {
             this.writeDeliveryFailure(socket, message.id, "Reply target does not match the pending ask", "E_REPLY_TARGET");
             break;
           }
@@ -814,8 +862,10 @@ class IntercomBroker {
             }
             this.writePendingAskRecord(message, fromSession, target.info, brokerReceivedAt);
             this.askEdges.set(message.id, {
+              askId: message.id,
               from: currentKey,
               to: target.key,
+              state: "available",
               ...(fromSession.scopeId ? { scopeId: fromSession.scopeId } : {}),
               createdAt: brokerReceivedAt,
             });
@@ -838,6 +888,7 @@ class IntercomBroker {
               control,
             });
             this.updateDeliveryRecord(currentKey, message.supersedes, "failed", `Superseded by ${message.id}`, "E_DELIVERY_SUPERSEDED");
+            if (this.askEdges.get(message.supersedes)?.from === currentKey) this.releaseReplyEdge(message.supersedes, fromSession.scopeId);
           }
           this.messageReceiptRoutes.set(message.id, { from: currentKey, to: target.key, ...(message.expectsReply ? { expectsReply: true } : {}), createdAt: brokerReceivedAt });
           writeMessage(target.socket, {
@@ -845,7 +896,7 @@ class IntercomBroker {
             from: fromSession.info,
             message: deliveredMessage,
           });
-          this.completeSocketDelivery(socket, currentKey, fromSession.scopeId, target, message, fingerprint);
+          this.completeSocketDelivery(socket, currentKey, fromSession.scopeId, target, message, fingerprint, grant ?? replyEdge);
           break;
         }
 
@@ -879,6 +930,11 @@ class IntercomBroker {
             break;
           }
           const liveMailboxTarget = this.findUniqueLiveSessionForDisconnectedSession(disconnectedTarget, currentKey);
+          const denied = refusal(target, message, Boolean(replyEdge)) || (liveMailboxTarget && refusal(liveMailboxTarget.info, message));
+          if (denied) {
+            this.writeDeliveryFailure(socket, message.id, denied.reason, denied.code);
+            break;
+          }
           if (liveMailboxTarget) {
             const deliveredMessage: Message = {
               ...message,
@@ -891,7 +947,7 @@ class IntercomBroker {
               from: fromSession.info,
               message: deliveredMessage,
             });
-            this.completeSocketDelivery(socket, currentKey, fromSession.scopeId, liveMailboxTarget, message, fingerprint);
+            this.completeSocketDelivery(socket, currentKey, fromSession.scopeId, liveMailboxTarget, message, fingerprint, replyEdge);
             break;
           }
           this.queueMailboxMessage(fromSession, disconnectedTarget, message, brokerReceivedAt);
@@ -918,15 +974,24 @@ class IntercomBroker {
           throw new Error("Invalid message_receipt message");
         }
         this.pruneMessageReceiptRoutes();
-        const route = this.messageReceiptRoutes.get(clientMessage.receipt.messageId);
+        const { messageId, status, detail } = clientMessage.receipt;
+        const route = this.messageReceiptRoutes.get(messageId);
         const receiver = this.sessions.get(currentKey);
-        const sender = route ? this.sessions.get(route.from) : undefined;
-        if (route?.to === currentKey && receiver?.socket === socket && RECEIPT_PROOF_STATUSES.has(clientMessage.receipt.status)) {
-          this.confirmPendingReceipt(this.deliveryRecordKey(route.from, clientMessage.receipt.messageId), socket);
-        } else if (route?.to === currentKey && receiver?.socket === socket && clientMessage.receipt.status === "expired") {
-          this.rejectPendingReceipt(this.deliveryRecordKey(route.from, clientMessage.receipt.messageId), socket, clientMessage.receipt.detail ?? "Receiver refused the message");
+        if (route?.to !== currentKey || receiver?.socket !== socket) break;
+        const key = this.deliveryRecordKey(route.from, messageId);
+        const record = this.deliveryRecords.get(key);
+        if (RECEIPT_PROOF_STATUSES.has(status)) {
+          if (record?.grant?.state === "pending" && record.grant.to === currentKey) {
+            record.grant.state = "available";
+            record.state = "socket_delivered";
+          }
+          this.confirmPendingReceipt(key, socket);
+        } else if (status === "expired" || status === "cancelled" || status === "superseded") {
+          if (record) delete record.grant;
+          if (status === "expired") this.rejectPendingReceipt(key, socket, detail ?? "Receiver refused the message");
         }
-        if (route?.to === currentKey && receiver?.socket === socket && sender) {
+        const sender = this.sessions.get(route.from);
+        if (sender) {
           writeMessage(sender.socket, {
             type: "message_receipt",
             from: receiver.info,
@@ -958,7 +1023,8 @@ class IntercomBroker {
           writeMessage(socket, { type: "delivered", messageId: clientMessage.messageId });
           break;
         }
-        const route = this.messageReceiptRoutes.get(clientMessage.messageId);
+        const route = this.deliveryRecords.get(this.deliveryRecordKey(currentKey, clientMessage.messageId))?.grant
+          ?? this.messageReceiptRoutes.get(clientMessage.messageId);
         const receiver = route ? this.sessions.get(route.to) : undefined;
         if (route?.from !== currentKey || sender?.socket !== socket || !receiver) {
           writeMessage(socket, {
@@ -1188,15 +1254,30 @@ class IntercomBroker {
     return true;
   }
 
+  // Keep grants on the bounded replay record, keyed by scoped origin and original ID.
+  // A promised receipt must prove placement, including on a mailbox flush.
+  private grantReply(from: string, target: ConnectedSession, message: Message, inbox = this.sessions.get(from)?.info.inbox): void {
+    if (message.expectsReply || message.replyTo || message.lateReplyTo || message.crossMachine || from === target.key) return;
+    const record = this.deliveryRecords.get(this.deliveryRecordKey(from, message.id));
+    if (record && this.sessions.has(from)) {
+      record.grant = { from, to: target.key, hinted: inbox === "replies", state: target.acknowledgesReceipts ? "pending" : "available" };
+    }
+  }
+
   // A receiver that promised receipts must confirm before the sender hears "delivered":
   // a socket whose process died still accepts writes.
-  private completeSocketDelivery(senderSocket: net.Socket, fromKey: string, scopeId: string | undefined, target: ConnectedSession, message: Message, fingerprint: string): void {
+  private completeSocketDelivery(senderSocket: net.Socket, fromKey: string, scopeId: string | undefined, target: ConnectedSession, message: Message, fingerprint: string, spent?: ReplyGrant | AskEdge): void {
     const key = this.deliveryRecordKey(fromKey, message.id);
     const demoted = message.lateReplyTo ? "late_reply" : undefined;
+    // Socket writes and this reservation run synchronously in the same broker turn.
+    if (spent) spent.state = "spent";
     this.recordDelivery(fromKey, message.id, fingerprint, target.acknowledgesReceipts ? "unknown" : "socket_delivered");
+    if (spent) this.deliveryRecords.get(key)!.spentGrant = true;
+    this.grantReply(fromKey, target, message);
     if (demoted) this.deliveryRecords.get(key)!.demoted = demoted;
+    const replyTo = spent && "askId" in spent ? spent.askId : undefined;
     if (!target.acknowledgesReceipts) {
-      this.releaseReplyEdge(message.replyTo, scopeId);
+      this.releaseReplyEdge(replyTo, scopeId);
       this.writeDeliverySuccess(senderSocket, message.id, "socket_delivered", demoted);
       return;
     }
@@ -1210,7 +1291,7 @@ class IntercomBroker {
       messageId: message.id,
       targetSocket: target.socket,
       ...(scopeId ? { scopeId } : {}),
-      ...(message.replyTo ? { replyTo: message.replyTo } : {}),
+      spent, replyTo,
       ...(demoted ? { demoted } : {}),
       timer,
     });
@@ -1225,7 +1306,7 @@ class IntercomBroker {
     if (this.deliveryRecords.get(key)?.state === "unknown") {
       this.updateDeliveryRecord(pending.fromKey, pending.messageId, "socket_delivered");
     }
-    // Release the answered ask only now, so a retry of an unconfirmed reply still matches it.
+    // A definite refusal can reopen the reserved ask until this confirmation.
     this.releaseReplyEdge(pending.replyTo, pending.scopeId);
     if (pending.senderSocket.writable) this.writeDeliverySuccess(pending.senderSocket, pending.messageId, "socket_delivered", pending.demoted);
   }
@@ -1237,9 +1318,11 @@ class IntercomBroker {
     clearTimeout(pending.timer);
     this.pendingReceipts.delete(key);
     if (this.deliveryRecords.get(key)?.state === "unknown") {
+      // An invalidated grant is no longer referenced by its original record.
+      if (pending.spent) pending.spent.state = "available";
       this.updateDeliveryRecord(pending.fromKey, pending.messageId, "failed", reason, "E_RECEIVER_REFUSED");
     }
-    this.releaseReplyEdge(pending.messageId, pending.scopeId);
+    if (this.askEdges.get(pending.messageId)?.from === pending.fromKey) this.releaseReplyEdge(pending.messageId, pending.scopeId);
     if (pending.senderSocket.writable) this.writeDeliveryFailure(pending.senderSocket, pending.messageId, reason, "E_RECEIVER_REFUSED");
   }
 
@@ -1250,8 +1333,13 @@ class IntercomBroker {
     this.pendingReceipts.delete(key);
     // An unconfirmed ask keeps its edge, so a receiver that was only slow can still
     // reply. pruneAskEdges expires it after the ask timeout if no reply comes.
+    const record = this.deliveryRecords.get(key);
+    if (pending.spent && record?.state === "unknown") {
+      record.reason = reason;
+      record.code = code;
+    }
     if (pending.senderSocket.writable) {
-      writeMessage(pending.senderSocket, { type: "delivery_failed", messageId: pending.messageId, reason, delivery: "unknown", code, retryable: true, outcomeKnown: false });
+      writeMessage(pending.senderSocket, { type: "delivery_failed", messageId: pending.messageId, reason, delivery: "unknown", code, retryable: !pending.spent, outcomeKnown: false });
     }
   }
 
@@ -1284,6 +1372,10 @@ class IntercomBroker {
         pending.senderSocket = socket;
         return true;
       }
+      if (record.spentGrant) {
+        writeMessage(socket, { type: "delivery_failed", messageId, reason: record.reason, delivery: "unknown", code: record.code, retryable: false, outcomeKnown: false });
+        return true;
+      }
       // Receivers drop duplicate message ids, so a retry of an unconfirmed delivery is safe.
       this.deliveryRecords.delete(key);
       return false;
@@ -1301,10 +1393,10 @@ class IntercomBroker {
 
   private recordDelivery(fromSessionId: string, messageId: string, fingerprint: string, state: DeliveryState, reason?: string, code?: string, retryable = false): void {
     this.pruneDeliveryRecords();
-    while (this.deliveryRecords.size >= MAX_DELIVERY_RECORDS) {
-      const oldest = this.deliveryRecords.keys().next().value;
-      if (oldest === undefined) break;
-      this.deliveryRecords.delete(oldest);
+    // Queued records (at most MAX_MAILBOX_MESSAGES) must still own their IDs at flush.
+    for (const [key, record] of this.deliveryRecords) {
+      if (this.deliveryRecords.size < MAX_DELIVERY_RECORDS) break;
+      if (record.state !== "queued") this.deliveryRecords.delete(key);
     }
     this.deliveryRecords.set(this.deliveryRecordKey(fromSessionId, messageId), {
       fingerprint,
@@ -1318,6 +1410,7 @@ class IntercomBroker {
 
   private pruneDeliveryRecords(now = Date.now()): void {
     for (const [key, record] of this.deliveryRecords) {
+      if (record.grant || record.spentGrant || record.state === "queued") continue;
       if (now - record.createdAt > DELIVERY_RECORD_RETENTION_MS) this.deliveryRecords.delete(key);
     }
   }
@@ -1326,6 +1419,7 @@ class IntercomBroker {
     const record = this.deliveryRecords.get(this.deliveryRecordKey(fromSessionId, messageId));
     if (!record) return;
     record.state = state;
+    if (state === "failed") delete record.grant;
     record.reason = reason;
     record.code = code;
     record.retryable = false;
@@ -1360,6 +1454,14 @@ class IntercomBroker {
         index += 1;
         continue;
       }
+      // Only a broker-validated ask reply can be queued with replyTo. It cannot
+      // authorize delivery to a different session sharing the mailbox name.
+      const denied = refusal(session.info, entry.message, matchesId && Boolean(entry.message.replyTo));
+      if (denied) {
+        this.mailboxMessages.splice(index, 1);
+        this.updateDeliveryRecord(entry.fromKey, entry.message.id, "failed", denied.reason, denied.code);
+        continue;
+      }
       // The only bulk write to one socket: pace it so a large mailbox cannot trip writeMessage's queue cap.
       if (session.socket.writableLength >= MAX_FRAME_BYTES) {
         session.socket.once("drain", () => {
@@ -1385,9 +1487,10 @@ class IntercomBroker {
       this.messageReceiptRoutes.set(entry.message.id, {
         from: entry.fromKey,
         to: session.key,
-        createdAt: entry.message.brokerReceivedAt ?? entry.queuedAt,
+        createdAt: now,
       });
       this.updateDeliveryRecord(entry.fromKey, entry.message.id, "socket_delivered");
+      this.grantReply(entry.fromKey, session, entry.message, entry.from.inbox);
     }
   }
 
@@ -1465,6 +1568,9 @@ class IntercomBroker {
   }
 
   private clearMessageReceiptRoutesForSession(sessionKey: string): void {
+    for (const record of this.deliveryRecords.values()) {
+      if (record.grant?.from === sessionKey || record.grant?.to === sessionKey) delete record.grant;
+    }
     for (const [messageId, route] of this.messageReceiptRoutes) {
       if (route.from === sessionKey || route.to === sessionKey) {
         this.messageReceiptRoutes.delete(messageId);

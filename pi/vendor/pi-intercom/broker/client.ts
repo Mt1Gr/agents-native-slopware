@@ -26,6 +26,7 @@ interface SendOptions {
   replyTo?: string;
   expectsReply?: boolean;
   noWake?: boolean;
+  delivery?: "follow-up";
   messageId?: string;
   supersedes?: string;
   retryOf?: string;
@@ -79,7 +80,7 @@ export class IntercomClient extends EventEmitter {
   private _sessionId: string | null = null;
   private _features = new Set<string>();
   private pendingSends = new Map<string, { resolve: (r: SendResult) => void; reject: (e: Error) => void }>();
-  private pendingLists = new Map<string, { resolve: (sessions: SessionInfo[]) => void; reject: (e: Error) => void }>();
+  private pendingRequests = new Map<string, { resolve: (value: SessionInfo[] | string) => void; reject: (e: Error) => void }>();
   private nextSenderSequence = 1;
   private disconnecting = false;
   private disconnectError: Error | null = null;
@@ -91,10 +92,10 @@ export class IntercomClient extends EventEmitter {
       pending.reject(error);
     }
     this.pendingSends.clear();
-    for (const pending of this.pendingLists.values()) {
+    for (const pending of this.pendingRequests.values()) {
       pending.reject(error);
     }
-    this.pendingLists.clear();
+    this.pendingRequests.clear();
   }
 
   get sessionId(): string | null {
@@ -241,7 +242,7 @@ export class IntercomClient extends EventEmitter {
           this.emit("disconnected", disconnectError);
         }
         if (wasConnecting) {
-          reject(new Error("Connection closed before registration"));
+          reject(new Error(session.inbox === "replies" ? "Cannot register replies-only inbox. Upgrade the Intercom broker and reload." : "Connection closed before registration"));
         }
       };
 
@@ -274,9 +275,7 @@ export class IntercomClient extends EventEmitter {
         socket.destroy();
       };
 
-      const reader = createMessageReader((msg) => {
-        this.handleBrokerMessage(msg);
-      }, onReaderError);
+      const reader = createMessageReader(msg => this.handleBrokerMessage(msg, session.inbox), onReaderError);
       
       const cleanupConnectionAttempt = () => {
         this.off("_registered", onRegistered);
@@ -300,7 +299,8 @@ export class IntercomClient extends EventEmitter {
       try {
         const scopeId = getIntercomScopeId();
         writeMessage(socket, {
-          type: "register",
+          // Old brokers ignore unknown fields but reject an unknown registration verb.
+          type: session.inbox === "replies" ? "register_replies" : "register",
           session: { ...session, livenessIntervalMs: getLivenessIntervalMs() },
           ...(sessionId ? { sessionId } : {}),
           ...(scopeId ? { scopeId } : {}),
@@ -318,7 +318,7 @@ export class IntercomClient extends EventEmitter {
     });
   }
 
-  private handleBrokerMessage(msg: unknown): void {
+  private handleBrokerMessage(msg: unknown, inbox?: SessionRegistration["inbox"]): void {
     if (typeof msg !== "object" || msg === null || !("type" in msg) || typeof msg.type !== "string") {
       throw new Error("Invalid broker message");
     }
@@ -346,8 +346,9 @@ export class IntercomClient extends EventEmitter {
           throw new Error("Invalid registered features");
         }
 
-        this._sessionId = brokerMessage.sessionId;
         this._features = new Set((brokerMessage.features as string[] | undefined) ?? []);
+        if (inbox === "replies" && !this.supportsFeature("inbox-v1")) throw new Error("Upgrade the Intercom broker for replies-only inboxes");
+        this._sessionId = brokerMessage.sessionId;
         const registered: BrokerMessage = {
           type: "registered",
           sessionId: brokerMessage.sessionId,
@@ -358,20 +359,15 @@ export class IntercomClient extends EventEmitter {
         break;
       }
 
+      case "inbox_set":
       case "sessions": {
-        const { requestId, sessions } = brokerMessage;
-        if (typeof requestId !== "string" || !Array.isArray(sessions) || !sessions.every(isSessionInfo)) {
-          throw new Error("Invalid sessions message");
+        const { requestId, sessions, inbox, type } = brokerMessage;
+        if (typeof requestId !== "string" || (type === "sessions"
+          ? !Array.isArray(sessions) || !sessions.every(isSessionInfo)
+          : inbox !== "open" && inbox !== "replies")) {
+          throw new Error(`Invalid ${type} message`);
         }
-
-        const pending = this.pendingLists.get(requestId);
-        if (!pending) {
-          // Late list responses can still arrive after the caller has already timed out.
-          return;
-        }
-
-        this.pendingLists.delete(requestId);
-        pending.resolve(sessions);
+        this.pendingRequests.get(requestId)?.resolve((type === "sessions" ? sessions : inbox) as SessionInfo[] | string);
         break;
       }
 
@@ -601,48 +597,43 @@ export class IntercomClient extends EventEmitter {
     writeMessage(socket, { type: "extension_capabilities_update", extensions: extensions ?? [] });
   }
 
-  listSessions(options: { timeoutMs?: number } = {}): Promise<SessionInfo[]> {
-    let socket: net.Socket;
+  private async request(message: {type: "list"} | {type: "set_inbox"; inbox: "open" | "replies"}, timeoutMs = 5000) {
+    const socket = this.requireActiveSocket();
+    const requestId = randomUUID();
+    let timer: NodeJS.Timeout | undefined;
     try {
-      socket = this.requireActiveSocket();
-    } catch (error) {
-      return Promise.reject(toError(error));
+      return await new Promise<SessionInfo[] | string>((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(message.type === "list" ? "List sessions timeout" : "Inbox update unconfirmed")), timeoutMs);
+        this.pendingRequests.set(requestId, { resolve, reject });
+        writeMessage(socket, { ...message, requestId });
+      });
+    } finally {
+      clearTimeout(timer);
+      this.pendingRequests.delete(requestId);
     }
-    
-    return new Promise((resolve, reject) => {
-      const requestId = randomUUID();
-      const wrappedResolve = (sessions: SessionInfo[]) => {
-        clearTimeout(timeout);
-        resolve(sessions);
-      };
-      const wrappedReject = (error: Error) => {
-        clearTimeout(timeout);
-        reject(error);
-      };
-      const timeout = setTimeout(() => {
-        if (this.pendingLists.has(requestId)) {
-          this.pendingLists.delete(requestId);
-          wrappedReject(new Error("List sessions timeout"));
-        }
-      }, options.timeoutMs ?? 5000);
-      this.pendingLists.set(requestId, { resolve: wrappedResolve, reject: wrappedReject });
-      try {
-        writeMessage(socket, { type: "list", requestId });
-      } catch (error) {
-        clearTimeout(timeout);
-        this.pendingLists.delete(requestId);
-        reject(toError(error));
-      }
-    });
+  }
+
+  async listSessions(options: { timeoutMs?: number } = {}): Promise<SessionInfo[]> {
+    const sessions = await this.request({type: "list"}, options.timeoutMs);
+    if (!Array.isArray(sessions)) throw new Error("Expected session list");
+    return sessions;
+  }
+
+  async setInbox(inbox: "open" | "replies"): Promise<void> {
+    const socket = this.requireActiveSocket();
+    if (!this.supportsFeature("inbox-v1")) throw new Error("Upgrade the Intercom broker to change inbox policy");
+    try {
+      if (await this.request({type: "set_inbox", inbox}) !== inbox) throw new Error("Inbox update unconfirmed");
+    } catch (error) {
+      // The broker might have applied the change. Re-register with the confirmed policy.
+      socket.destroy();
+      throw error;
+    }
   }
 
   async send(to: string, options: SendOptions): Promise<SendResult> {
-    let socket: net.Socket;
-    try {
-      socket = this.requireActiveSocket();
-    } catch (error) {
-      throw toError(error);
-    }
+    const socket = this.requireActiveSocket();
+    if (options.delivery && !this.supportsFeature("inbox-v1")) throw new Error("Upgrade the Intercom broker for follow-up delivery");
     
     const messageId = options.messageId ?? randomUUID();
     const message: Message = {
@@ -654,6 +645,7 @@ export class IntercomClient extends EventEmitter {
       replyTo: options.replyTo,
       expectsReply: options.expectsReply,
       noWake: options.noWake,
+      delivery: options.delivery,
       provenance: options.provenance,
       crossMachine: options.crossMachine,
       content: {

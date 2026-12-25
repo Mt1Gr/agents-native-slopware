@@ -156,6 +156,7 @@ export function isMessage(value: unknown): value is Message {
   if (value.noWake !== undefined && typeof value.noWake !== "boolean") {
     return false;
   }
+  if (value.delivery !== undefined && value.delivery !== "follow-up") return false;
 
   if (value.provenance !== undefined && !isMessageProvenance(value.provenance)) {
     return false;
@@ -181,6 +182,7 @@ export function messageDeliveryFingerprint(message: Message, targetId: string): 
     replyTo: message.replyTo,
     expectsReply: message.expectsReply,
     noWake: message.noWake,
+    delivery: message.delivery,
     supersedes: message.supersedes,
     retryOf: message.retryOf,
     provenance: message.provenance,
@@ -188,8 +190,13 @@ export function messageDeliveryFingerprint(message: Message, targetId: string): 
   });
 }
 
+function validMessaging(value: Record<string, unknown>) {
+  return (value.inbox === undefined || value.inbox === "open" || value.inbox === "replies")
+    && (value.followUp === undefined || typeof value.followUp === "boolean");
+}
+
 export function isSessionInfo(value: unknown): value is SessionInfo {
-  if (!isRecord(value)) {
+  if (!isRecord(value) || !validMessaging(value)) {
     return false;
   }
 
@@ -251,7 +258,7 @@ export function isSessionId(value: unknown): value is string {
 }
 
 export function isSessionRegistration(value: unknown): value is SessionRegistration {
-  if (!isRecord(value)) {
+  if (!isRecord(value) || !validMessaging(value)) {
     return false;
   }
 

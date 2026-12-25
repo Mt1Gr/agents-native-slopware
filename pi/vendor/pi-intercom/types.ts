@@ -33,6 +33,8 @@ export type HerdrLocation =
 
 export interface SessionInfo {
   id: string;
+  inbox?: "open" | "replies";
+  followUp?: boolean;
   /** Broker-owned lifetime of this live endpoint. */
   endpointEpoch?: string;
   name?: string;
@@ -101,6 +103,7 @@ export interface Message {
   expectsReply?: boolean;
   /** Sender asked that this message not start a turn in an idle receiver. */
   noWake?: boolean;
+  delivery?: "follow-up";
   provenance?: MessageProvenance;
   crossMachine?: CrossMachineProvenance;
   content: {
@@ -159,7 +162,8 @@ export type SessionRegistration = Omit<SessionInfo, "id" | "endpointEpoch" | "pe
 };
 
 export type ClientMessage =
-  | { type: "register"; session: SessionRegistration; sessionId?: string; stateId?: string; scopeId?: string }
+  | { type: "register" | "register_replies"; session: SessionRegistration; sessionId?: string; stateId?: string; scopeId?: string }
+  | { type: "set_inbox"; requestId: string; inbox: "open" | "replies" }
   | { type: "unregister" }
   | { type: "extension_capabilities_update"; extensions: ExtensionCapability[] }
   | { type: "list"; requestId: string }
@@ -186,6 +190,7 @@ export type ClientMessage =
 
 export type BrokerMessage =
   | { type: "registered"; sessionId: string; features?: string[] }
+  | { type: "inbox_set"; requestId: string; inbox: "open" | "replies" }
   | { type: "sessions"; requestId: string; sessions: SessionInfo[] }
   | { type: "message"; from: SessionInfo; message: Message }
   | { type: "presence_update"; session: SessionInfo }

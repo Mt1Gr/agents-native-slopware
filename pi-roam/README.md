@@ -2,26 +2,28 @@
 
 Opinionated additions to stock Pi Roam. Pick what helps your workflow and leave the rest. Each addition should explain what it changes, why it helps, and how to undo it without resetting unrelated settings.
 
-## Install the configuration skill
+## Install the shared and Roam skills
 
-From the repository root, with Git and a running systemd user manager:
+From the repository root, with Git, Node.js 22.19+, npm, and a running systemd user manager for the optional timer:
 
 ```sh
 ./pi-roam/install.sh --daily-fetch
 ```
 
-This clones GitHub's `main` into `~/.local/share/agents-native-slopware` separately from your development checkout and links only `pi-roam-config` into `~/.config/pi/skills/`. Enable Home folder skills in Roam. No recipes are applied. Omit `--daily-fetch` to install without scheduling a timer.
+This clones GitHub's `main` into `~/.local/share/agents-native-slopware` separately from your development checkout, installs locked browser dependencies without lifecycle scripts, and links `pi-roam-config` and the [shared skills](../skills/) into `~/.config/pi/skills/`. Enable Home folder skills in Roam. Existing unrelated skills stay untouched. A conflicting name stops installation. No recipes are applied. Omit `--daily-fetch` to install without scheduling a timer.
 
 The `pi-roam-slopware-fetch.timer` user timer fetches daily without merging. Review and apply fetched changes when ready:
 
 ```sh
 cd ~/.local/share/agents-native-slopware
-git diff HEAD origin/main -- pi-roam/
+git diff HEAD origin/main -- pi-roam/ skills/ package-lock.json
 # After reviewing:
 git merge --ff-only origin/main
 ```
 
-To stop automatic fetching, run `systemctl --user disable --now pi-roam-slopware-fetch.timer`. To remove the skill, unlink `~/.config/pi/skills/pi-roam-config` after verifying it points to that checkout. This leaves the clone and disabled unit files in place.
+Existing links follow the updated files. Rerun the installer after merging new skill directories or browser dependency changes.
+
+To stop automatic fetching, run `systemctl --user disable --now pi-roam-slopware-fetch.timer`. To uninstall, remove only symlinks in `~/.config/pi/skills/` pointing into that checkout. This leaves the clone and disabled unit files in place.
 
 ## Start with the configuration skill
 

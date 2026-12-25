@@ -107,7 +107,7 @@ test("renderer-less diagnostics retain Pi's collapsed limits and full multiline 
   assert.doesNotMatch(await s.see(/3 more lines/),/sample 12/);
 });
 
-test("direct browser and other extension results collapse by tool and expand independently", async t => {
+test("successful extension calls share a summary and a failed call stays visible", async t => {
   const extensions = [preview, resolve(import.meta.dirname,"../../extensions/browser/index.ts"), resolve(import.meta.dirname,"fixture.ts")];
   const s = await session(t,{fullscreen:true,settings:{extensions,codemode:{mode:"on"}}});
   s.request.call("browser",{args:["--version"]});
@@ -121,7 +121,7 @@ test("direct browser and other extension results collapse by tool and expand ind
   next.call("lint_project",{fail:true});
   (await s.pi.tool()).say("Finished checking.");
   const closed = await s.see(/Finished checking\./,"extensions-closed");
-  assert.match(closed,/┌─ ▸ browser × 2\n +├─ ▸ 1 failed · lint_project × 2/);
+  assert.match(closed,/▸ browser × 2 · lint_project × 1\n ▸ ✗ lint_project/);
   assert.doesNotMatch(closed,/playwright-cli|result from lint_project|evaluation failed/i);
   const saved = s.entries();
   s.tm("new-window","pi","--model","fixture/fake","--session",s.pi.id);
@@ -180,22 +180,24 @@ test("mixed history branches in order across web, ranged reads and review, keepi
   s.tm("new-window","pi","--model","fixture/fake","--session",history.getSessionId());
   s.resize(96);
   const closed = await s.see(/▸ Wrote 2 files/,"mixed-history");
-  assert.deepEqual(closed.match(/[┌├]─ ▸ .*|✗ .*/g),[
-    "┌─ ▸ 1 command", "├─ ▸ read scripts/check.sh:2-2", "├─ ▸ 1 command",
-    "├─ ▸ 3 results · exa · connector docs", "├─ ▸ Excerpt 10/50 · Connector guide",
-    "├─ ▸ Wrote issue.py", "├─ ▸ Started review-provision · fixture/fake", "├─ ▸ read record_edit.py:918-919",
-    "├─ ▸ Wrote run.py", "├─ ▸ Tasks · review-provision completed", "├─ ▸ docs/lookup_deployment_instructions",
-    "├─ ▸ grep deployment_status in src/integrations",
-    "✗ failed · deploy", "┌─ ▸ Wrote 2 files",
+  assert.deepEqual(closed.match(/▸ .*|✗ .*/g),[
+    "▸ 2 writes · 2 reads · 2 commands · 2 searches · 1 page · docs × 1 · 1 task",
+    "✗ failed · deploy", "▸ Wrote 2 files",
   ]);
+  s.click(/▸ 2 writes/);
+  await s.see(/▸ 3 results · exa · connector docs\n   ▸ Excerpt 10\/50 · Connector guide/);
+  s.click(/▸ Excerpt/);
+  assert.doesNotMatch(await s.see(/output-4/),/output-3/);
+  s.click(/▾ Excerpt/);
+  await s.see(/▸ Excerpt/);
   s.click(/▸ read record_edit/);
   const expanded = await s.see(/output-7/,"mixed-read");
   assert.doesNotMatch(expanded,/output-1\b/);
   assert.equal(expanded.match(/read record_edit\.py:918-919/g).length,1);
   s.resize(36);
-  const narrow = await s.see(/│    src\/integrations/,"mixed-narrow");
-  assert.match(narrow.replaceAll("\n   │    ",""),/▸ docs\/lookup_deployment_instructions/);
-  assert.match(narrow,/Wrote issue\.py[\s\S]*output-7[\s\S]*Wrote run\.py/);
+  const narrow = await s.see(/     src\/integrations/,"mixed-narrow");
+  assert.match(narrow.replaceAll("\n     ",""),/▸ docs\/lookup_deployment_instructions/);
+  assert.match(narrow,/write issue\.py[\s\S]*output-7[\s\S]*write run\.py/);
   assert.match(narrow,/✗ failed · deploy/);
   s.resize(96,160);
   await s.see(/^─{96}$/m);
@@ -205,7 +207,7 @@ test("mixed history branches in order across web, ranged reads and review, keepi
   assert.equal(all.match(/task_status \{"action":"list"\}/g)?.length,2);
   s.press("C-o");
   const again = await s.see(/Tool output: collapsed/);
-  assert.deepEqual(again.match(/[┌├]─ ▸ .*|✗ .*/g),closed.match(/[┌├]─ ▸ .*|✗ .*/g));
+  assert.deepEqual(again.match(/▸ .*|✗ .*/g),closed.match(/▸ .*|✗ .*/g));
 });
 
 test("a narrow summary keeps a running child visible and counts path aliases once", async t => {
@@ -223,14 +225,14 @@ test("a narrow summary keeps a running child visible and counts path aliases onc
   started.call("task_status",{action:"list"});
   const running = await s.pi.tool();
   const wide = await s.see(/review-provision running/,"running-wide");
-  assert.match(wide,/▸ Wrote review_report\.json\n   ├─ ▸ review-provision running/);
+  assert.match(wide,/▸ Wrote review_report\.json · review-provision running/);
   s.resize(36);
   const narrow = await s.see(/^Tasks 1 active {13}↓ inspect$/m,"running-narrow");
-  assert.match(narrow,/▸ Wrote review_report\.json\n   ├─ ▸ review-provision running/);
+  assert.match(narrow,/▸ 1 running · Wrote 1 file/);
   review.say("Reviewed.");
   running.call("task_status",{action:"wait-all",ids:[JSON.parse(started.input).id]});
   (await s.pi.tool()).say("Review finished.");
-  assert.match(await s.see(/Review finished/),/▸ Wrote review_report\.json\n/);
+  assert.match(await s.see(/Review finished/),/▸ Wrote 1 file · 1 task/);
 });
 
 test("a task wake opens independently of global expansion", async t => {
@@ -272,14 +274,13 @@ test("wrapped branches keep the sender between commands and the next reply flush
   history.appendMessage(assistant);
   s.tm("new-window","pi","--model","fixture/fake","--session",history.getSessionId());
   s.resize(96);
-  const wide = /┌─ ▸ 1 command\n   ├─ ▸ Message from Check deployment status for 東京 and Warsaw\n   ├─ ▸ 1 command\n   ├─ ▸ Wrote deployment-results-for-tokyo-and-warsaw.txt\n Checked the results/;
+  const wide = /▸ 1 command\n ▸ Message from Check deployment status for 東京 and Warsaw\n ▸ 1 write · 1 command\n Checked the results/;
   await s.see(wide);
   s.resize(38);
-  const narrow = await s.see(/│    .*Warsaw/,"wrapped-sender");
-  const block = narrow.slice(narrow.indexOf("┌─ ▸ 1 command"),narrow.indexOf(" Checked the results"));
-  assert.match(block,/^┌─ ▸ 1 command\n   ├─ ▸ Message from .*\n(   │    \S.*\n)+   ├─ ▸ 1 command\n   ├─ ▸ Wrote.*\n(   │    \S.*\n)+$/);
-  assert.ok(block.replace(/\n   │    /g,"").includes("deployment-results-for-tokyo-and-warsaw.txt"));
-  s.click(/│    .*Warsaw/);
+  const narrow = await s.see(/^   .*Warsaw/m,"wrapped-sender");
+  const block = narrow.slice(narrow.indexOf("▸ 1 command"),narrow.indexOf(" Checked the results"));
+  assert.match(block,/^▸ 1 command\n ▸ Message from .*\n(   \S.*\n)+ ▸ 1 write · 1 command\n$/);
+  s.click(/   .*Warsaw/);
   await s.see(/Incoming body/);
   s.click(/Incoming body/);
   s.resize(96);
@@ -303,7 +304,7 @@ for (const grouped of [true, false]) test(`incoming Intercom messages expand loc
   s.tm("new-window","pi","--model","fixture/fake","--session",history.getSessionId());
   // Leave room for asynchronous startup warnings so they don't scroll the click target.
   s.resize(80);
-  const sender = grouped ? /├─ ▸ Message from Notifications/ : /┃ Message from Notifications/;
+  const sender = grouped ? /▸ Message from Notifications/ : /┃ Message from Notifications/;
   const closed = await s.see(sender,grouped ? "incoming" : "incoming-alone");
   assert.equal(closed.match(/Message from/g).length,3);
   assert.doesNotMatch(closed,/Migration checks|Waiting for approval|Release is ready|\/work\/services|Ctrl\+O to expand/);
@@ -351,10 +352,10 @@ test("task checks fold by run set and stay inspectable across Intercom and reloa
   for (const reload of [false,true]) {
     if (reload) s.press("/reload","Enter");
     const screen = await s.see(reload ? /Reloaded keybindings/ : /Both agents finished/,"tasks");
-    assert.match(screen,/▸ 2 checks · emulator-test completed · emulator-review running\n   ├─ ▸ Sent · emulator-review\n   ├─ ▸ 2 checks · emulator-test completed · emulator-review completed\n   ├─ ▸ wait-all · emulator-review completed/);
+    assert.match(screen,/▸ 2 checks · emulator-test completed · emulator-review running\n ▸ Sent · emulator-review\n ▸ emulator-test completed · emulator-review completed/);
     assert.ok(!screen.includes(a.id) && !screen.includes("Return findings now."));
     s.click(/▸ 2 checks/,true);
-    await s.see(/▾ 2 checks.*\s+│  ▸ Started emulator-test.*\s+│  ▸ Started emulator-review.*\s+│  ▸ wait-any.*\s+│  ▸ wait-any/,"checks");
+    await s.see(/▾ 2 checks.*\s+▸ Started emulator-test.*\s+▸ Started emulator-review.*\s+▸ wait-any.*\s+▸ wait-any/,"checks");
     s.click(/▸ wait-any/,true);
     await s.see(/▾ wait-any[\s\S]*Tests\s+passed\./,"check-output");
     s.click(/▾ 2 checks/);
@@ -375,6 +376,26 @@ test("task checks fold by run set and stay inspectable across Intercom and reloa
   s.press("/reload","Enter");
   const stock = await s.see(/task_status action="wait-any"/);
   assert.doesNotMatch(stock,/▸ 2 checks/);
+});
+
+test("an open read keeps its output when reasoning splits and rejoins a group", async t => {
+  const s = await session(t,{fullscreen:true,settings:{codemode:{mode:"on"}}});
+  writeFileSync(resolve(s.pi.dir,"notes"),"contents-of-notes");
+  s.request.call("read",{path:"notes"});
+  const next = await s.pi.tool();
+  next.think("Check the length.");
+  next.call("bash",{command:"wc -c notes"});
+  (await s.pi.tool()).say("Checked length.");
+  const group = /▸ 1 read · 1 command/;
+  assert.match(await s.see(/Checked length/),group);
+  s.click(group);
+  await s.see(/▸ read notes/);
+  s.click(/▸ read notes/);
+  await s.see(/contents-of-notes/);
+  s.press("C-t");
+  assert.match(await s.see(/Check the length/),/contents-of-notes[\s\S]*Check the length/);
+  s.press("C-t");
+  assert.match(await s.see(/▾ 1 read · 1 command/),/contents-of-notes/);
 });
 
 test("adjacent direct and Code Mode reads fold together live and on reload", async t => {
@@ -399,7 +420,7 @@ test("adjacent direct and Code Mode reads fold together live and on reload", asy
       assert.match(script.resultHtmlExpanded,/contents-gamma/);
     }
     s.click(group);
-    const list = await s.see(/▾ 4 reads\n   │  ▸ read alpha\n   │  ▸ read beta\n   │  ▸ codemode · 2 reads/,"read-list");
+    const list = await s.see(/▾ 4 reads\n   ▸ read alpha\n   ▸ read beta\n   ▸ codemode · 2 reads/,"read-list");
     assert.doesNotMatch(list,/contents-/);
     s.click(/▸ read beta/);
     assert.doesNotMatch(await s.see(/contents-beta/,"read-details"),/contents-alpha|contents-gamma/);
@@ -425,23 +446,21 @@ test("a saved Code Mode result and a failed shell stay compact between replies",
   check.call("bash",{command:"echo failure-marker; exit 2"});
   (await s.pi.tool()).call("bash",{command:"echo first\necho last"});
   (await s.pi.tool()).say("Checks finished.");
-  const group = /▸ 1 failed · 2 commands/;
+  const group = /▸ ✗ exit 2 · 1 command\n ▸ 1 command/;
   for (const reload of [false,true]) {
     if (reload) s.press("/reload","Enter");
     const screen = await s.see(reload ? /Reloaded keybindings/ : /Checks finished/);
-    assert.match(screen,/Inspect the project\.\n\n   ┌─ ▸ 2 reads · output saved\n Check the command\.\n\n   ┌─ ▸ 1 failed · 2 commands\n Checks finished/);
+    assert.match(screen,/Inspect the project\.\n\n ▸ 2 reads · output saved\n Check the command\.\n\n ▸ ✗ exit 2 · 1 command\n ▸ 1 command\n Checks finished/);
     assert.doesNotMatch(screen,/long-log|failure-marker|Thinking\.\.\.|read marker/);
-    s.click(group);
-    await s.see(/▸ ✗ exit 2 \$ echo failure-marker; exit 2\n   │  ▸ \$ echo first …/);
     s.click(/▸ ✗ exit 2/);
     assert.doesNotMatch(await s.see(/Command exited with code 2/),/long-log|read marker/);
-    s.click(/▾ 1 failed/);
+    s.click(/Command exited with code 2/);
     await s.see(group);
     s.click(/▸ 2 reads/);
     const calls = await s.see(/▸ codemode · Read notes · output saved/);
     assert.doesNotMatch(calls,/Full output:|long-log/);
     s.click(/▸ codemode/);
-    assert.match(await s.see(/long-log/),/Warning: truncated output[\s\S]*Full output: .*pi-codemode/);
+    assert.match(await s.see(/Full output: .*pi-codemode/),/Warning: truncated output[\s\S]*long-log/);
     s.press("C-o");
     await s.see(/Tool output: expanded/);
     s.press("C-o");
@@ -462,7 +481,7 @@ test("Playwright and other nested tools fold by server and expand in script orde
   assert.deepEqual(closed.match(/▸ .*/g),headers);
   s.click(/▸ playwright × 6/);
   const list = await s.see(/▾ playwright × 6/,"tools-list");
-  assert.equal(list.match(/│  ▸ codemode/g).length,6);
+  assert.equal(list.match(/▸ codemode/g).length,6);
   assert.match(list,/✗ playwright\/browser_evaluate\n +… 1 other success/);
   s.click(/▸ codemode · playwright\/browser_tabs/,true);
   await s.see(/result from mcp__playwright__browser_tabs/,"tools-detail");
@@ -478,7 +497,7 @@ test("caught edits never claim success and narrow groups prioritize saved output
   await s.call('// @options: {"max_output_tokens": 100}\nawait tools.write({path:"development-settings.json",content:"{}"}); text("log".repeat(2000))');
   s.request.say("Check complete.");
   const wide = await s.see(/Check complete/,"failed-edit");
-  const branches = /✗ Edit failed: missing\.json\n   ├─ ▸ Wrote development-settings\.json · output saved/;
+  const branches = /✗ Edit failed: missing\.json\n ▸ Wrote development-settings\.json · output saved/;
   assert.match(wide,branches);
   assert.doesNotMatch(wide,/Edited missing/);
   s.resize(58);
@@ -499,7 +518,7 @@ test("timeouts distinguish saved and lost output even beside another command", a
   (await s.pi.tool()).say("Logs checked.");
   const closed = await s.see(/Logs checked/);
   assert.match(closed,/✗ timeout 0\.5s · output saved/);
-  assert.match(closed,/✗ timeout 0\.5s · output save failed\n   ├─ ▸ 1 command/);
+  assert.match(closed,/✗ timeout 0\.5s · output save failed\n ▸ 1 command/);
   s.press("C-o");
   await s.see(/Could not save the full output: .*ENOTDIR/);
 });
@@ -510,7 +529,7 @@ test("timeouts, image reads and mixed agent results stay individually expandable
   s.request.call("bash",{command:"echo waiting; sleep 5",timeout:0.2});
   (await s.pi.tool()).say("Timeout checked.");
   const closed = await s.see(/Timeout checked/);
-  assert.match(closed,/┌─ ▸ ✗ timeout 0\.2s · 1 command/);
+  assert.match(closed,/▸ ✗ timeout 0\.2s · 1 command/);
   assert.doesNotMatch(closed,/waiting|Command timed out/);
   s.click(/✗ timeout/);
   await s.see(/waiting[\s\S]*Command timed out after 0\.2 seconds/);
@@ -532,7 +551,7 @@ test("timeouts, image reads and mixed agent results stay individually expandable
   }
   s.tm("new-window","pi","--model","fixture/fake","--session",history.getSessionId());
   s.resize(96);
-  const tree = /┌─ ▸ 1 read · task_status\n   ├─ ▸ ✗ Failed · intercom send · E_TARGET_NOT_FOUND · review\n   ├─ ▸ read preview.png/;
+  const tree = /▸ 1 read · task_status\n ▸ ✗ Failed · intercom send · E_TARGET_NOT_FOUND · review\n ▸ read preview.png/;
   assert.doesNotMatch(await s.see(tree),/task details|Target not found|\[Image:/);
   for (const [header,body] of [[/1 read · task_status/,/task details/],[/✗ Failed/,/Target not found/],[/▸ read preview/,/\[Image: .*image\/png/]]) {
     s.click(header);
@@ -553,7 +572,7 @@ test("a standalone failed command keeps its exit code and opens at the first lin
   s.click(/failed|exit 7/);
   const open = await s.see(/\n +\d+\n +\d+\n/,"single-open");
   assert.match(open,/seq 1 100; exit 7[\s\S]*\n +1\n +2\n +3\n/);
-  assert.match(closed,/▸ ✗ exit 7 · 1 command\n   ├─ ▸ read notes/);
+  assert.match(closed,/▸ ✗ exit 7 · 1 command\n ▸ read notes/);
   s.click(/seq 1 100/);
   await s.see(/▸ ✗ exit 7 · 1 command/);
 });
@@ -568,25 +587,26 @@ test("wrapped call titles expose the full path and accept continuation clicks", 
   (await s.pi.tool()).say("Read both files.");
   await s.see(/▸ 2 reads\n Read both files\.\n\n─{38}/);
   s.click(/▸ 2 reads/);
-  await s.see(/▾ 2 reads\n   │  ▸ read\n   │    project-development-settings\.\n   │    json\n   │  ▸ read other/,"paths-list");
-  s.click(/json/);
+  const list = await s.see(/▾ 2 reads[\s\S]*▸ read other/,"paths-list");
+  assert.ok(list.replace(/┃?\n     /g, "").includes(path));
+  s.click(/     project-development/);
   assert.doesNotMatch(await s.see(/first marker/,"paths-detail"),/second marker/);
 });
 
 test("a tall result keeps its disclosure visible and closes back to the list", async t => {
   const s = await session(t,{fullscreen:true,settings:{codemode:{mode:"on"}}});
   s.resize(82,25);
-  s.request.call("bash",{command:"seq 1 100; exit 7"});
+  s.request.call("bash",{command:"seq 1 100"});
   (await s.pi.tool()).call("bash",{command:"echo next"});
   (await s.pi.tool()).say("Finished commands.");
-  await s.see(/▸ 1 failed · 2 commands\n Finished commands\.\n{2,3}─{82}\n\n─{82}/);
-  s.click(/▸ 1 failed/);
-  await s.see(/▸ ✗ exit 7/);
-  s.click(/▸ ✗ exit 7/);
-  const opened = await s.see(/▾ ✗ exit 7 \$ seq 1 100; exit 7[\s\S]*\n +1\n +2\n +3\n/);
+  await s.see(/▸ 2 commands\n Finished commands\.\n{2,3}─{82}\n\n─{82}/);
+  s.click(/▸ 2 commands/);
+  await s.see(/▸ \$ seq/);
+  s.click(/▸ \$ seq/);
+  const opened = await s.see(/▾ \$ seq 1 100[\s\S]*\n +1\n +2\n +3\n/);
   assert.doesNotMatch(opened,/▸ \$ echo next/);
-  s.click(/▾ ✗ exit 7/);
-  await s.see(/▸ ✗ exit 7 \$ seq 1 100; exit 7\n   │  ▸ \$ echo next/);
+  s.click(/▾ \$ seq/);
+  await s.see(/▸ \$ seq 1 100\n   ▸ \$ echo next/);
 });
 
 test("write previews name the file Pi actually wrote when paths conflict", async t => {
@@ -595,12 +615,12 @@ test("write previews name the file Pi actually wrote when paths conflict", async
   (await s.pi.tool()).call("codemode",{code:'await tools.write({path:"nested",file_path:"decoy",content:"marker"})'});
   (await s.pi.tool()).call("read",{path:"nested",file_path:"decoy"});
   (await s.pi.tool()).say("Finished writes.");
-  assert.match(await s.see(/Finished writes/),/▸ Wrote direct, nested/);
-  s.click(/▸ Wrote direct/);
-  const screen = await s.see(/▾ Wrote direct/);
+  assert.match(await s.see(/Finished writes/),/▸ 2 writes · 1 read/);
+  s.click(/▸ 2 writes/);
+  const screen = await s.see(/▾ 2 writes/);
   for (const path of ["direct","nested"]) assert.equal(readFileSync(resolve(s.pi.dir,path),"utf8"),"marker");
   assert.ok(!existsSync(resolve(s.pi.dir,"decoy")));
-  assert.match(screen,/▸ write direct\s+│  ▸ codemode · Wrote nested/);
+  assert.match(screen,/▸ write direct\s+▸ codemode · Wrote nested/);
   assert.match(screen,/▸ read nested/);
   s.press("C-o");
   assert.doesNotMatch(await s.see(/Tool output: expanded/),/\b(?:write|read) decoy/);
@@ -626,12 +646,12 @@ test("read headers retain Pi's ranges and labels, and the group obeys the config
   }
   readBatch(q,[{path:"sample.ts"},{path:"sample.ts"}]);
   (await s.pi.tool()).say("Checked ranges.");
-  assert.match(await s.see(/Checked ranges/),/^  ┌─ ▸ 5 reads$/m);
+  assert.match(await s.see(/Checked ranges/),/^▸ 5 reads$/m);
   s.click(/▸ 5 reads/);
   const screen = await s.see(/▾ 5 reads/);
-  assert.match(screen,/^  │  ▸ read sample.ts:2-3$/m);
-  assert.match(screen,/^  │  ▸ read demo\/SKILL.md:2-3$/m);
-  assert.match(screen,/^  │  ▸ read resource AGENTS.md:2-3 \(ctrl\+o to expand\)$/m);
+  assert.match(screen,/^  ▸ read sample.ts:2-3$/m);
+  assert.match(screen,/^  ▸ read demo\/SKILL.md:2-3$/m);
+  assert.match(screen,/^  ▸ read resource AGENTS.md:2-3 \(ctrl\+o to expand\)$/m);
   writeFileSync(resolve(s.pi.dir,"keybindings.json"),JSON.stringify({"app.tools.expand":"f8"}));
   s.press("/reload","Enter");
   const hint = /▸ 5 reads$/m;
@@ -643,7 +663,7 @@ test("read headers retain Pi's ranges and labels, and the group obeys the config
   s.click(/^read sample.ts$/);
   await s.see(/▸ 2 reads/);
   s.click(/▸ 2 reads/);
-  await s.see(/▾ 2 reads\s+│  ▸ read sample.ts\s+│  ▸ read sample.ts/);
+  await s.see(/▾ 2 reads\s+▸ read sample.ts\s+▸ read sample.ts/);
   s.press("F8");
   assert.match(await s.see(/Tool output: collapsed/),hint);
 });
@@ -680,11 +700,19 @@ test("disable UI Transcript, reload and continue with the original results", asy
   (await s.pi.tool()).call("codemode",{code:'text(await tools.read({path:"answer.txt"}))'});
   const result = await s.pi.tool();
   result.say("Checked the answer.");
-  const group = /┌─ ▸ Wrote answer.txt\n   ├─ ▸ Edited answer.txt\n   ├─ ▸ read answer.txt\n   ├─ ▸ 1 command\n   ├─ ▸ Read answer.txt\n Checked the answer/;
+  const group = /▸ 1 edit · 1 write · 2 reads · 1 command\n Checked the answer/;
   assert.match(await s.see(/Checked the answer/,"direct-tools"),group);
+  s.click(/▸ 1 edit/);
+  await s.see(/▸ read answer.txt\n   ▸ \$ cat answer.txt\n   ▸ codemode · Read answer.txt/);
+  s.click(/▸ \$ cat answer.txt/);
+  await s.see(/\$ cat answer.txt\s+after\n/);
+  s.click(/▾ 1 edit/);
+  await s.see(group);
   const file = globSync(s.pi.dir+"/sessions/**/*"+s.pi.id+".jsonl")[0];
   const saved = readFileSync(file,"utf8");
-  s.click(/▸ Edited/);
+  s.click(/▸ 1 edit/);
+  await s.see(/▸ edit answer.txt/);
+  s.click(/▸ edit answer.txt/);
   await s.see(/before[\s\S]*after/,"edit-diff");
   writeFileSync(settings,JSON.stringify({...JSON.parse(enabled),extensions:[]}));
   s.press("/reload","Enter");
@@ -706,6 +734,6 @@ test("disable UI Transcript, reload and continue with the original results", asy
   s.press("/reload","Enter");
   const restored = await s.see(/▸ Wrote receipt-/);
   assert.match(restored,group);
-  assert.equal(restored.match(/▸ Wrote answer.txt/g)?.length,1);
+  assert.equal(restored.match(/▸ 1 edit · 1 write/g)?.length,1);
   assert.equal(readFileSync(file,"utf8"),continued);
 });

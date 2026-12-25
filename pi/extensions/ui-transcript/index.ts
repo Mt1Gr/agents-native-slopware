@@ -17,7 +17,7 @@ type Context = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
 // Code Mode records tool names, but not task state or delivery outcomes.
 const separate = new Set(["task", "task_status", "intercom", "contact_supervisor"]);
 function groupable({name}: Call) {
-  return !separate.has(name) && !name.startsWith("models.") && /^[\w.-]+$/.test(name);
+  return !separate.has(name) && /^[\w.-]+$/.test(name);
 }
 
 function toolLabel(name: string) {
@@ -33,7 +33,9 @@ export function eligible(result: Result) {
     block.type === "text" && /\[Image \([^\n]+\) could not be saved:/.test(block.text))) return;
   if (!details.calls.every(c => (c?.status === "error" || (c?.status === "ok" && c.error === undefined)) && c.cost === undefined &&
     typeof c.name === "string" && c.name && typeof c.args === "string")) return;
-  if (details.fullOutputPath !== undefined && (!details.calls.length || !details.calls.every(groupable))) return;
+  // Truncated model output can carry image notices that need Pi's full warning.
+  if (details.fullOutputPath !== undefined && (!details.calls.length ||
+    details.calls.some(c => !groupable(c) || c.name.startsWith("models.")))) return;
   return details.calls;
 }
 
@@ -217,13 +219,11 @@ function directPreview(name: string, result: Result, theme: Theme, ctx: Context,
       const notice = footer[1] === "Full output" ? theme.fg("muted", "output saved") : theme.fg("error", "output save failed");
       return wrappedTitle(mark, status + theme.fg("dim", "· ") + notice);
     }
+    if (ctx.isError) return wrappedTitle(mark, status + theme.fg("dim", "· ") + theme.fg("muted", "1 command"));
     const {command} = ctx.args as {command:string};
     const first = safeTarget("bash", {command:command.split("\n",1)[0]});
     const label = first ? `${name === "bash" ? "$" : "PS>"} ${first}${first === command ? "" : " …"}` : "1 command";
-    const title = wrappedTitle(mark, status + theme.fg("toolTitle", theme.bold(label)));
-    if (!ctx.isError) return title;
-    const collapsed = wrappedTitle(mark, status + theme.fg("dim", "· ") + theme.fg("muted", "1 command"));
-    return (width: number) => row.group ? title(width) : collapsed(width);
+    return wrappedTitle(mark, theme.fg("toolTitle", theme.bold(label)));
   }
   if (custom || mcpName.test(name)) {
     const status = ctx.isError ? theme.fg("error", "✗ ") : "";
@@ -281,14 +281,12 @@ function groupView(row: Row, view: Component, theme: Theme, pad: number, tui: TU
       if (!members) return view.render(width);
       if (members[0] !== row) return [];
       list.clear();
-      const failures = members.reduce((n,r) => n + r.failures, 0);
-      const mark = failures ? theme.fg("error", theme.bold(`${failures} failed`)) + theme.fg("dim", " · ") : "";
       const saved = members.some(r => r.saved) ? theme.fg("muted", " · output saved") : "";
       const labels = groupLabels(members, theme);
-      const room = width - 2*pad - 7;
-      const label = labels.find(text => visibleWidth(mark + text + saved) <= room) ?? labels[0];
-      const header = branchLines(mark + label + saved, row.branch!, theme, pad, width, row.open);
-      const titleWidth = Math.max(1,width-2*pad-5);
+      const room = width - 2*pad - 2;
+      const label = labels.find(text => visibleWidth(text + saved) <= room) ?? labels[0];
+      const header = branchLines(label + saved, theme, pad, width, row.open);
+      const titleWidth = Math.max(1,room);
       list.addChild(new MouseRegion({render: () => header, invalidate() {}}, event => {
         if (event.type !== "click" || event.button !== "left") return;
         const open = !row.open;
@@ -308,7 +306,7 @@ function groupView(row: Row, view: Component, theme: Theme, pad: number, tui: TU
         const item = new Container();
         if (!member.detail?.includesTitle) {
           const title = member.label!(titleWidth);
-          const guide = " ".repeat(pad) + theme.fg("dim", "  │  ");
+          const guide = " ".repeat(pad + 2);
           item.addChild({invalidate() {}, render: () => title.map((line,i) =>
             truncateToWidth(guide + (member.detail && !i ? line.replace("▸", "▾") : line), width))});
         }
@@ -423,6 +421,8 @@ export default function uiTranscript(pi: ExtensionAPI) {
           return ctx.lastComponent instanceof Container ? ctx.lastComponent : new Container();
         }
         if (expanded && row.open) {
+          // Ctrl+T can split a group without rebuilding the standalone view.
+          view.addChild(detail);
           if (name === "read") {
             // Pi's expanded read header already includes the range and wraps long paths.
             const read = new Container();
@@ -431,11 +431,10 @@ export default function uiTranscript(pi: ExtensionAPI) {
             const pad = " ".repeat(ctx.outputPad);
             row.detail = {includesTitle:true, view:{
               invalidate: () => read.invalidate(),
-              render: width => read.render(Math.max(1,width-2*pad.length-7)).map((line,i) =>
-                truncateToWidth(pad + theme.fg("dim", i ? "  │    " : "  │  ▾ ") + line, width)),
+              render: width => read.render(Math.max(1,width-2*pad.length-4)).map((line,i) =>
+                truncateToWidth(pad + theme.fg("dim", i ? "    " : "  ▾ ") + line, width)),
             }};
           } else {
-            view.addChild(detail);
             row.detail = {view, includesTitle:false};
           }
           return new Container();
@@ -446,7 +445,6 @@ export default function uiTranscript(pi: ExtensionAPI) {
         row.standalone = false;
         row.wait = undefined;
         row.saved = undefined;
-        row.failures = Number(ctx.isError);
         const images = result.content.filter(block => block.type === "image").length;
         let render: Component["render"] | undefined;
         let caption: string | undefined;
@@ -456,25 +454,34 @@ export default function uiTranscript(pi: ExtensionAPI) {
             render = preview(calls, ctx.isError, theme, ctx.durationMs);
             row.saved = (result.details as CodemodeToolDetails).fullOutputPath;
           }
-          // Mixed failures need their ordered error/retry timeline, not a
-          // summary of the successful targets next to a failure count.
-          const timeline = calls && calls.length > 1 && calls.some(c => c.status === "error");
-          if (calls && !ctx.isError && !timeline && !images && calls.every(groupable)) {
-            row.actions = calls.length ? calls.map(c => groupAction(c.name, ctx.cwd,
-              c.status === "ok" && (c.name === "edit" || c.name === "write") ? target(c) : undefined)) : [{name:"script"}];
-            row.failures = calls.filter(c => c.status === "error").length;
-            const singleFailure = calls.length === 1 && row.failures === 1;
-            const status = singleFailure ? theme.fg("error", "✗ ") : "";
-            const prefix = theme.fg("toolTitle",theme.bold("codemode")) + theme.fg("dim"," · ") + status;
-            const suffix = row.saved ? theme.fg("muted", " · output saved") : "";
-            const labels = singleFailure ? failure(calls[0], theme) : actionLabels(calls, theme);
-            if (!singleFailure) caption = theme.fg("muted", actionCaption(calls, labels[0]));
-            row.label = wrappedTitle(theme.fg("muted", "▸ "), prefix + labels[0] + suffix);
-          } else if (calls && (images || (!ctx.isError && !timeline))) {
+          const success = calls && !ctx.isError && calls.every(c => c.status === "ok");
+          // Pi only reports a failed spill in the truncated output block.
+          const output = result.content[1];
+          if (render && !row.saved && output?.type === "text" &&
+            output.text.startsWith("Warning: truncated output (original token count: ") &&
+            /\n\n\[Could not save the full output: .+\]$/.test(output.text)) {
             row.standalone = true;
-            if (images && !ctx.isError && !calls.some(c => c.status === "error")) {
-              const count = `${images} image${images === 1 ? "" : "s"}`;
-              caption = theme.fg("muted", `${actionCaption(calls, actionLabels(calls, theme)[0])} · ${count}`);
+            const script = render;
+            const warning = theme.fg("warning", "⚠ output save failed");
+            render = width => {
+              const lines = script(width);
+              const combined = lines[0] + " · " + warning;
+              if (lines.length === 1 && visibleWidth(combined) <= width) return [combined];
+              return [...lines, ...wrapTextWithAnsi(warning, width)];
+            };
+          } else if (success && !images && calls.every(groupable)) {
+            row.actions = calls.length ? calls.map(c => groupAction(c.name, ctx.cwd,
+              c.name === "edit" || c.name === "write" ? target(c) : undefined)) : [{name:"script"}];
+            const prefix = theme.fg("toolTitle",theme.bold("codemode")) + theme.fg("dim"," · ");
+            const suffix = row.saved ? theme.fg("muted", " · output saved") : "";
+            const labels = actionLabels(calls, theme);
+            caption = theme.fg("muted", actionCaption(calls, labels[0]));
+            row.label = wrappedTitle(theme.fg("muted", "▸ "), prefix + labels[0] + suffix);
+          } else if (calls && (images || (!ctx.isError && (success || calls.length === 1)))) {
+            row.standalone = true;
+            if (success) {
+              const count = images ? ` · ${images} image${images === 1 ? "" : "s"}` : "";
+              caption = theme.fg("muted", actionCaption(calls, actionLabels(calls, theme)[0]) + count);
             }
           }
         } else if (owner && !ctx.isPartial && !expanded && result.content.every(c => c.type === "text")) {
@@ -495,7 +502,7 @@ export default function uiTranscript(pi: ExtensionAPI) {
               row.standalone = true;
               caption = mark + theme.fg("toolTitle", line(info.text));
             }
-            row.label = wrappedTitle(mark, theme.fg("toolTitle", line(info.text)));
+            row.label = wrappedTitle(theme.fg("muted", "▸ "), theme.fg("toolTitle", line(info.text)));
           }
         } else if (!ctx.isPartial && !owner && !expanded) {
           const passive = !custom || passiveOutput(theme, [state.toolPreviewCall,detail], result.details,
@@ -504,7 +511,7 @@ export default function uiTranscript(pi: ExtensionAPI) {
           render = direct;
           if (direct) {
             // Keep graphics at their own host so Pi can display them in place on expansion.
-            if (images) row.standalone = true;
+            if (images || ctx.isError) row.standalone = true;
             if (!row.standalone) row.actions = [groupAction(name, ctx.cwd, safeTarget(name, ctx.args))];
             if ((shell && !ctx.isError) || name === "edit" || name === "write") caption = groupLabels([row], theme)[0];
             row.label = direct;
@@ -528,12 +535,10 @@ export default function uiTranscript(pi: ExtensionAPI) {
             if (row.branch) {
               if (caption) {
                 const saved = row.saved ? theme.fg("muted", " · output saved") : "";
-                return branchLines(caption + saved, row.branch, theme, 0, width);
+                return branchLines(caption + saved, theme, 0, width);
               }
-              // Direct tool headers already reserve two cells for the arrow.
-              const lines = render(Math.max(1,width-5)).map((text,i) =>
-                truncateToWidth(theme.fg("dim", i ? "  │  " : `  ${row.branch}─ `) + text, width));
-              if (row.saved) lines.push(truncateToWidth(theme.fg("muted", "  │    output saved"), width));
+              const lines = [...render(width)];
+              if (row.saved) lines.push(truncateToWidth(theme.fg("muted", "  output saved"), width));
               return lines.map(line => quietBranch(theme, line));
             }
             const lines = [...render(width)];

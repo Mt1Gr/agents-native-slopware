@@ -4,7 +4,7 @@ import { foregroundAnsi, mixColors, parseColor, truncateToWidth, wrapTextWithAns
 // Extensions can load separate copies of this module. A message opts into
 // grouping by exposing its expansion state under the same symbol in both.
 export const messageBranch = Symbol.for("agents-native-slopware.messageBranch");
-export type MessageBranch = { expanded: boolean; branch?: string };
+export type MessageBranch = { expanded: boolean; branch?: boolean };
 
 // Branches include pre-styled headers from Pi. Fade their normal foregrounds
 // together, leaving status colors and the expanded output alone.
@@ -18,12 +18,12 @@ export function quietBranch(theme: Theme, text: string) {
   });
 }
 
-export function branchLines(label: string, branch: string, theme: Theme, pad: number, width: number, open = false) {
-  const room = Math.max(1, width - 2 * pad - 7);
-  const prefix = " ".repeat(pad + 2);
+export function branchLines(label: string, theme: Theme, pad: number, width: number, open = false) {
+  const room = Math.max(1, width - 2 * pad - 2);
+  const prefix = " ".repeat(pad);
   return wrapTextWithAnsi(label, room).map((text, i) => {
-    const guide = i ? "│    " : `${branch}─ ${open ? "▾" : "▸"} `;
-    const line = prefix + theme.fg("dim", guide) + text;
+    const guide = i ? "  " : theme.fg("muted", open ? "▾ " : "▸ ");
+    const line = prefix + guide + text;
     return truncateToWidth(open ? line : quietBranch(theme, line), width);
   });
 }

@@ -37,7 +37,7 @@ test("review: caught failure visible before parallel sibling finishes", async t 
   assert.match(screen,/✗ Read failed: missing\.txt[\s\S]*Running sleep 3/);
   (await s.pi.tool()).say("Both done.");
   const done = await s.see(/Both done/);
-  assert.match(done,/✗ Read failed: missing\.txt\n   ├─ ▸ 1 command/);
+  assert.match(done,/✗ Read failed: missing\.txt\n ▸ 1 command/);
 });
 
 test("split-turn compaction keeps the retained read visible live and on reload", async t => {
@@ -102,16 +102,19 @@ test("clicking expanded scripts never duplicates or loses a script", async t => 
   assert.match(await s.see(/Ready for clicks/,"clicked-call"),/▸ 1 script[\s\S]*text\("two"\)[\s\S]*▸ 1 script/);
 });
 
-test("native: a text-only spill warning is retained on expansion", async t => {
+test("a failed output save stays visible between successful scripts", async t => {
   const s = await session(t,{fixture:true});
+  await s.call('text("[Could not save the full output: example]")');
   const output = await s.call('// @options: {"max_output_tokens": 200}\ntext("unsaved-log".repeat(1000))');
   assert.match(output,/Script completed[\s\S]*Could not save the full output:.*ENOTDIR/);
+  await s.call('await tools.write({path:"receipt",content:"ok"})');
   s.request.say("Log checked.");
   const screen = await s.see(/Log checked/,"unsaved");
-  assert.match(screen,/▸ 1 script/);
-  assert.doesNotMatch(screen,/Could not save the full output/);
+  const warning = /▸ 1 script\n ▸ 1 script · ⚠ output save failed\n ▸ Wrote receipt/;
+  assert.match(screen,warning);
+  assert.doesNotMatch(screen,/example|unsaved-log|ENOTDIR/);
   s.press("/reload","Enter");
-  assert.match(await s.see(/Reloaded keybindings/),/▸ 1 script/);
+  assert.match(await s.see(/Reloaded keybindings/),warning);
   s.press("C-o");
   assert.match(await s.see(/ENOTDIR/),/Could not save the full output/);
 });
@@ -134,7 +137,7 @@ test("Code Mode distinguishes mixed outcomes, script failures and a successful r
   assert.equal(results[1].isError,true);
   const mixed = /codemode +[\d.<]+s\n +✗ bash  sh test\.sh\n +… 1 other success/;
   assert.match(screen,mixed);
-  assert.match(screen,/✗ Script failed[\s\S]*▸ Wrote test\.sh/);
+  assert.match(screen,/✗ Script failed[\s\S]*▸ 1 write · 1 command/);
   assert.doesNotMatch(screen,/config\.json|failing-test|missing configuration/);
   for (const row of [/… 1 other success/, /✗ bash  sh test/]) {
     s.click(row);
@@ -164,7 +167,7 @@ test("native: paused duplicate ID cannot report a second success", async t => {
   assert.equal(s.entries().filter(e=>e.message?.role==="toolResult").length,1);
   q.toolDelta([{index:0,function:{arguments:args.slice(-3)}}],true);
   (await s.pi.tool()).say("Both complete.");
-  assert.deepEqual((await s.see(/Both complete/)).match(/▸ .*/g),["▸ Wrote expiry.ts","▸ 1 script"]);
+  assert.deepEqual((await s.see(/Both complete/)).match(/▸ .*/g),["▸ 1 write · 1 script"]);
   s.press("C-o");
   assert.match(await s.see(/Tool output: expanded/),/✓ write[\s\S]*still streaming/);
 });
@@ -192,7 +195,7 @@ for (const stock of [true,false]) test(`${stock ? "stock" : "ui-transcript"}: co
   for (let i=0;i<3;i++) assert.match(await s.call(`text("sample-${i}")`),/Script completed/);
   s.request.say("Redraw check complete.");
   const screen = await s.see(/Redraw check complete/);
-  if (!stock) assert.match(screen,/▸ 1 command\n   ├─ ▸ 3 scripts/);
+  if (!stock) assert.match(screen,/▸ 1 command · 3 scripts/);
   const before = readFileSync(log,"utf8");
   await sleep(2100);
   const idle = readFileSync(log,"utf8").slice(before.length);
@@ -218,12 +221,12 @@ test("ambiguous targets cannot change the apparent file or action count", async 
   for (const path of [...written,...paths.slice(2)]) assert.equal(readFileSync(resolve(s.pi.dir,path),"utf8"),"saved");
   for (const path of absent) assert.equal(existsSync(resolve(s.pi.dir,path)),false);
   const expected = [...Array(4).fill("1 write"),"Wrote normal.ts"].map(label=>"▸ codemode · "+label);
-  const other = ["▸ 1 command","▸ 1 read · 1 command","▸ 1 command · 1 read"];
+  const other = ["▸ codemode · 1 command","▸ codemode · 1 read · 1 command","▸ codemode · 1 command · 1 read"];
   s.press("C-o");
   assert.match(await s.see(/Tool output: expanded/),/foo · Ran echo 1/);
   s.press("C-o");
   s.press("/reload","Enter");
-  for (const frame of [screen,await s.see(/Reloaded keybindings/)]) assert.deepEqual(frame.match(/▸ .*/g),["▸ 5 writes",...other]);
+  for (const frame of [screen,await s.see(/Reloaded keybindings/)]) assert.deepEqual(frame.match(/▸ .*/g),["▸ 5 writes · 2 reads · 3 commands"]);
   s.click(/▸ 5 writes/);
   assert.deepEqual((await s.see(/▾ 5 writes/)).match(/▸ .*/g),[...expected,...other]);
 });
@@ -236,9 +239,9 @@ test("targets preserve internal spaces and use counts for ambiguous whitespace",
   await s.call(`await tools.write({path:" trailing ",content:"ok"})`);
   s.request.say("Targets checked.");
   await s.see(/Targets checked/);
-  s.click(/▸ 2 commands/);
-  const screen = await s.see(/▾ 2 commands/,"targets");
-  assert.match(screen,/▸ Wrote a  b[\s\S]*▸ codemode · Ran cat 'a  b'[\s\S]*▸ codemode · 1 command[\s\S]*▸ 1 write/);
+  s.click(/▸ 2 writes · 2 commands/);
+  const screen = await s.see(/▾ 2 writes · 2 commands/,"targets");
+  assert.match(screen,/▸ codemode · Wrote a  b[\s\S]*▸ codemode · Ran cat 'a  b'[\s\S]*▸ codemode · 1 command[\s\S]*▸ codemode · 1 write/);
 });
 
 for (const fixture of ["first", "last"]) test(`late checkpoint with fixture ${fixture} keeps every script in place`, async t => {
@@ -298,7 +301,7 @@ test("ownership: repeated provider IDs keep the failure and success independent"
   assert.deepEqual(s.entries().filter(e=>e.message?.role==="toolResult").map(e=>e.message.toolCallId),["call_0","call_0"]);
   s.press("/reload","Enter");
   for (const screen of [live,await s.see(/Reloaded keybindings/,"reused-reload")]) {
-    assert.match(screen,/✗ Read failed: missing\.txt\n   ├─ ▸ 1 script/);
+    assert.match(screen,/✗ Read failed: missing\.txt\n ▸ 1 script/);
     assert.doesNotMatch(screen,/^ codemode$|handled/m);
   }
   s.press("C-o");
@@ -409,8 +412,7 @@ test("native: caught errors keep Pi's own output save diagnostics", async t => {
   assert.match(output,/Could not save the full output:.*ENOTDIR/);
   s.request.say("Checked both warnings.");
   const screen = await s.see(/Checked both warnings/,"spill-error");
-  assert.match(screen,/✗ Read failed: missing\.txt/);
-  assert.doesNotMatch(screen,/Warning: truncated output\. Could not save/);
+  assert.match(screen,/✗ Read failed: missing\.txt · ⚠ output save failed/);
   s.press("C-o");
   assert.equal((await s.see(/ENOTDIR/)).match(/Could not save the full output/g)?.length,1);
 });
@@ -424,10 +426,10 @@ test("native: successful text stays behind expansion regardless of wording", asy
   s.request.say("Checked image.");
   const screen = await s.see(/Checked image/,"missing-image");
   assert.doesNotMatch(screen,note);
-  assert.match(screen,/▸ models.generateImages[\s\S]*▸ 1 script/);
+  assert.match(screen,/▸ 1 script · models.generateImages × 1/);
   assert.doesNotMatch(screen,/private output/);
   s.press("/reload","Enter");
-  assert.match(await s.see(/Reloaded keybindings/),/▸ models.generateImages[\s\S]*▸ 1 script/);
+  assert.match(await s.see(/Reloaded keybindings/),/▸ 1 script · models.generateImages × 1/);
   s.press("C-o");
   assert.equal((await s.see(/Tool output: expanded/)).split("models.generateImages() returned").length,2);
 });
@@ -489,7 +491,7 @@ test("failures, caught errors, images and truncated arguments", async t => {
   assert.equal(results[2].details.calls[0].status,"error");
   assert.throws(()=>JSON.parse(results[3].details.calls[0].args));
   assert.ok(results[4].content.some(c=>c.type==="image" && c.data===png));
-  assert.match(screen,/▸ 1 script[\s\S]*✗ Script failed[\s\S]*✗ Read failed: missing\.txt\n   ├─ ▸ 1 command\n   ├─ ▸ 1 script · 1 image\n   ├─ ▸ 1 command · 1 image\n   ├─ ▸ 1 script/);
+  assert.match(screen,/▸ 1 script[\s\S]*✗ Script failed[\s\S]*✗ Read failed: missing\.txt\n ▸ 1 command\n ▸ 1 script · 1 image\n ▸ 1 command · 1 image\n ▸ 1 script/);
   assert.doesNotMatch(screen,/true #|Preview ready|\[Image:|image\(|render-dashboard/);
   s.press("C-o");
   assert.match(await s.see(/Tool output: expanded/),/Preview ready[\s\S]*\[Image: .*image\/png[\s\S]*render-dashboard/);
@@ -610,7 +612,7 @@ test("native: a pending middle script completes in place", async t => {
   (await s.pi.tool()).say("Gap closed.");
   const final = await s.see(/Gap closed/,"joined");
   assert.equal(live.match(/▸ 1 script/g)?.length,2);
-  assert.deepEqual(final.match(/▸ .*/g),["▸ 1 script","▸ 1 command","▸ 1 script"]);
+  assert.deepEqual(final.match(/▸ .*/g),["▸ 1 command · 2 scripts"]);
   s.press("C-o");
   await s.see(/text\("first"\)[\s\S]*while .*done[\s\S]*text\("last"\)/);
 });

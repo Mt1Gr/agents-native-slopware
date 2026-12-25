@@ -3,12 +3,11 @@ import { Container, Markdown, ScrollView, Spacer, Text, type Component, type TUI
 
 import { branchLines, messageBranch, type MessageBranch } from "../../tui/branch.ts";
 import { line } from "../../tui/text.ts";
-import { mcpName, type Activity } from "./summary.ts";
+import type { Activity } from "./summary.ts";
 
 export type Row = Activity & {
-  branch?: string;
+  branch?: "first" | "joined";
   standalone?: boolean;
-  failures: number;
   saved?: string;
   label?: Component["render"];
   detail?: { view: Component; includesTitle: boolean };
@@ -34,7 +33,7 @@ function attach(host: ToolExecutionComponent, row: Row) {
       const height = Reflect.get(host, "selfRenderHeight");
       if (typeof height === "number" && lines.length > height + 1) lines.length = height + 1;
     }
-    joined = row.branch === "├" && lines[0] === "";
+    joined = row.branch === "joined" && lines[0] === "";
     return joined ? lines.slice(1) : lines;
   };
   host.handleMouse = event => mouse(joined ? {...event, y:event.y + 1, height:event.height + 1} : event);
@@ -46,19 +45,6 @@ function rowFor(child: Component): Row | undefined {
   if (!(child instanceof ToolExecutionComponent) || typeof child.setExpanded !== "function") return;
   const state = Reflect.get(child, "rendererState");
   if (state?.toolPreviewView) return state.toolPreviewRow;
-}
-
-function actionKind(name: string) {
-  const server = mcpName.exec(name)?.[1];
-  return server ? `mcp:${server}` : name;
-}
-
-function groupKind({tasks, actions}: Row) {
-  if (tasks) return "tasks";
-  if (!actions?.length) return;
-  // A mixed Code Mode result owns one output and cannot be split.
-  const kind = actionKind(actions[0].name);
-  if (actions.every(a => actionKind(a.name) === kind)) return kind;
 }
 
 type Host = Component & { setExpanded(expanded: boolean): void };
@@ -140,13 +126,15 @@ function fold(blocks: Block[], tui: TUI, ui: ExtensionUIContext, undo: (() => vo
     }
     let headerHeight = 0;
     host.render = width => {
-      const header = branchLines(ui.theme.fg("toolTitle",title),"┌",ui.theme,Reflect.get(host,"outputPad") ?? 1,width,open);
+      const header = branchLines(ui.theme.fg("muted",title),ui.theme,Reflect.get(host,"outputPad") ?? 1,width,open);
       headerHeight = header.length + 1;
       return ["",...header,...(open ? render.call(host,width) : [])];
     };
     host.handleMouse = event => {
       if (event.y >= headerHeight) return handleMouse?.call(host,{...event,y:event.y-headerHeight,height:event.height-headerHeight});
-      if (event.y < 1 || event.type !== "click" || event.button !== "left") return;
+      if (event.y < 1 || event.button !== "left") return;
+      if (event.type === "press") return {handled:true};
+      if (event.type !== "click") return;
       for (const block of blocks) {
         if (!open) opened.set(block.host,block);
         block.host.setExpanded(!open);
@@ -160,7 +148,6 @@ function fold(blocks: Block[], tui: TUI, ui: ExtensionUIContext, undo: (() => vo
 function groupRows(children: Component[], selfFramed: Set<string>, tui: TUI, ui: ExtensionUIContext, undo: (() => void)[]) {
   let run: Row[] = [];
   let blocks: Block[] = [];
-  let kind: string | undefined;
   let joined = false;
   function finish() {
     if (run.length > 1) {
@@ -171,7 +158,6 @@ function groupRows(children: Component[], selfFramed: Set<string>, tui: TUI, ui:
       }
     }
     run = [];
-    kind = undefined;
   }
   for (const child of children) {
     if (child instanceof AssistantMessageComponent) {
@@ -200,8 +186,8 @@ function groupRows(children: Component[], selfFramed: Set<string>, tui: TUI, ui:
       const incoming: MessageBranch | undefined = Reflect.get(child, "customComponent")?.[messageBranch];
       if (typeof incoming?.expanded === "boolean") {
         finish();
-        incoming.branch = incoming.expanded ? undefined : joined ? "├" : "┌";
-        child.children[0].setLines(incoming.branch === "├" ? 0 : 1);
+        incoming.branch = !incoming.expanded;
+        child.children[0].setLines(incoming.branch && joined ? 0 : 1);
         joined = !incoming.expanded;
         continue;
       }
@@ -212,13 +198,10 @@ function groupRows(children: Component[], selfFramed: Set<string>, tui: TUI, ui:
       row.group = undefined;
       row.branch = undefined;
       if (row.actions || row.tasks || row.standalone) {
-        const key = groupKind(row);
-        const previous = run.at(-1)?.wait;
-        if (!key || key !== kind || (previous && row.wait && previous.key !== row.wait.key)) finish();
-        kind = key;
-        row.branch = joined ? "├" : "┌";
+        row.branch = joined ? "joined" : "first";
         joined = true;
-        run.push(row);
+        if (row.actions || row.tasks) run.push(row);
+        else finish();
         continue;
       }
     }

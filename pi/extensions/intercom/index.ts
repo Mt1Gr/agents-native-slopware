@@ -89,7 +89,7 @@ export default function setup(pi: ExtensionAPI) {
       invalidate: () => full.invalidate(),
       handleMouse: event => full.handleMouse(event),
       render: width => state.expanded ? full.render(width) : state.branch
-        ? branchLines(theme.fg("muted", label), state.branch, theme, options.outputPad, width)
+        ? branchLines(theme.fg("muted", label), theme, options.outputPad, width)
         : preview.render(width),
     };
   });

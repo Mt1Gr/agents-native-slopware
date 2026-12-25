@@ -51,8 +51,8 @@ function actionLabels(rows: Activity[], theme: Pick<Theme, "fg">) {
   }
   const muted = (text: string) => theme.fg("muted", text);
   // Only name files when every mutation has a complete, successful target.
-  if (knownFiles && files.size) {
-    const verb = counts.has("edit") && counts.has("write") ? "Changed" : counts.has("edit") ? "Edited" : "Wrote";
+  if (knownFiles && files.size && counts.size === 1 && !tools.size) {
+    const verb = counts.has("edit") ? "Edited" : "Wrote";
     const labels = [muted(`${verb} ${countLabel(files.size, "file")}`)];
     if (files.size <= 2) {
       const names = [...files].map(path => basename(path));
@@ -93,5 +93,5 @@ export function groupLabels(rows: Activity[], theme: Pick<Theme, "fg">) {
   }
   if (!labels.length) return [full, compact];
   if (active.length) return [labels[0] + sep + full, ...labels.map(label => compact + sep + label), compact];
-  return labels.flatMap(label => [label + sep + full, label]);
+  return [...labels.flatMap(label => [label + sep + full, label + sep + compact]), ...labels];
 }

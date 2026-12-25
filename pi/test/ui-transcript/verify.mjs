@@ -108,12 +108,12 @@ for (const version of ["stock", "ui-transcript"]) {
       assert.match(before, /✓.*read/, "Pi displays the first read before reasoning");
       return;
     }
-    assert.match(viewport,/Edited expiry\.ts/);
+    assert.match(viewport,/▸ 1 edit · 1 command/);
     for (const screen of [hidden, again, reload]) {
       assert.doesNotMatch(screen, /<console_output>|Thinking\.\.\./);
-      assert.deepEqual(screen.match(/▸ .*/g), ["▸ Read expiry.ts", "▸ 1 command", "▸ Read expiry.ts", "▸ Edited expiry.ts", "▸ 1 command"]);
-      assert.match(screen, /Inspect the timestamp units\.[\s\S]*▸ 1 command\n   ├─ ▸ Read expiry\.ts\n Expiry is in seconds/);
+      assert.deepEqual(screen.match(/▸ .*/g), ["▸ 2 reads · 1 command", "▸ 1 edit · 1 command"]);
+      assert.match(screen, /Inspect the timestamp units\.\n\n ▸ 2 reads · 1 command\n Expiry is in seconds/);
     }
-    assert.match(visible,/▸ Read expiry\.ts[\s\S]*Compare the stored value with the clock\.\n\n   ┌─ ▸ 1 command\n   ├─ ▸ Read expiry\.ts/);
+    assert.match(visible,/▸ Read expiry\.ts[\s\S]*Compare the stored value with the clock\.\n\n ▸ 1 read · 1 command/);
   });
 }

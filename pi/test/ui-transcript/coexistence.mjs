@@ -47,9 +47,9 @@ test("Subagents wakes the parent between previews and the child keeps its own pr
   assert.ok(data.input.includes(nonce));
   const check = await script(data, 'return await tools.bash({command:"cat challenge"})');
   assert.ok(check.input.includes(nonce));
-  const childScreen = await capture(pi, "child", "▸ 1 command", "pi-tasks");
+  const childScreen = await capture(pi, "child", "1 command", "pi-tasks");
   // Pi can finish its tmux startup check between calls. A warning ends the branch.
-  assert.match(childScreen,/┌─ ▸ Read challenge\n(?:   ├|\n Warning: tmux extended-keys is off\.[^\n]*\n[^\n]*restart tmux\.\n\n   ┌)─ ▸ 1 command/);
+  assert.match(childScreen,/▸ (?:1 read · 1 command|Read challenge\n\n Warning: tmux extended-keys is off\.[^\n]*\n[^\n]*restart tmux\.\n\n ▸ 1 command)/);
   assert.doesNotMatch(childScreen,/▸ task/);
   check.say(nonce);
 
@@ -105,6 +105,6 @@ test("direct Bash updates with a reused ID leave a completed Code Mode write unc
   const finished = await capture(pi, "bash-finished", "Bash finished.");
   const summaries = screen => screen.split("\n").filter(line => line.includes("▸ Wrote proof"));
   assert.deepEqual(summaries(running),summaries(before));
-  assert.deepEqual(summaries(finished),summaries(before));
-  assert.match(finished,/▸ Wrote proof\n   ├─ ▸ 1 command\n Bash finished/);
+  assert.deepEqual(summaries(finished),[]);
+  assert.match(finished,/▸ 1 write · 1 command\n Bash finished/);
 });

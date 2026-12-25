@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -34,7 +35,16 @@ async function verifyCLI(t, root, names) {
   const result = await pi.tool();
   const manifest = await import("../../skills/browsing-web/scripts/package.json", { with: { type: "json" } });
   assert.equal(result.input, manifest.default.dependencies["@playwright/cli"]);
-  result.say("Version checked");
+  await writeFile(join(pi.dir, "events.jsonl.gz"), gzipSync('{"service":"api","status":500}\n{"service":"api","status":499}\n'));
+  await writeFile(join(pi.dir, "owners.csv"), "service,team\napi,core\n");
+  result.call("duckdb", { query: `create temp table failures as
+    select team from 'events.jsonl.gz' join 'owners.csv' using(service) where status >= 500` });
+  const created = await pi.tool();
+  assert.deepEqual(JSON.parse(created.input).rows, [["1"]]);
+  created.call("codemode", { code: `return (await tools.duckdb({query: 'from failures'})).rows[0][0]` });
+  const queried = await pi.tool();
+  assert.match(queried.input, /core/);
+  queried.say("Version checked");
   await until("reply", () => pane().includes("Version checked"));
   tm("send-keys", "/claude-code-status", "Enter");
   await until("Claude Code status", () => pane().includes("Claude Code is not installed"));
@@ -74,7 +84,7 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
   assert.deepEqual(errors, []);
   const names = extensions.map((e) => basename(dirname(e.path))).sort();
   assert.deepEqual(names, [
-    "auto-rename", "background", "browser", "claude-code", "intercom", "notify", "schedule", "side", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "ui-prompt", "ui-transcript", "web",
+    "auto-rename", "background", "browser", "claude-code", "duckdb", "intercom", "notify", "schedule", "side", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "ui-prompt", "ui-transcript", "web",
   ]);
   await verifyCLI(t, join(agentDir, "git", source), names);
   assert.ok(extensions.some((e) => e.commands.has("side")));
@@ -101,7 +111,7 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
     await verifyBrowser(browser, cwd);
   }
 
-  for (const [name, command, tools] of [["schedule", "schedules", ["schedule"]],
+  for (const [name, command, tools] of [["duckdb", undefined, ["duckdb"]], ["schedule", "schedules", ["schedule"]],
     ["side", "side", []], ["subagents", "tasks", ["task", "task_status"]],
     ["ui-prompt", undefined, []], ["ui-transcript", undefined, []],
     ["background", "background", ["background_agent", "background_status"]]]) {

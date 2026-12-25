@@ -28,7 +28,7 @@ Keep `mise` and `uv` side by side so their cross-references resolve. The Pi bund
 
 | Agent | What's included |
 | --- | --- |
-| [Pi](pi/README.md) | [Fifteen extensions](pi/README.md#extensions), [two prompt templates](pi/README.md#prompt-templates), the eight shared skills, and the [Pi Intercom skill](pi/README.md#skills). |
+| [Pi](pi/README.md) | [Sixteen extensions](pi/README.md#extensions), [two prompt templates](pi/README.md#prompt-templates), the eight shared skills, and the [Pi Intercom skill](pi/README.md#skills). |
 | [Pi Roam](pi-roam/README.md) | Opinionated additions to stock Pi Roam. Start with the [configuration skill](pi-roam/skills/pi-roam-config/SKILL.md) for shortcuts, appearance, and plugin choices. |
 
 ## Install the Pi bundle

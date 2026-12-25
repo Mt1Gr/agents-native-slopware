@@ -1,6 +1,6 @@
 # Pi extensions, prompts, and skills
 
-Install fifteen Pi extensions, two prompt templates, and eight skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
+Install sixteen Pi extensions, two prompt templates, and nine skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
 
 Use `$reporting-issues` or `/skill:reporting-issues` in Pi to prepare a report and any relevant redacted logs. Review, attach, and send them yourself. If Pi won't start, describe what you tried, what happened, and what you expected. Leave out secrets and private code.
 
@@ -99,11 +99,31 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | [Schedule](docs/schedule/README.md) | Schedule a reminder in a saved session with `/schedules setup`. Enable both extensions to schedule independent agents. |
 | [Background](docs/schedule/README.md#delegate-independent-work) | Run independent Pi Durable agents with `/background setup`. Supervise from any Pi session with `/background`. |
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
+| [DuckDB](#duckdb) | Query local or remote data with SQL from Pi or Codemode. Reuse temporary tables across calls. |
 | [Browser](docs/browser/README.md) | Interact with a site in headless Chromium. Say “show me” to take over or “let me watch you work” to follow along. |
 | UI Prompt | Reserves three typing rows in fullscreen Pi and Omarchy. Click the project or branch to toggle the working directory. Long paths wrap below the prompt. Shows task status when present. |
 | Skill Picker | Type `$` to browse loaded skills. Keeps skills out of `/` suggestions without changing Pi settings. |
 | Thinking Arrows | Change thinking effort with Shift+↑ or Shift+↓. Save the default with Ctrl+S. |
 | Notify | Show up to 200 characters of the final reply in a desktop notification unless terminal status takes over. |
+
+### DuckDB
+
+Ask Pi to “compare checkout errors by week across `logs/*.jsonl.gz`, counting each request once.” The bundle installs the native engine even if you disable this extension (about 95 MB on Linux x64). It loads on the first `duckdb` call. Local CSV, JSONL, gzip and Parquet queries work offline without a DuckDB CLI. Keep npm optional dependencies enabled. We tested Linux x64 with Node and standalone Pi.
+
+**Treat `duckdb` like Bash.** It requires Bash enabled and runs inside Pi with Pi’s filesystem, network and credential access. It can write files, attach databases, load extensions and access S3. Bash-specific wrappers and approval hooks do not intercept SQL. Apply any tool policy to `duckdb` separately or disable it. Remote access can require network downloads and credentials. Use credential providers instead of putting secrets into SQL or the transcript.
+
+Pass one SQL statement per call. For example, in Codemode:
+
+```js
+return await tools.duckdb({ query: `
+  SELECT service, count(DISTINCT request_id) AS failures
+  FROM 'logs/*.jsonl.gz' WHERE status >= 500
+  GROUP BY service ORDER BY failures DESC LIMIT 20` })
+```
+
+The tool returns ordered `columns` (name and type), positional `rows` and `truncated`. BIGINT counts and DECIMAL values are strings. Results stop at 100 rows (`maxRows` up to 1,000) or 32 KiB. If `truncated` is true, narrow or aggregate the query. The default deadline is 60 seconds (`timeoutMs` overrides it). Queries run one at a time with four threads, a 1 GB DuckDB memory budget and up to 4 GB of temporary spill space by default.
+
+Use `CREATE TEMP TABLE` to reuse a snapshot across calls. Reloading, switching sessions or quitting closes the in-memory database. Explicit exports and committed changes to attached files survive.
 
 ### Follow-ups
 

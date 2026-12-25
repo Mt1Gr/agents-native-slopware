@@ -8,20 +8,61 @@ import {
   type MentionTypeEntry,
   MentionTypes,
 } from "@earendil-works/pi-roam/v1/web/mentions";
-import { type TextSourceProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { ComposerParts, type TextSourceProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useState } from "react";
 import { picker } from "./plugin.ts";
 import { counts, record } from "./usage.ts";
 
 const messages = picker.messages({
-  en: { skills: "Skills", searching: "Searching…", empty: "No matching skills" },
+  en: {
+    skills: "Skills",
+    both: "Skills and prompt templates",
+    searching: "Searching…",
+    empty: "No matching skills",
+    none: "No matching skills or templates",
+  },
 });
 const triggers = [{ character: "$" }] as const;
 const truncate = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 const secondary = "var(--semantic-color-text-secondary)";
 const selected = "var(--semantic-color-background-fill-ghost-neutral-hover)";
-type Report = Found<JsonValue>;
+type SkillReport = Found<JsonValue>;
+type TemplateReport = Parameters<TextSourceProps["report"]>[0];
+type Report = SkillReport | TemplateReport;
 type Item = Report["items"][number];
+const keyOf = (item: Item) => "insert" in item ? `/${item.label}` : item.label;
+
+function useTemplates() {
+  const part = useRegistry(ComposerParts)?.get("pi.prompt.templates")?.value;
+  return part?.slot === "suggestions" && part.trigger.character === "/" && part.completes.kind === "text"
+    ? part.completes : undefined;
+}
+
+function EmptySource({ report, query }: TextSourceProps) {
+  useEffect(() => report({ query, done: true, items: [] }), [report, query]);
+  return null;
+}
+
+// Roam merges slash contributions and has no per-source filter. Keep the original
+// for $ and restore it when the last composer unmounts. Leave frozen hosts alone.
+type Templates = NonNullable<ReturnType<typeof useTemplates>>;
+const redirected = new WeakMap<Templates, { source: Templates["source"]; users: number }>();
+function RedirectTemplates() {
+  const templates = useTemplates();
+  useLayoutEffect(() => {
+    if (!templates) return;
+    const state = redirected.get(templates) ?? { source: templates.source, users: 0 };
+    if (!Reflect.set(templates, "source", EmptySource)) return;
+    redirected.set(templates, state);
+    state.users++;
+    return () => {
+      if (--state.users) return;
+      if (templates.source === EmptySource) Reflect.set(templates, "source", state.source);
+      redirected.delete(templates);
+    };
+  }, [templates]);
+  return null;
+}
 
 // Roam mounts this source only when $ wins against the other triggers. Use its
 // scope, but draw the results ourselves instead of reporting capped plain text.
@@ -33,12 +74,12 @@ function Picker(props: TextSourceProps) {
   const [closed, setClosed] = useState(false);
   if (closed || !match || match.query !== props.query || !entry?.page.source) return null;
   return (
-    <Skills key={JSON.stringify([account, props.scope])} {...props} account={account}
+    <Matches key={JSON.stringify([account, props.scope])} {...props} account={account}
       match={match} entry={entry} close={() => setClosed(true)} />
   );
 }
 
-function Skills({ where, scope, query, account, match, entry, close }: TextSourceProps & {
+function Matches({ where, scope, query, account, match, entry, close }: TextSourceProps & {
   account: string;
   match: ComposerSuggestionMatch;
   entry: MentionTypeEntry;
@@ -50,12 +91,12 @@ function Skills({ where, scope, query, account, match, entry, close }: TextSourc
   useEffect(() => {
     void counts(account).then(setUsage);
   }, [account]);
-  const [found, setFound] = useState<Report>();
-  const [checked, setChecked] = useState(new Map<string, Item | undefined>());
-  const report = useCallback((result: Report) => {
-    setFound(result);
-    setChecked(new Map());
-  }, []);
+  const templates = useTemplates();
+  const Template = match.range.start === 0 && templates
+    ? redirected.get(templates)?.source ?? templates.source
+    : undefined;
+  const skills = useMatches(query, usage, false);
+  const prompts = useMatches(query, usage, true);
   const list = useId();
   const [highlight, setHighlight] = useState<{ query: string; name: string }>();
   const [anchor] = useState(() => {
@@ -64,41 +105,23 @@ function Skills({ where, scope, query, account, match, entry, close }: TextSourc
   });
   const { source: Source, icon: Icon } = entry.page;
   const source = { base: true, purpose: "insert", where, scope } as const;
-  const { results, checks } = useMemo(() => {
-    if (!found?.done || found.query !== query) return { checks: [] };
-    const items = [...found.items];
-    if (query) return { results: items.sort(byRank), checks: [] };
-    const rank = (a: string, b: string) => (usage.get(b) ?? 0) - (usage.get(a) ?? 0) || a.localeCompare(b);
-    // Roam caps searches at 20. Only restore a favorite if the current folder still offers it.
-    const missing = items.length < 20 ? [] : [...usage.keys()].filter(
-      name => !checked.has(name) && !items.some(item => item.label === name),
-    );
-    for (const item of checked.values()) if (item) items.push(item);
-    return { results: items.sort((a, b) => rank(a.label, b.label)), checks: missing.sort(rank).slice(0, 8) };
-  }, [found, query, checked, usage]);
-  // Each lookup scans the catalog. Yield between batches, including when every name was a miss.
-  const batch = useMemo(() => {
-    const answers = new Map<string, Item | undefined>();
-    let frame = 0;
-    function receive(answer: Report) {
-      if (!answer.done) return;
-      answers.set(answer.query, answer.items.find(item => item.label === answer.query));
-      if (answers.size === checks.length && !frame)
-        frame = requestAnimationFrame(() => setChecked(previous => new Map([...previous, ...answers])));
-    }
-    return { receive, cancel: () => cancelAnimationFrame(frame) };
-  }, [checks]);
-  useLayoutEffect(() => batch.cancel, [batch]);
+  const title = t(Template ? "both" : "skills");
+  const templatesHere = Template ? prompts.items : [];
+  const results = skills.items && templatesHere ? [...skills.items, ...templatesHere] : undefined;
+  results?.sort(query ? byRank : (a, b) =>
+    (usage.get(keyOf(b)) ?? 0) - (usage.get(keyOf(a)) ?? 0) || a.label.localeCompare(b.label));
   const active = Math.max(
     0,
-    results?.findIndex((item) => highlight?.query === query && highlight.name === item.label) ?? 0,
+    results?.findIndex((item) => highlight?.query === query && highlight.name === keyOf(item)) ?? 0,
   );
-  function pick({ label, subject }: Item, count = true) {
+  function pick(item: Item, count = true) {
     const inserted = insert(
-      { kind: "mention", id: crypto.randomUUID(), type: entry.type.name, label, subject },
+      "insert" in item
+        ? item.insert
+        : { kind: "mention", id: crypto.randomUUID(), type: entry.type.name, label: item.label, subject: item.subject },
       { at: match.range, space: count },
     );
-    if (inserted && count) record(account, label);
+    if (inserted && count) record(account, keyOf(item));
   }
   useLayoutEffect(() => {
     const editor =
@@ -117,7 +140,7 @@ function Skills({ where, scope, query, account, match, entry, close }: TextSourc
         else if (results) return;
       } else if (results?.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
         const next = (active + (event.key === "ArrowDown" ? 1 : -1) + results.length) % results.length;
-        setHighlight({ query, name: results[next]!.label });
+        setHighlight({ query, name: keyOf(results[next]!) });
         document.getElementById(`${list}-${next}`)?.scrollIntoView({ block: "nearest" });
       } else return;
       event.preventDefault();
@@ -142,9 +165,13 @@ function Skills({ where, scope, query, account, match, entry, close }: TextSourc
   if (!Source || !anchor) return null;
   return (
     <>
-      <Source {...source} query={query} report={report} />
-      {checks.map(name => (
-        <Source key={name} {...source} query={name} report={batch.receive} />
+      <Source {...source} query={query} report={skills.report} />
+      {skills.checks.map(name => (
+        <Source key={name} {...source} query={name} report={skills.receive} />
+      ))}
+      {Template && <Template where={where} scope={scope} query={query} report={prompts.report} />}
+      {Template && prompts.checks.map(name => (
+        <Template key={name} where={where} scope={scope} query={name} report={prompts.receive} />
       ))}
       <Popover.Root open modal={false}>
         <Popover.Portal>
@@ -169,20 +196,20 @@ function Skills({ where, scope, query, account, match, entry, close }: TextSourc
                 padding: 4,
               }}
             >
-              <div style={{ padding: "6px 8px", color: secondary }}>{t("skills")}</div>
-              <div role="listbox" id={list} aria-label={t("skills")}>
+              <div style={{ padding: "6px 8px", color: secondary }}>{title}</div>
+              <div role="listbox" id={list} aria-label={title}>
                 {results?.map((item, index) => (
                   <Button
                     hierarchy="tertiary"
-                    iconStart={<Icon />}
+                    iconStart={"insert" in item ? <span>/</span> : <Icon />}
                     tabIndex={-1}
                     role="option"
                     id={`${list}-${index}`}
                     aria-selected={index === active}
-                    key={item.key}
+                    key={keyOf(item)}
                     onPointerMove={(event) => {
                       if (event.pointerType === "mouse" && active !== index)
-                        setHighlight({ query, name: item.label });
+                        setHighlight({ query, name: keyOf(item) });
                     }}
                     onClick={() => pick(item)}
                     style={{ width: "100%", background: index === active ? selected : "transparent" }}
@@ -194,7 +221,7 @@ function Skills({ where, scope, query, account, match, entry, close }: TextSourc
               </div>
               {!results?.length && (
                 <output style={{ display: "block", padding: 8 }}>
-                  {results ? (found?.error ?? t("empty")) : t("searching")}
+                  {results ? (skills.error ?? prompts.error ?? t(Template ? "none" : "empty")) : t("searching")}
                 </output>
               )}
             </Popover.Popup>
@@ -205,8 +232,42 @@ function Skills({ where, scope, query, account, match, entry, close }: TextSourc
   );
 }
 
+function useMatches(query: string, usage: Map<string, number>, templates: boolean) {
+  const [found, setFound] = useState<Report>();
+  const [checked, setChecked] = useState(new Map<string, Item | undefined>());
+  const report = useCallback((result: Report) => {
+    setFound(result);
+    setChecked(new Map());
+  }, []);
+  // Roam caps each source at 20. Recheck favorites against this folder before showing them.
+  const checks = useMemo(() => {
+    if (query || !found?.done || found.query !== query || found.items.length < 20) return [];
+    return [...usage.keys()].filter(key => key.startsWith("/") === templates)
+      .sort((a, b) => usage.get(b)! - usage.get(a)!)
+      .map(key => templates ? key.slice(1) : key)
+      .filter(name => !checked.has(name) && !found.items.some(item => item.label === name)).slice(0, 8);
+  }, [found, query, checked, usage, templates]);
+  // Each lookup scans the catalog. Yield between batches, including when every name was a miss.
+  const batch = useMemo(() => {
+    const answers = new Map<string, Item | undefined>();
+    let frame = 0;
+    function receive(answer: Report) {
+      if (!answer.done) return;
+      answers.set(answer.query, answer.items.find(item => item.label === answer.query));
+      if (answers.size === checks.length && !frame)
+        frame = requestAnimationFrame(() => setChecked(previous => new Map([...previous, ...answers])));
+    }
+    return { receive, cancel: () => cancelAnimationFrame(frame) };
+  }, [checks]);
+  useLayoutEffect(() => batch.cancel, [batch]);
+  const items = found?.done && found.query === query ? [...found.items] : undefined;
+  if (items && !query) for (const item of checked.values()) if (item) items.push(item);
+  return { items, checks, report, receive: batch.receive, error: found?.error };
+}
+
 export default defineFacet((_host, self) => {
   self.contribute(Translations, messages.translations);
+  composerPart(self, { slot: "below", part: picker.id("redirect"), component: RedirectTemplates });
   composerPart(self, {
     slot: "suggestions",
     part: picker.id("skills"),

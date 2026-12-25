@@ -1,10 +1,12 @@
 # Skill Picker
 
-Type `$` at the start of a message or after a space to see your most frequently picked skills first, with alphabetical ties. Browse with ↑/↓ or type part of a name to switch to Roam’s fuzzy search. Enter, Tab or a click inserts a native skill mention and counts one pick, even if you later discard the draft. Escape keeps the text without counting a pick. `@` and `/` work as usual.
+Type `$` at the start of a message to see skills and prompt templates together, most frequently picked first, with alphabetical ties. After a space, `$` offers only skills. Browse with ↑/↓ or type part of a name to switch to Roam’s fuzzy search. Enter, Tab or a click inserts a native skill mention or a template command such as `/fix-cr-findings `. Add any arguments before sending.
 
-Roam returns up to 20 matches per search. The initial list also includes previously picked skills outside that batch if Roam still offers them. Type more of the name to find a skill that isn’t listed. Counts stay in this browser for your Roam account, separate from Pi TUI.
+Each pick counts even if you later discard the draft. Escape keeps the text without counting a pick. Counts stay in this browser for your Roam account, separate from Pi TUI. A template and a skill with the same name have independent counts.
 
-The picker uses the same skills as `@` in the current location. It grants no access and installs no skills. If the list is empty, check **Home folder skills** and the session’s working folder.
+Roam returns up to 20 matches of each kind per search. The initial list also includes previously picked items outside those batches if Roam still offers them. If an item is missing, type more of its name or check **Home folder skills**, **Home folder templates** and the session’s working folder.
+
+`@` works as usual. `/` suggests commands only, and you can still type a template command in full. Roam has no setting to move just the template suggestions, so the plugin temporarily redirects Roam’s template source while the composer is mounted. Disabling the plugin restores the native list.
 
 ## Installation
 

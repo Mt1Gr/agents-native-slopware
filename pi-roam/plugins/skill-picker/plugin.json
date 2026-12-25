@@ -2,6 +2,6 @@
   "name": "mtgr.skill-picker",
   "version": "0.1.0",
   "title": "Skill Picker",
-  "description": "Type $ in the composer to see only skills.",
+  "description": "Type $ to pick skills and prompt templates, most used first.",
   "requires": ["pi.prompt", "pi.transcript", "pi.mentions"]
 }

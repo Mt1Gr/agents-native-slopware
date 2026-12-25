@@ -106,7 +106,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | [DuckDB](#duckdb) | Query local or remote data with SQL from Pi or Codemode. Reuse temporary tables across calls. |
 | [Browser](docs/browser/README.md) | Interact with a site in headless Chromium. Say “show me” to take over or “let me watch you work” to follow along. |
 | UI Prompt | Reserves three typing rows in fullscreen Pi and Omarchy. Click the project or branch to toggle the working directory. Long paths wrap below the prompt. Shows task status when present. |
-| Skill Picker | Type `$` to browse loaded skills. Keeps skills out of `/` suggestions without changing Pi settings. |
+| Skill Picker | Type `$` to browse skills and prompt templates. Keeps both out of `/` suggestions without changing Pi settings. |
 | Thinking Arrows | Change thinking effort with Shift+↑ or Shift+↓. Save the default with Ctrl+S. |
 | Notify | Show up to 200 characters of the final reply in a desktop notification unless terminal status takes over. |
 
@@ -170,7 +170,11 @@ To control only the reply previews, use `PI_NOTIFY=always pi` to keep them along
 
 ## Skills
 
-Type `$` to see your most frequently picked skills first, with ties in alphabetical order. Use ↑ and ↓ to browse, or type more to switch to Pi’s fuzzy search. Accepting a suggestion with Tab, Enter or a click counts, even if you never send the prompt. Browsing, pressing Esc, and typing a name yourself don’t count. Pi saves one skill name per pick in `skill-picker.log` in your Pi agent directory (normally `~/.pi/agent`), across projects and sessions.
+Type `$` at the start of a message to browse skills and prompt templates together. After a space, `$` offers only skills. Pick a template such as `/fix-cr-findings` to insert its command, then add any arguments before sending. `/` suggests commands only. You can still type a template or skill command in full.
+
+If a template is missing from `$`, check its filename. Pi treats spaces as argument separators and runs built-in, extension and skill commands before templates. Rename a conflicting file such as `model.md` or `model notes.md` to `model-notes.md`, then run `/reload`.
+
+The most frequently picked items come first, with alphabetical ties. Use ↑ and ↓ to browse, or type more to switch to Pi’s fuzzy search. Accepting a suggestion with Tab, Enter or a click counts, even if you never send the prompt. Browsing, pressing Esc, and typing a name yourself don’t count. Pi saves one name per pick in `skill-picker.log` in your Pi agent directory (normally `~/.pi/agent`), across projects and sessions. Template names include the leading `/` so a skill with the same name keeps its own count.
 
 In Pi’s interactive editor, type `$gh` and press Tab or Enter to insert `$github`. Try `$github check CI` or `check CI with $github`. Use one distinct skill per prompt. To write a literal name, escape it (`\$github`) or put it in backticks.
 

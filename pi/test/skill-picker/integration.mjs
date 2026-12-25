@@ -46,10 +46,52 @@ test("bare $ ranks accepted picks across sessions without changing fuzzy order",
   await until("saved frequency order", () => /→ \$grilling.*\$github.*\$browsing-web.*\$commit/s.test(pane()));
 });
 
-test("slash suggestions keep extension commands even under the skill: prefix", async t => {
-  const { pane, keys } = await picker(t, resolve(import.meta.dirname, "command.ts"));
-  keys("/skill:");
-  await until("extension command", () => pane().includes("skill:inspect"));
+test("templates rank separately from same-named skills and expand with arguments", async t => {
+  const { pi, pane, keys, request } = await picker(t);
+  const dir = join(pi.dir, "prompts");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "github.md"), "---\ndescription: Prepare release\n---\nRelease $1 on $2");
+  keys("/reload", "Enter");
+  await until("reload", () => pane().includes("Reloaded"));
+  keys("/github");
+  await until("slash typed", () => pane().includes("/github"));
+  assert.doesNotMatch(pane(), /Prepare release/);
+  keys("C-u", "$gh");
+  await until("both kinds", () => /→ \/github.*\$github/s.test(pane()));
+  keys("Tab", "C-u", "$");
+  await until("only the template moved", () => /→ \/github.*\$browsing-web.*\$commit.*\$github/s.test(pane()));
+  keys("Enter", "v2 Friday", "Enter");
+  const picked = await request();
+  assert.equal(picked.input, "Release v2 on Friday");
+  picked.say("Done.");
+});
+
+test("$ hides unusable templates and / preserves colliding commands", async t => {
+  const { pi, pane: screen, keys } = await picker(t, resolve(import.meta.dirname, "command.ts"));
+  // Ignore the startup inventory, which includes every loaded template.
+  const pane = () => screen().split("Ready.").at(-1);
+  const dir = join(pi.dir, "prompts");
+  mkdirSync(dir, { recursive: true });
+  for (const name of ["model", "model notes", "model-card", "skill:inspect", "skill:github", "skill-guide"]) {
+    writeFileSync(join(dir, `${name}.md`), `Template for ${name}`);
+  }
+  keys("/reload", "Enter");
+  await until("reload", () => pane().includes("Reloaded"));
+  keys("$model");
+  await until("model template", () => pane().includes("/model-card"));
+  assert.doesNotMatch(pane(), /\/model\s/);
+  keys("C-u", "$skill");
+  await until("skill template", () => pane().includes("/skill-guide"));
+  assert.doesNotMatch(pane(), /\/skill:(inspect|github)/);
+  keys("C-u", "/");
+  await until("command menu", () => pane().includes("Open settings menu"));
+  assert.match(pane(), /Select model/);
+  keys("model");
+  await until("filtered commands", () => pane().includes("/model") && !pane().includes("Open settings menu"));
+  assert.match(pane(), /Select model/);
+  assert.doesNotMatch(pane(), /Template for/);
+  keys("C-u", "/skill:");
+  await until("extension command", () => pane().includes("Inspect the current session"));
   assert.doesNotMatch(pane(), /skill:github/);
   assert.match(pane(), /Extension sharing a skill name/);
   assert.equal(pane().match(/skill:uv/g)?.length, 1);

@@ -28,12 +28,28 @@ try {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: Run ${name}\n---\nTest.`);
   }
+  const prompts = join(server.home, ".config/pi/prompts");
+  mkdirSync(prompts, { recursive: true });
+  writeFileSync(join(prompts, "fix-cr-findings.md"), "---\ndescription: Fix review findings\n---\nReview $1");
   await page.open("/");
   await browser.wait(`document.body.innerText.includes("Coding")`);
   await browser.click("button:not([aria-label])");
   const rows = `Array.from(document.querySelectorAll('[role=option]'), row => row.innerText.split('\\n')[0])`;
   const type = (text) => browser.call("Input.insertText", { text });
-  await browser.type("[data-message]", "$");
+  const replace = async (text) => {
+    await browser.evaluate(`document.execCommand('selectAll')`);
+    await type(text);
+  };
+  await browser.type("[data-message]", "$fix");
+  await browser.wait(`document.body.innerText.includes('Fix review findings')`);
+  await browser.enter();
+  await browser.wait(`document.querySelector('[data-message]').textContent.startsWith('/fix-cr-findings')`);
+  await replace("$");
+  await browser.wait(`document.querySelector('[role=option]')?.innerText.includes('fix-cr-findings')`);
+  await replace("/fix");
+  await browser.wait(`document.body.innerText.includes('Nothing found')`);
+  assert.ok(!(await browser.evaluate(`document.body.innerText`)).includes("Fix review findings"));
+  await replace("Use $");
   await browser.wait(`${rows}.length >= 6`);
   assert.ok(!(await browser.evaluate(rows)).includes("write-tests"));
   await type("wrtst");

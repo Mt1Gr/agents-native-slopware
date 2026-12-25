@@ -48,6 +48,7 @@ These skills work across coding harnesses that support `SKILL.md` and shell comm
 - [grilling](skills/grilling/SKILL.md) by Matt Pocock stress-tests a plan or idea in rounds of questions, each with a recommended answer.
 - [mise](skills/mise/SKILL.md) manages project tools and runs tasks with `mise`.
 - [reporting-issues](skills/reporting-issues/SKILL.md) saves a subject and message in `report.md` alongside separate redacted log excerpts when available. You review the files, attach the logs, and send the report yourself.
+- [restack](skills/restack/SKILL.md) follows [Amp’s Restack workflow](https://ampcode.com/docs/orbs/shipping#restack-changes): organize committed and uncommitted changes into reviewable commits without changing the final files or pushing.
 - [review](skills/review/SKILL.md) uses one read-only reviewer by default. The parent can split the review by domain. Unless you request a read-only review, the parent fixes and verifies confirmed defects users can encounter without waiting for approval. The skill adapts the [Codex rubric](https://github.com/openai/codex/blob/main/codex-rs/prompts/templates/review/rubric.md) and [Earendil’s pi-review](https://github.com/earendil-works/pi-review).
 - [ship](skills/ship/SKILL.md) follows [Amp’s default Ship flow](https://ampcode.com/docs/orbs/shipping#the-default-ship-flow): commit the task, rebase onto the latest base branch, run the full suite, and push to the confirmed target.
 - [uv](skills/uv/SKILL.md) runs Python scripts and tests and manages dependencies with `uv`.

@@ -133,11 +133,11 @@ test("codemode calls both tools; fork inherits parent; resume retains model, ses
   await pi.receipt(status,"Fork and resume verified: "+second.row.childId);
 });
 
-test("four concurrent children; cap, wait-any, stop and answered wait-all stay quiet across restart", async t => {
+test("eight concurrent children; cap, wait-any, stop and answered wait-all stay quiet across restart", async t => {
   const pi = await sandbox(t);
   let request = pi.start;
   const runs = [];
-  for (let i=0;i<4;i++) {
+  for (let i=0;i<8;i++) {
     const {run,response} = await delegate(pi,request,{name:"worker"+i,prompt:"WORK_"+i});
     runs.push(run);
     request = response;
@@ -148,8 +148,8 @@ test("four concurrent children; cap, wait-any, stop and answered wait-all stay q
   pi.record("concurrent-sessions",{sessions});
   request.call("task",{prompt:"SHOULD_NOT_RUN"});
   const rejected = await pi.tool();
-  assert.match(rejected.input,/Four tasks active/);
-  assert.equal(pi.runIds().length,4);
+  assert.match(rejected.input,/Eight tasks active/);
+  assert.equal(pi.runIds().length,8);
 
   const ids = runs.map(r=>r.id);
   rejected.call("task_status",{action:"wait-any",ids});
@@ -159,28 +159,29 @@ test("four concurrent children; cap, wait-any, stop and answered wait-all stay q
   const any = await pi.tool();
   const early = JSON.parse(any.input);
   assert.deepEqual(early.filter(r=>r.state==="completed").map(r=>r.id),[ids[2]]);
-  assert.equal(early.filter(r=>r.state==="running").length,3);
+  assert.equal(early.filter(r=>r.state==="running").length,7);
 
   any.call("task_status",{action:"stop",ids:[ids[3]]});
   const stopped = await pi.tool();
   assert.equal(JSON.parse(stopped.input).state,"stopped");
   stopped.call("task_status",{action:"wait-all",ids});
+  for (const child of children.slice(4)) child.say("Done");
   children[0].say("A");
   await sleep(1200);
   assert.equal(pi.queue.length,0);
   children[1].say("B");
   const all = await pi.tool();
   const final = JSON.parse(all.input);
-  assert.equal(final.filter(r=>r.state==="completed").length,3);
+  assert.equal(final.filter(r=>r.state==="completed").length,7);
   assert.equal(final.find(r=>r.state==="stopped").id,ids[3]);
   await sleep(2200);
   assert.equal(pi.queue.length,0,"parent should not be interrupted while busy");
-  all.say("Three completed, one stopped.");
+  all.say("Seven completed, one stopped.");
   await sleep(4500);
   assert.equal(pi.queue.length,0);
   await Promise.all(runs.map(pi.ack));
   pi.tm("parent","kill-session","-t","main");
-  await restoreParent(pi,"Three completed, one stopped.");
+  await restoreParent(pi,"Seven completed, one stopped.");
   await sleep(4500);
   assert.equal(pi.queue.length,0);
 });

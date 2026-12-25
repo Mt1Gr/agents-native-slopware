@@ -14,7 +14,7 @@ export function startTask(ctx: ExtensionContext, p: Static<typeof taskParams>, a
   const dir = root(ctx);
   const runs = inventory(dir);
   const live = runs.filter(r => !r.result);
-  if (live.length >= 4) throw Error("Four tasks active; wait for a slot.");
+  if (live.length >= 8) throw Error("Eight tasks active; wait for a slot.");
   const prior = runs.find(r => r.id === p.resume);
   const resume = prior && savedSession(prior);
   if (p.resume !== undefined && (!prior?.result || !resume))

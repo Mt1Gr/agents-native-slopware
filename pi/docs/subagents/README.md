@@ -13,7 +13,7 @@ and summarize the public API. Don't edit files. Compare their findings.”
   fork uses Pi's native --fork on the saved parent session at child startup.
 - `task_status({action?: "list" | "wait-any" | "wait-all" | "stop", ids?: string[]})`
   inspects this parent's tasks. Waits end on attention or after 60s without
-  cancelling work. Stop requires one active run ID. Four live tasks per parent;
+  cancelling work. Stop requires one active run ID. Eight live tasks per parent;
   no queue. Normally just yield: the extension wakes the idle parent itself.
 - Inspect a running child: `tmux -L pi-tasks attach -t task-<run-id>`.
   Detach with Ctrl-b d. If pi-intercom is loaded in both sessions, use the

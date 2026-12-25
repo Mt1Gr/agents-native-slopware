@@ -1,5 +1,7 @@
 # Plugins
 
+[Archive on hover](hover-archive/README.md) — archive a session beside its Coding sidebar menu.
+
 [Skill Picker](skill-picker/README.md) opens a skills-only list when you type `$` in the composer.
 
 [Slopware updater](slopware-updater/README.md) — an owner-only update button in the Coding sidebar.

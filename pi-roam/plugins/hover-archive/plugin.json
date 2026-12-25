@@ -1,0 +1,7 @@
+{
+  "name": "mtgr.hover-archive",
+  "version": "0.1.0",
+  "title": "Archive on hover",
+  "description": "Show an Archive button beside the Coding sidebar session menu on hover.",
+  "requires": ["pi.coding", "pi.sessions"]
+}

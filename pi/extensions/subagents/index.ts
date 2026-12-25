@@ -1,7 +1,8 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { MouseRegion, Text } from "@earendil-works/pi-tui";
 import { clean } from "./ui/format.ts";
-import { inventory } from "./runtime/runs.ts";
+import { reply } from "./runtime/contact.ts";
+import { inventory, questionId } from "./runtime/runs.ts";
 import { stop } from "./runtime/tmux.ts";
 import { registerSupervisor } from "./supervisor.ts";
 import { registerTools, root, type UpdateRuns } from "./tools.ts";
@@ -72,6 +73,17 @@ export default function subagents(pi: ExtensionAPI) {
         const resumed = startTask(ctx, { resume: run.id, prompt }, "user", update);
         if (resumed.state === "failed") throw Error(resumed.text || "Resume failed.");
         return resumed.id;
+      }
+      const runs = inventory(root(ctx));
+      const current = runs.find(r => r.id === run.id);
+      if (!current || current.result || questionId(current) !== questionId(run)) {
+        update(runs);
+        throw Error("Task changed. Check the current request.");
+      }
+      if (run.contact?.reason === "need_decision") {
+        reply(run.dir, run.contact, prompt);
+        update(inventory(root(ctx)));
+        return run.id;
       }
       const { steer } = await import("./runtime/steering.ts");
       await steer(run.dir, prompt);

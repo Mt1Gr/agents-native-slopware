@@ -27,7 +27,9 @@ dialog text or answers. A new dialog can notify you again, even for the same tas
 
 `contact_supervisor` works without Intercom. A child can report progress or
 ask its parent a question. A question ends a wait on that child and stays in
-`contact` for up to ten minutes. Reply once with
+`contact` for up to ten minutes. For a text decision, you can also answer
+directly in `/tasks` when the input says **Answer**. The first answer wins.
+The parent can reply with
 `task_status({action: "reply", requestId: contact.id, answer: "Skip fixtures"})`.
 For interviews, use `answer: {responses: [{id, value}]}` with one answer per
 non-info question and an array for multi-select. A recorded reply doesn't

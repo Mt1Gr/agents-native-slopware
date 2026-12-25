@@ -47,6 +47,10 @@ export function inventory(root: string, live?: Set<string>, now = Date.now()) {
 
 export type Run = ReturnType<typeof inventory>[number];
 
+export function questionId(run: Run) {
+  return run.contact?.expires ? run.contact.id : undefined;
+}
+
 // A resume can fail before the child reports its session in a pulse.
 export function sessionFile(run: Run) {
   return run.pulse?.file ?? run.resume;

@@ -488,6 +488,29 @@ test("inspecting a live child does not block completion or steal editor keys", a
   assert.equal(pi.queue.length,0);
 });
 
+test("the inspector answers only the decision shown when the draft was written", async t => {
+  const pi = await sandbox(t);
+  const pane = () => pi.tm("parent","capture-pane","-p");
+  const press = (...keys) => pi.tm("parent","send-keys",...keys);
+  pi.start.call("task",{prompt:"CHECK_SCOPE"});
+  const parent = await pi.tool();
+  parent.say("Waiting.");
+  const child = await pi.input("CHECK_SCOPE");
+  press("/tasks","Enter");
+  await until("steer",()=>pane().includes("Steer  │"));
+  press("Skip fixtures");
+  child.call("contact_supervisor",{reason:"need_decision",message:"Include fixtures?"});
+  await until("decision",()=>pane().includes("Include fixtures?") && pane().includes("Answer  │"));
+  press("Enter");
+  await until("draft protected",()=>pane().includes("Question changed"));
+  press("Enter");
+  const answer = await pi.input("Skip fixtures");
+  assert.equal(answer.role,"tool");
+  assert.equal(answer.input,"Skip fixtures");
+  await until("recorded",()=>pane().includes("Answer recorded"));
+  answer.say("Done.");
+});
+
 test("centered preview steers the selected child and resumes its saved session", async t => {
   const pi = await sandbox(t);
   const pane = () => pi.tm("parent","capture-pane","-p","-t","main");

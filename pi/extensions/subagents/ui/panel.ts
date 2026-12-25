@@ -1,6 +1,6 @@
 import { CustomEditor, type ContextUsage, type ExtensionAPI, type ExtensionContext, type Theme, keyHint, keyText, rawKeyHint } from "@earendil-works/pi-coding-agent";
-import { Input, type Markdown, type OverlayHandle, type Terminal, type Text, getKeybindings, isKeyRelease, isKeyRepeat, matchesKey, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { savedSession } from "../runtime/runs.ts";
+import { Input, type Markdown, type OverlayHandle, type Terminal, type Text, getKeybindings, isKeyRelease, isKeyRepeat, matchesKey, stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { questionId, savedSession } from "../runtime/runs.ts";
 import { line, type Run } from "./format.ts";
 import { preview } from "./preview.ts";
 import { contribute } from "../../../tui/prompt.ts";
@@ -11,6 +11,10 @@ const minFrameRows = 14;
 function modelLabel(r: Run) {
   const full = line(r.pulse?.model ?? r.model);
   return full.includes("/") ? full.slice(full.indexOf("/") + 1) : full;
+}
+
+function actionLabel(run: Run) {
+  return run.result ? "Resume" : run.contact?.reason === "need_decision" ? "Answer" : "Steer";
 }
 
 function contextLabel(usage?: ContextUsage) {
@@ -156,11 +160,11 @@ export function taskPanel(
         async function submit() {
           const run = list.runs[list.selectionIndex];
           const message = input.getValue().trim();
-          if (!run || sending || !message) return;
-          if (draftTarget && (draftTarget.id !== run.id || (!draftTarget.result && run.result))) {
-            const reason = draftTarget.id !== run.id ? "Run changed" : "Task finished";
+          if (!run || sending || !message || run.contact?.interview) return;
+          if (draftTarget && (draftTarget.id !== run.id || (!draftTarget.result && run.result) || questionId(draftTarget) !== questionId(run))) {
+            const reason = draftTarget.id !== run.id ? "Run changed" : run.result ? "Task finished" : "Question changed";
             draftTarget = run;
-            notice = `${reason}. Press ${keyText("tui.input.submit")} again to ${run.result ? "resume" : "steer"}.`;
+            notice = `${reason}. Press ${keyText("tui.input.submit")} again to ${actionLabel(run).toLowerCase()}.`;
             tui.requestRender();
             return;
           }
@@ -179,7 +183,7 @@ export function taskPanel(
               transcript = []; loaded = "";
               void refresh();
             }
-            notice = run.result ? "Resumed" : "Steering queued";
+            notice = run.result ? "Resumed" : run.contact?.expires ? "Answer recorded" : "Steering queued";
             restoreHintsSoon();
           } catch (e) {
             notice = line(String(e));
@@ -272,7 +276,7 @@ export function taskPanel(
             else if (keys.matches(data,"tui.select.pageDown")) offset -= height;
             else if (!editing && matchesKey(data,"home")) offset = limit;
             else if (!editing && matchesKey(data,"end")) offset = 0;
-            else if (!run?.result || savedSession(run)) {
+            else if (!run?.contact?.interview && (!run?.result || savedSession(run))) {
               if (!editing) draftTarget = run;
               notice = ""; failed = false;
               input.handleInput(data);
@@ -290,19 +294,20 @@ export function taskPanel(
             const width = framed ? outerWidth - 8 : outerWidth;
             const rows = framed ? Math.max(minFrameRows, Math.round(terminalRows * 0.63)) - 2 : terminalRows;
             const w = framed ? width : width - 2;
-            const action = r.result ? "Resume" : "Steer";
+            const action = actionLabel(r);
             const rule = "─".repeat(width);
-            const readOnly = r.result && !savedSession(r);
+            const readOnly = r.contact?.interview ? "Answer this interview through the parent." :
+              r.result && !savedSession(r) ? "No saved session to resume." : undefined;
             const editing = !!input.getValue();
             const separator = theme.fg("muted"," · ");
             const left = keys.getKeys("tui.editor.cursorLeft")[0], right = keys.getKeys("tui.editor.cursorRight")[0];
             const edit = left === "left" && right === "right" ? "← →" : [left,right].filter(Boolean).join("/");
             const controls = editing ? rawKeyHint(edit,"edit") : rawKeyHint("← →","task") + separator + rawKeyHint(selectionKeys(),"scroll");
-            const enter = editing || rows < 5 ? action.toLowerCase() : "send";
+            const enter = editing || rows < 5 || action === "Answer" ? action.toLowerCase() : "send";
             const canStop = !editing && !r.result;
             const cancel = canStop ? rawKeyHint("ctrl+c","stop") + separator + rawKeyHint(back,"back")
               : keyHint("tui.select.cancel",editing ? "clear" : "back");
-            const actions = readOnly ? rawKeyHint(back,editing ? "clear" : "back") : keyHint("tui.input.submit",enter) + separator + cancel;
+            const actions = readOnly ? cancel : keyHint("tui.input.submit",enter) + separator + cancel;
             let hint = width < visibleWidth(actions) ? cancel : actions;
             if (readOnly && editing) hint = split(theme.fg("muted",line(input.getValue())),actions,width);
             else if (visibleWidth(controls + actions) + 2 <= width) hint = split(controls,actions,width);
@@ -318,7 +323,7 @@ export function taskPanel(
             if (rows >= 9) header.push(framed ? "" : theme.fg("dim",rule));
             if (readOnly) {
               if (rows >= 5) footer.push(theme.fg("border",rule));
-              footer.push(theme.fg("muted",truncateToWidth("No saved session to resume.",width)));
+              footer.push(theme.fg("muted",truncateToWidth(readOnly,width)));
             } else if (framed) {
               footer.push(theme.fg("border",rule));
               footer.push(theme.fg("accent","› ") + input.render(width - action.length - 3)[0] + theme.fg("accent"," " + action));
@@ -327,7 +332,8 @@ export function taskPanel(
               footer.push(input.render(width)[0]);
             }
             if (rows >= 8) footer.push(theme.fg(framed ? "border" : "accent",rule));
-            if (rows >= 3) footer.push(truncateToWidth(notice ? theme.fg(failed ? "error" : "muted",notice) : hint,width));
+            const showNotice = notice && !(hintTimer && r.contact?.expires);
+            if (rows >= 3) footer.push(truncateToWidth(showNotice ? theme.fg(failed ? "error" : "muted",notice) : hint,width));
             if (rows >= 10) footer.push(theme.fg("muted",split(contextLabel(r.pulse?.usage),modelLabel(r),width)));
             height = rows - header.length - footer.length;
             const lines: string[] = [];
@@ -335,6 +341,8 @@ export function taskPanel(
               if (lines.length) lines.push("");
               lines.push(...entry.render(w));
             }
+            const question = r.contact?.interview?.title ?? r.contact?.message;
+            if (r.contact?.expires && question) lines.push("", ...wrapTextWithAnsi(line(question), w));
             if (!lines.length) lines.push("Loading…");
             limit = Math.max(0, lines.length - height);
             offset = Math.min(offset,limit);

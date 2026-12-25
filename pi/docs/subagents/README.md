@@ -11,7 +11,7 @@ and summarize the public API. Don't edit files. Compare their findings.”
   provider/model, thinking level and cwd. Use an exact `provider/model` for
   overrides. Resume creates a new run using the prior session file and options;
   fork uses Pi's native --fork on the saved parent session at child startup.
-- `task_status({action?: "list" | "wait-any" | "wait-all" | "stop", ids?: string[]})`
+- `task_status({action?: "list" | "wait-any" | "wait-all" | "stop" | "reply", ids?: string[], requestId?, answer?})`
   inspects this parent's tasks. Waits end on attention or after 60s without
   cancelling work. Stop requires one active run ID. Eight live tasks per parent;
   no queue. Normally just yield: the extension wakes the idle parent itself.
@@ -24,6 +24,15 @@ When a child needs permission, sign-in or input, `/tasks` shows the reason and
 both waits return early. `task_status` reports `state: "blocked"`, the blocker
 kind and an `attach` command. Answer in the child. The parent receives no
 dialog text or answers. A new dialog can notify you again, even for the same task.
+
+`contact_supervisor` works without Intercom. A child can report progress or
+ask its parent a question. A question ends a wait on that child and stays in
+`contact` for up to ten minutes. Reply once with
+`task_status({action: "reply", requestId: contact.id, answer: "Skip fixtures"})`.
+For interviews, use `answer: {responses: [{id, value}]}` with one answer per
+non-info question and an array for multi-select. A recorded reply doesn't
+prove the child read it. Progress updates don't block; only the latest is
+kept and the final result replaces it.
 
 ## Terminal status in Herdr Core and Rex
 

@@ -2,6 +2,7 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { read, save, finish, type Pulse } from "./runtime/store.ts";
 import { receiveSteering } from "./runtime/steering.ts";
+import { registerContact } from "./runtime/contact.ts";
 
 export default function bridge(pi: ExtensionAPI) {
   const dir = process.env.PI_TASK_RUN;
@@ -14,6 +15,12 @@ export default function bridge(pi: ExtensionAPI) {
   const pulse: Omit<Pulse,"heartbeat"> = { progress: Date.now(), childId: "", model: job.model };
   let streaming = "", timestamp = 0;
   let beat: () => void;
+
+  registerContact(pi, dir, contact => {
+    pulse.contact = contact;
+    pulse.progress = Date.now();
+    beat();
+  });
 
   pi.on("session_start", (_, ctx) => {
     beat = () => save(dir, "pulse", { ...pulse, heartbeat: Date.now(),

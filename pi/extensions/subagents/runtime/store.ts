@@ -2,6 +2,7 @@ import { linkSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "n
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { ContextUsage } from "@earendil-works/pi-coding-agent";
+import type { Contact, Answer } from "./contact.ts";
 
 export type TaskSpec = {
   name: string;
@@ -20,6 +21,7 @@ export type Pulse = {
   progress: number;
   blocked?: "permission" | "question" | "auth" | "unknown";
   blockedSince?: number;
+  contact?: Contact;
   tool?: string;
   childId: string;
   file?: string;
@@ -37,6 +39,7 @@ type Records = {
   stopping: number;
   pending: Records["result"];
   [key: `acked-${string}`]: true;
+  [key: `reply-${string}`]: Answer | null;
   [key: `steer-${string}`]: { message: string; expires: number };
   [key: `receipt-${string}`]: { error?: string };
 };

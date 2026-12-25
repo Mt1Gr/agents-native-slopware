@@ -18,6 +18,7 @@ export function launch(root: string, spec: TaskSpec, bridge: string) {
   const session = "task-" + id;
   // Strip the parent pane after tmux merges its cached server environment.
   const args = ["env", "-u", "HERDR_ENV", "-u", "HERDR_PANE_ID", "-u", "HERDR_SOCKET_PATH",
+    "-u", "PI_SUBAGENT_ORCHESTRATOR_TARGET", "-u", "PI_INTERCOM_STABLE_ID",
     "pi", "-e", bridge, "--name", spec.name,
     "--model", spec.model, "--thinking", spec.thinking];
   if (spec.resume) args.push("--session", spec.resume);

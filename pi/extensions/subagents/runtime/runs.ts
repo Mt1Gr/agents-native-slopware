@@ -17,6 +17,7 @@ export function inventory(root: string, live?: Set<string>, now = Date.now()) {
     let result = read(dir, "result");
     let attention;
     let blocked;
+    let contact;
     if (!result) {
       sessions ??= liveSessions();
       const child = read(dir, "pending");
@@ -30,11 +31,16 @@ export function inventory(root: string, live?: Set<string>, now = Date.now()) {
       } else if (pulse?.blocked) {
         blocked = pulse.blocked;
         attention = blocked === "permission" ? "needs permission" : blocked === "auth" ? "needs sign-in" : "needs input";
+      } else if (pulse?.contact?.expires) {
+        if (now < pulse.contact.expires && read(dir, `reply-${pulse.contact.id}`) === undefined) {
+          contact = pulse.contact;
+          attention = "needs decision";
+        }
       } else if (pulse && now - pulse.progress > 180_000) {
         attention = "no progress for 3 minutes";
-      }
+      } else contact = pulse?.contact;
     }
-    runs.push({ ...job, dir, pulse, result, attention, blocked });
+    runs.push({ ...job, dir, pulse, result, attention, blocked, contact });
   }
   return runs.sort((a,b) => a.started - b.started);
 }
@@ -57,6 +63,7 @@ export function summary(run: Run) {
     state: result?.state ?? (blocked ? "blocked" : pulse ? "running" : "starting"),
     blocked, blockedSince: blocked ? pulse?.blockedSince : undefined,
     attach: blocked ? `tmux -L pi-tasks attach -t ${session}` : undefined,
+    contact: run.contact,
     tool: pulse?.tool, attention, text: result?.text?.slice(-6000) };
 }
 
@@ -89,12 +96,14 @@ export function pending(runs: Run[], branch: SessionEntry[]) {
       for (const row of Array.isArray(details) ? details : [details]) {
         if (row?.state && outcomes.get(row.id) === row.state) seen.add(row.id + ":done");
         if (row?.state === "blocked") seen.add(`${row.id}:blocked-${row.blockedSince ?? 0}`);
+        if (row?.contact) seen.add(`${row.id}:contact-${row.contact.id}`);
       }
     }
   }
   const notices = [];
   for (const run of runs) {
-    const kind = run.result ? "done" : run.blocked ? `blocked-${run.pulse?.blockedSince ?? 0}` : run.attention;
+    const kind = run.result ? "done" : run.blocked ? `blocked-${run.pulse?.blockedSince ?? 0}` :
+      run.contact ? `contact-${run.contact.id}` : run.attention;
     if (!kind || read(run.dir, `acked-${kind}`)) continue;
     const key = run.id + ":" + kind;
     if (seen.has(key)) save(run.dir, `acked-${kind}`, true);

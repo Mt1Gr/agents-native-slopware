@@ -11,13 +11,14 @@ type Item = ReturnType<typeof summary>;
 // Keep the full tool payload for the model and expanded view, not every chat row.
 export function compact(items: Item[]) {
   return items.map(r => [r.name, r.attention ?? r.state,
-    truncateToWidth(line(r.text ?? r.tool ?? r.model), 90)].join(" · ")).join("\n");
+    truncateToWidth(line(r.text ?? r.contact?.message ?? r.contact?.interview?.title ?? r.tool ?? r.model), 90)].join(" · ")).join("\n");
 }
 
-export function taskResult(result: { details?: Item | Item[]; content: {type:string; text?:string}[] },
+export function taskResult(result: { details?: Item | Item[] | {requestId: string}; content: {type:string; text?:string}[] },
   {expanded}: {expanded:boolean}, theme: Theme) {
   const data = result.details;
-  const items = Array.isArray(data) ? data : data?.id ? [data] : undefined;
+  if (data && "requestId" in data && !expanded) return new Text(theme.fg("muted", "Reply recorded"),0,0);
+  const items = Array.isArray(data) ? data : data && "id" in data ? [data] : undefined;
   if (!items || expanded) {
     return new Text(clean(result.content.map(c => c.text ?? "").join("\n")),0,0);
   }

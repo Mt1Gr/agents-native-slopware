@@ -336,6 +336,57 @@ test("bundled pi-intercom routes steering to the live childId from task_status",
   await pi.receipt(q,row.text);
 });
 
+test("a native decision interrupts wait-all and reaches only the asking child without Intercom", async t => {
+  const pi = await sandbox(t);
+  const {run,response} = await delegate(pi,pi.start,{prompt:"CHECK_SCOPE"});
+  const child = await pi.input("CHECK_SCOPE");
+  response.call("task_status",{action:"wait-all",ids:[run.id]});
+  await sleep(500);
+  child.call("contact_supervisor",{reason:"need_decision",message:"Include fixtures?"});
+  const question = await pi.input("Include fixtures?");
+  const [{contact}] = JSON.parse(question.input);
+  const params = {action:"reply",requestId:contact.id,answer:"Skip fixtures"};
+  question.call("task_status",params);
+  const reply = await pi.input("Skip fixtures");
+  assert.equal(reply.input,"Skip fixtures");
+  reply.say("Checked source only.");
+  (await pi.tool()).call("task_status",params);
+  const duplicate = await pi.tool();
+  assert.match(duplicate.input,/live requestId|already closed/);
+  duplicate.say("Decision sent.");
+  const {q,row} = await pi.wake(run,"completed");
+  assert.equal(row.text,"Checked source only.");
+  q.say("Done.");
+});
+
+test("progress is nonblocking and an idle parent can correct a rejected interview answer", async t => {
+  const pi = await sandbox(t,{extensions:[resolve(import.meta.dirname,"../../extensions/intercom/index.ts")]});
+  const {run,response} = await delegate(pi,pi.start,{prompt:"CHECK_API"});
+  response.say("Yielding.");
+  (await pi.input("CHECK_API")).call("contact_supervisor",{reason:"progress_update",message:"Two versions found"});
+  const child = await pi.tool();
+  const progress = await pi.wake(run,"running");
+  assert.equal(progress.row.contact.message,"Two versions found");
+  progress.q.say("Noted.");
+  child.call("contact_supervisor",{reason:"interview_request",interview:{questions:[
+    {id:"api",type:"single",question:"Version?",options:["v1","v2"]},
+    {id:"tests",type:"multi",question:"Which suites?",options:["unit","integration"]}
+  ]}});
+  const {q,row} = await pi.wake(run,"running");
+  assert.equal(row.attention,"needs decision");
+  const params = {action:"reply",requestId:row.contact.id,answer:{responses:[{id:"api",value:"v3"},{id:"tests",value:["unit"]}]}};
+  q.call("task_status",params);
+  const invalid = await pi.tool();
+  assert.match(invalid.input,/Invalid answer for api/);
+  params.answer.responses[0].value = "v2";
+  invalid.call("task_status",params);
+  const answer = await pi.input('"responses"');
+  assert.deepEqual(JSON.parse(answer.input),params.answer);
+  (await pi.tool()).say("Sent.");
+  answer.say("Reviewed v2.");
+  (await pi.wake(run,"completed")).q.say("Done.");
+});
+
 test("a failed parent model turn must not silently consume the completion", async t => {
   const pi = await sandbox(t);
   const {run,response} = await delegate(pi,pi.start,{prompt:"RETRY_WAKE"});

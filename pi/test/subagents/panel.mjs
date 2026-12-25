@@ -249,11 +249,13 @@ test("task border stays fixed on launch and opens the list below the prompt on D
   pi.tm("parent","resize-window","-t","main","-x","80","-y","24");
   await see("↓ inspect");
   assert.match(editorLine(),cursor);
-  alpha.say("alpha finished");
-  beta.say("beta finished");
-  const completion = await pi.wake(a,"completed");
-  completion.q.say("Done.");
-  await pi.ack(a);
+  // Make beta the most recent task even when the children finish at different speeds.
+  for (const [child, run] of [[alpha, a], [beta, b]]) {
+    child.say(`${run.name} finished`);
+    const completion = await pi.wake(run,"completed");
+    completion.q.say("Done.");
+    await pi.ack(run);
+  }
   await see("Tasks 2 recent");
   press("Down","Enter");
   await see("Resume  │");

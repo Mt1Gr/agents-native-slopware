@@ -319,13 +319,20 @@ test("bundled pi-intercom routes steering to the live childId from task_status",
   const status = await pi.tool();
   const [{childId}] = JSON.parse(status.input);
   assert.ok(childId && childId !== pi.id);
+  // The child can reach the model before its Intercom connection is registered.
+  let turn = status;
+  await until(`Intercom registration for ${childId}`, async () => {
+    turn.call("intercom",{action:"list"});
+    turn = await pi.tool();
+    return turn.input.includes(`(${childId.slice(0,8)}`);
+  });
   const nonce = "STEER_"+randomUUID();
-  status.call("intercom",{action:"send",to:childId,message:"Too late",delivery:"follow-up"});
+  turn.call("intercom",{action:"send",to:childId,message:"Too late",delivery:"follow-up"});
   const rejected = await pi.tool();
   assert.match(rejected.input,/follow-up requires/i);
   rejected.call("intercom",{action:"send",to:childId,message:nonce});
   const delivery = await pi.tool();
-  assert.doesNotMatch(delivery.input,/error|not found|failed/i);
+  assert.match(delivery.input,/^Message sent to /);
   delivery.say("Yielding.");
   child.say("Original answer");
   const steered = await pi.input(nonce);

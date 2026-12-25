@@ -56,11 +56,24 @@ Keep `mise` and `uv` side by side so their cross-references resolve. The Pi bund
 
 ## Development
 
-From the repository root, run `npm ci --ignore-scripts` once, then `npm test` to run the offline tests across npm workspaces. To work on Pi alone, see [Pi development](pi/README.md#development).
+Install [mise](https://mise.jdx.dev/getting-started.html) and Git. Pi TUI terminal tests also need tmux. Review [mise.toml](mise.toml), then run from the repository root:
+
+```sh
+mise trust mise.toml
+mise install
+mise run setup
+```
+
+`mise install` gets the Node version in `.node-version`. `mise run setup` installs locked dependencies in the checkout with npm lifecycle scripts disabled. It does not register the checkout with Pi, link skills, install plugins, start Roam or schedule updates. Amp orbs run this setup automatically.
+
+| Development target | Set up only this target | Check your work |
+| --- | --- | --- |
+| [Pi TUI and shared skills](pi/README.md#development) | `mise run setup:pi` | `mise run test:pi` |
+| [Pi Roam](pi-roam/README.md#development) | `mise run setup:roam` | `mise run check:roam` and `mise run test:roam` |
 
 ### Adding an agent
 
-Create a top-level directory alongside `pi/` and link its README above. Keep its resources, dependencies, and tests together. Add npm packages to the root `workspaces` list explicitly and update the shared lockfile.
+Create a top-level directory alongside `pi/` and link its README above. Keep its resources, dependencies, and tests together. Use a separate lockfile for development tools that the Pi TUI bundle doesn't need, as Roam does.
 
 Pi installs from the repository root. Its `pi` manifest loads `pi/extensions`, `pi/prompts`, `skills`, and the skill bundled with `pi-intercom`, but npm also installs production dependencies from other registered workspaces. Check that impact before adding a workspace and run `npm run test:install` against the committed changes.
 

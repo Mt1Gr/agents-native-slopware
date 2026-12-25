@@ -10,6 +10,14 @@ The [Everything command](../README.md#everything) also installs Pi TUI and links
 
 To remove the updater, run `pi-roam plugin remove ~/.local/share/mtgr.slopware-updater`. This leaves the copied folder and the skills in place.
 
+## Development
+
+Follow the [repository mise setup](../README.md#development). For Roam alone, use `mise run setup:roam` instead of `mise run setup`. Skip `install.sh` when developing: it installs skills from GitHub's `main`, not your working tree.
+
+From the repository root, run `mise run check:roam` for TypeScript, Biome lint and plugin validation, then `mise run test:roam` for offline tests. Neither needs a running Pi. The SDK, CLI and page testing libraries live in `pi-roam/node_modules`, outside the Pi TUI workspace. Find the version-matched guides in `pi-roam/node_modules/@earendil-works/pi-roam/docs/`, starting with `pi-roam.md`, `writing-plugins.md` and `testing.md`.
+
+`pi-roam plugin check` checks each plugin as a standalone package. Its warnings about a missing SDK dev dependency and `tsconfig.json` refer to the plugin directory. We share both at the `pi-roam/` level so they stay out of the files users copy into Pi.
+
 ## Install the shared and Roam skills
 
 To install just the skills or add daily fetching to an existing install, run the following from the repository root. You need Git, Node.js 22.19+, npm, and a running systemd user manager for the optional timer:

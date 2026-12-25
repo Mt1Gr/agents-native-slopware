@@ -43,25 +43,19 @@ link_cli() {
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-version="v$(<.node-version)"
-if [[ $(node --version 2>/dev/null) != "$version" ]]; then
-  echo "Installing Node.js $version for Linux x86_64"
-  archive="node-$version-linux-x64"
-  time curl --compressed -fsSL --retry 3 -o "$tmp/node.tar.xz" \
-    "https://nodejs.org/dist/$version/$archive.tar.xz"
-  echo "382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae  $tmp/node.tar.xz" | sha256sum -c -
-  tar -xJf "$tmp/node.tar.xz" -C "$tmp" "$archive/bin/node"
-  install -D -m 755 "$tmp/$archive/bin/node" "$HOME/.local/lib/agents-native-slopware/node"
-  link_cli "$HOME/.local/lib/agents-native-slopware/node" "$bin/node"
-  hash -r
+if ! command -v mise >/dev/null 2>&1; then
+  [[ ! -e "$bin/mise" && ! -L "$bin/mise" ]] || refuse_replace "$bin/mise"
+  echo "Installing mise for Linux x86_64"
+  time curl --compressed -fsSL --retry 3 -o "$tmp/mise.tar.gz" \
+    https://github.com/jdx/mise/releases/download/v2026.12.18/mise-v2026.12.18-linux-x64.tar.gz
+  echo "242c1857896a8784cc23591a21edbd31cfe868e362946e01e5afee5106bb7b23  $tmp/mise.tar.gz" | sha256sum -c -
+  tar -xzf "$tmp/mise.tar.gz" -C "$tmp" mise/bin/mise
+  install -m 755 "$tmp/mise/bin/mise" "$bin/mise"
 fi
-if [[ $(node --version) != "$version" ]]; then
-  echo "Expected Node.js $version. Check that $bin comes first on PATH." >&2
-  exit 1
-fi
-
-echo "Installing npm workspace dependencies ($version)"
-time npm ci --ignore-scripts --no-audit --no-fund
+echo "Preparing Pi TUI and Roam development dependencies"
+mise trust mise.toml
+time mise install
+time mise run setup
 
 echo "Installing Herdr TUI and Core for Linux x86_64"
 if [[ ! -e "$bin/herdr" ]]; then
@@ -80,14 +74,3 @@ fi
 link_cli "$bin/herdr-core" "$bin/hc"
 "$bin/herdr" --version
 "$bin/hc" --version
-
-echo "Registering this checkout with the workspace Pi CLI"
-cli="$bin/pi"
-link_cli "$PWD/node_modules/.bin/pi" "$cli"
-
-export PI_OFFLINE=1
-time "$cli" install "$PWD" --no-approve
-if ! NO_COLOR=1 "$cli" list --no-approve | grep -Fx "    $PWD" >/dev/null; then
-  echo "Pi did not register $PWD. Check your Pi user settings and rerun .agents/setup." >&2
-  exit 1
-fi

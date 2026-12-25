@@ -1,0 +1,26 @@
+[tools]
+node = "{{ read_file(path=config_root ~ '/.node-version') | trim }}"
+
+[tasks.setup]
+description = "Prepare both development environments without installing into Pi"
+depends = ["setup:pi", "setup:roam"]
+
+[tasks."setup:pi"]
+description = "Install locked Pi TUI and shared skill dependencies in this checkout"
+run = "npm ci --ignore-scripts --no-audit --no-fund"
+
+[tasks."setup:roam"]
+description = "Install the Roam SDK and test tools in this checkout"
+dir = "pi-roam"
+run = "npm ci --ignore-scripts --no-audit --no-fund"
+
+[tasks."test:pi"]
+run = "npm test"
+
+[tasks."check:roam"]
+dir = "pi-roam"
+run = "npm run check"
+
+[tasks."test:roam"]
+dir = "pi-roam"
+run = "npm test"

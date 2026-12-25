@@ -180,7 +180,7 @@ The skills guide the agent. Pi no longer redirects Python commands or blocks pip
 
 ## Development
 
-Run `npm test` from `pi/` for Pi's offline tests. See [Subagents tests](test/subagents/README.md) for optional checks and [Web development](docs/web/README.md#development) for type checks and live requests.
+Follow the [mise setup](../README.md#development), then run `mise run test:pi` from the repository root for offline tests. See [Subagents tests](test/subagents/README.md) for optional checks and [Web development](docs/web/README.md#development) for type checks and live requests.
 
 The [Pi CI workflow](../.github/workflows/pi.yml) runs installation and terminal tests together on both Node and the matching Linux x64 binary. The Node job also runs the shared unit tests. When upgrading Pi, update the archive SHA-256 in the workflow.
 
@@ -198,16 +198,10 @@ Run `BROWSER_LIVE=1 npm run test:install` to also download Chromium, exercise th
 
 ### Amp orbs
 
-Amp runs `.agents/setup` for fresh orbs to install the locked npm dependencies
-and tmux if missing. It puts the workspace's `pi` on `PATH` and registers this
-checkout as a Pi package for the orb user. Start `pi` and use `/reload` after
-editing extensions, prompts, or skills.
-
-Run `pi --no-session` for a fresh conversation without saving its history.
-It still shares settings and workspace files. Use regular `pi` to debug
-subagents because they require a persistent parent session. Setup leaves
-authentication to you. For scripted scenarios without a model account, run
-`npm test` or see the [subagent tests](test/subagents/README.md).
+Amp runs `.agents/setup` for fresh orbs to prepare both development targets,
+tmux and Herdr. It does not register this checkout or replace your `pi` command.
+Use `mise exec -- ./node_modules/.bin/pi --version` to check the workspace CLI.
+The [installation test](test/install.mjs) uses a temporary Pi profile.
 
 Amp snapshots the prepared environment. New orbs using a matching snapshot skip
 setup and reuse the installed dependencies. When a snapshot is stale, Amp updates

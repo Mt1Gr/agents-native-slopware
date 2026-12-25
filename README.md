@@ -10,7 +10,7 @@ These commands install runtime dependencies only. Git downloads the repository, 
 
 ### Pi TUI
 
-All 16 extensions, both prompts, the Pi Intercom skill, and the eight shared skills for Pi 1.10+.
+All 16 extensions, both prompts, the Pi Intercom skill, and all shared skills for Pi 1.10+.
 
 ```sh
 pi install git:github.com/Mt1Gr/agents-native-slopware
@@ -18,7 +18,7 @@ pi install git:github.com/Mt1Gr/agents-native-slopware
 
 ### Pi Roam
 
-The [sidebar updater](pi-roam/plugins/slopware-updater/README.md), `pi-roam-config`, and the eight shared skills. Run either Roam command on the server host with the default Pi Roam instance running, `pi-roam` installed, and `curl` available.
+The [sidebar updater](pi-roam/plugins/slopware-updater/README.md), `pi-roam-config`, and all shared skills. Run either Roam command on the server host with the default Pi Roam instance running, `pi-roam` installed, and `curl` available.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Mt1Gr/agents-native-slopware/main/pi-roam/install.sh | sh -s roam
@@ -36,11 +36,12 @@ In [Pi TUI](pi/README.md), run `/reload` in open sessions. Use `pi config` to di
 
 ## Shared skills
 
-These skills work across coding harnesses that support `SKILL.md` and shell commands. None requires Pi. **Review also requires a subagent that starts with fresh context.**
+These skills work across coding harnesses that support `SKILL.md` and shell commands. None requires Pi. **Review and grilling also require a subagent that starts with fresh context.** See [skill authors and sources](ACKNOWLEDGEMENTS.md#shared-skills) for which skills we wrote, adapted, or imported unchanged.
 
 - [browsing-web](skills/browsing-web/SKILL.md) drives headless Chromium with Playwright CLI, including saved logins and live takeover. Keep its `scripts` directory with the skill. Outside Pi, use Node.js 22.19+ and run `npm install --prefix ~/.agents/skills/browsing-web/scripts --ignore-scripts` after copying it there.
 - [commit](skills/commit/SKILL.md) creates scoped Git commits while preserving unrelated staged changes.
 - [github](skills/github/SKILL.md) uses `gh` for issues, pull requests, reviews, and CI failures.
+- [grilling](skills/grilling/SKILL.md) by Matt Pocock stress-tests a plan or idea in rounds of questions, each with a recommended answer.
 - [mise](skills/mise/SKILL.md) manages project tools and runs tasks with `mise`.
 - [reporting-issues](skills/reporting-issues/SKILL.md) saves a subject and message in `report.md` alongside separate redacted log excerpts when available. You review the files, attach the logs, and send the report yourself.
 - [review](skills/review/SKILL.md) uses one read-only reviewer by default. The parent can split the review by domain. Unless you request a read-only review, the parent fixes and verifies confirmed defects users can encounter without waiting for approval. The skill adapts the [Codex rubric](https://github.com/openai/codex/blob/main/codex-rs/prompts/templates/review/rubric.md) and [Earendil’s pi-review](https://github.com/earendil-works/pi-review).
@@ -81,6 +82,10 @@ Run `mise run audit` to check the tool lock and look up known vulnerabilities in
 - For npm changes, use `mise exec -- npm install …` from the repository root or `pi-roam/`. The project environment disables install scripts and sets npm's minimum release age to two days. Plain npm outside mise does not inherit these settings. Review the relevant `package-lock.json` and rerun setup and tests.
 
 The [48-hour delay](https://mise.jdx.dev/security.html#minimum-release-age) applies when resolving floating versions such as `latest`. It does not quarantine existing lock entries. Check publication dates for exact tool pins and review direct downloads separately. For an urgent security fix, document why the update cannot wait.
+
+### Adding a shared skill
+
+Put the complete skill in `skills/<name>/` and record its origin in [Acknowledgements](ACKNOWLEDGEMENTS.md#shared-skills). For outside work, credit the author, link to the exact upstream revision, and keep the required license notices inside the skill directory so they travel with standalone copies.
 
 ### Adding an agent
 

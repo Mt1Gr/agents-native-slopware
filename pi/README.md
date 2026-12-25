@@ -170,7 +170,7 @@ In Pi’s interactive editor, type `$gh` and press Tab or Enter to insert `$gith
 
 Pi still chooses skills from ordinary requests. You can also type `/skill:github` in full, even with Skill Picker disabled.
 
-Pi includes the [shared skills](../README.md#shared-skills): `$browsing-web`, `$commit`, `$github`, `$mise`, `$reporting-issues`, `$review`, `$ship`, and `$uv`.
+Pi includes the [shared skills](../README.md#shared-skills): `$browsing-web`, `$commit`, `$github`, `$grilling`, `$mise`, `$reporting-issues`, `$review`, `$ship`, and `$uv`.
 
 In Pi, [`$review`](../skills/review/SKILL.md) uses [Subagents](docs/subagents/README.md) to start one reviewer by default. If the parent splits the review by domain, each reviewer starts with fresh context. Enable the extension and use a persistent Pi session with tmux available. Try `$review uncommitted`, `$review branch main`, `$review commit HEAD`, `$review pr 123`, or `$review folder pi/extensions`. With Skill Picker disabled, use `/skill:review`.
 

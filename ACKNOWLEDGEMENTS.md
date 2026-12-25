@@ -9,16 +9,20 @@ The [Pi bundle](pi/README.md#extensions) loads these upstream packages directly.
 - [Nico Bailon’s pi-intercom](https://github.com/nicobailon/pi-intercom) provides local session messaging and the Intercom skill. We customize how incoming messages appear in Pi.
 - [Earendil’s pi-claude-code](https://github.com/earendil-works/pi-claude-code) provides the Claude Code subscription integration.
 
-## Adapted workflows and skills
+## Shared skills
 
-- [Armin Ronacher’s agent-stuff](https://github.com/mitsuhiko/agent-stuff) (`mitsupi`) was the starting point for Notify and the `commit`, `github`, and `uv` skills.
-- The [review skill](skills/review/SKILL.md) adapts the [OpenAI Codex review rubric](https://github.com/openai/codex/blob/main/codex-rs/prompts/templates/review/rubric.md) and [Earendil’s pi-review](https://github.com/earendil-works/pi-review).
-- We wrote the `mise` skill using the [official mise documentation](https://mise.jdx.dev/).
+| Origin | Skills | Authors and sources |
+| --- | --- | --- |
+| Written here | `browsing-web`, `mise`, `reporting-issues`, `ship` | Project contributors. `mise` follows the [official mise documentation](https://mise.jdx.dev/), and `ship` follows [Amp’s Ship workflow](https://ampcode.com/docs/orbs/shipping#the-default-ship-flow). |
+| Adapted | `commit`, `github`, `uv` | [Armin Ronacher’s agent-stuff](https://github.com/mitsuhiko/agent-stuff) (`mitsupi`). |
+| Adapted | `review` | [OpenAI’s Codex review rubric](https://github.com/openai/codex/blob/main/codex-rs/prompts/templates/review/rubric.md) and [Earendil’s pi-review](https://github.com/earendil-works/pi-review). |
+| Imported unchanged | `grilling` | [Matt Pocock’s grilling skill](https://github.com/mattpocock/skills/tree/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills/productivity/grilling) ([MIT](skills/grilling/LICENSE)). |
 
 ## Design and implementation references
 
 | Extension | What informed our implementation |
 | --- | --- |
+| Notify | [Armin Ronacher’s agent-stuff](https://github.com/mitsuhiko/agent-stuff) (`mitsupi`) was the starting point for Notify. |
 | Side chat | [T3 Code](https://github.com/pingdotgg/t3code) inspired the short side conversations and reference-only handoff. [Amp](https://ampcode.com/) inspired the terminal popup. |
 | Tool Preview | [Amp](https://ampcode.com/) inspired the expandable summaries of completed tool calls. [pi-codemode-compact](https://github.com/iamxeph/pi-codemode-compact) highlighted how much space Code Mode output can take up. |
 | Thread Picker and Schedule | Amp’s `@@` thread mentions and its terminal workflow for scheduling prompts. |

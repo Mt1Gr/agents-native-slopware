@@ -7,8 +7,8 @@
   "pi.sessions.archive": { "add": ["ctrl+shift+e"] },
   "pi.coding.pin-session": { "add": ["ctrl+g i"] },
   "pi.coding.unpin-session": { "add": ["ctrl+g i"] },
-  "pi.layout.focus-left": { "add": ["ctrl+alt+left"] },
-  "pi.layout.focus-right": { "add": ["ctrl+alt+right"] },
-  "pi.layout.focus-up": { "add": ["ctrl+alt+up"] },
-  "pi.layout.focus-down": { "add": ["ctrl+alt+down"] }
+  "pi.layout.previous-tab": { "add": ["ctrl+alt+left"] },
+  "pi.layout.next-tab": { "add": ["ctrl+alt+right"] },
+  "mtgr.session-nav.previous": { "add": ["ctrl+alt+up"] },
+  "mtgr.session-nav.next": { "add": ["ctrl+alt+down"] }
 }

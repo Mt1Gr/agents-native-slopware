@@ -12,7 +12,8 @@ The `roam` and `all` bundles add these shortcuts for everyone on the default Pi.
 | Ctrl+Shift+F | Browse files in the current session |
 | Ctrl+Shift+E | Open the archive dialog for the current session |
 | Ctrl+G, then I | Pin or unpin the current session |
-| Ctrl+Alt+← / → / ↑ / ↓ | Focus the neighboring pane in that direction |
+| Ctrl+Alt+↑ / ↓ | Previous / next [sidebar session](../plugins/session-nav/README.md), wrapping at the ends |
+| Ctrl+Alt+← / → | Previous / next tab in the focused pane group (requires two or more tabs) |
 
 To verify, click the transcript in the Coding app and press Ctrl+B twice. The sidebar should return to its original state. In the composer, press Ctrl+G, release it, then press B. Repeat the sequence to toggle back. Use I instead of B to pin and unpin a session. An embedded terminal keeps control keys such as Ctrl+G. The browser or OS may also intercept shortcuts, even in an installed web app.
 

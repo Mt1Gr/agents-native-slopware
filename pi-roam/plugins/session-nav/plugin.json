@@ -1,0 +1,7 @@
+{
+  "name": "mtgr.session-nav",
+  "version": "0.1.0",
+  "title": "Sidebar session navigation",
+  "description": "Switch to the previous or next session in Coding sidebar order.",
+  "requires": ["pi.coding", "pi.commands"]
+}

@@ -4,6 +4,8 @@
 
 [Double-at session picker](double-at/README.md) — type `@@` to search across projects, see working sessions and insert a native mention.
 
+[Session navigation](session-nav/README.md) — switch sessions in Coding sidebar order with Ctrl+Alt+↑/↓.
+
 [Skill Picker](skill-picker/README.md) opens a skills-only list when you type `$` in the composer.
 
 [Slopware updater](slopware-updater/README.md) — an owner-only update button in the Coding sidebar.

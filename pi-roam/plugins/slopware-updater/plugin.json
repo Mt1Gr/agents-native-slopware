@@ -1,0 +1,7 @@
+{
+  "name": "mtgr.slopware-updater",
+  "version": "0.1.0",
+  "title": "Slopware updater",
+  "description": "Show an available Slopware update beside Inbox in the Coding sidebar.",
+  "requires": ["pi.coding"]
+}

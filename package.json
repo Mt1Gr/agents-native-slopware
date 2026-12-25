@@ -4,7 +4,7 @@
   "license": "MIT",
   "workspaces": ["pi", "pi/extensions/web", "pi/extensions/schedule", "pi/extensions/background", "pi/extensions/duckdb", "skills/browsing-web/scripts"],
   "overrides": {
-    "@earendil-works/pi-coding-agent@1.10.0": { "minimatch": "11.0.13", "semver": "7.8.6" },
+    "@earendil-works/pi-coding-agent@1.11.0": { "semver": "7.8.6" },
     "linkedom": { "htmlparser2": "11.0.0" }
   },
   "pi": {

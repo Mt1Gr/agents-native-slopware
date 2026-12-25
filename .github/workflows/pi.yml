@@ -114,7 +114,7 @@ jobs:
           version=$(node -p 'require("./pi/package.json").devDependencies["@earendil-works/pi-coding-agent"]')
           if [[ '${{ matrix.runtime }}' == compiled ]]; then
             curl -fsSL --retry 3 "https://github.com/earendil-works/pi/releases/download/v$version/pi-linux-x64.tar.gz" -o "$RUNNER_TEMP/pi.tar.gz"
-            echo "9d3ab63c88f9974b74526b206592f50b2ef6e5858a5016d174a0234b28a6bd82  $RUNNER_TEMP/pi.tar.gz" | sha256sum -c -
+            echo "347e2f9f2a33eca08b60587e227ea9262772bf1f344708a9b7fc31f7d2bcb6ba  $RUNNER_TEMP/pi.tar.gz" | sha256sum -c -
             tar xzf "$RUNNER_TEMP/pi.tar.gz" -C "$RUNNER_TEMP"
             echo "$RUNNER_TEMP/pi" >> "$GITHUB_PATH"
             echo "PI_TEST_EXECUTABLE=$RUNNER_TEMP/pi/pi" >> "$GITHUB_ENV"

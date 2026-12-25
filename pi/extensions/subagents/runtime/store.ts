@@ -19,6 +19,7 @@ export type Pulse = {
   heartbeat: number;
   progress: number;
   blocked?: "permission" | "question" | "auth" | "unknown";
+  blockedSince?: number;
   tool?: string;
   childId: string;
   file?: string;

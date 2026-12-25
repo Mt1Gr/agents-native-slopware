@@ -20,6 +20,11 @@ and summarize the public API. Don't edit files. Compare their findings.”
   live childId from status for steering; task names aren't routing addresses.
   Detached children exit when they finish, so they reject Intercom follow-ups.
 
+When a child needs permission, sign-in or input, `/tasks` shows the reason and
+both waits return early. `task_status` reports `state: "blocked"`, the blocker
+kind and an `attach` command. Answer in the child. The parent receives no
+dialog text or answers. A new dialog can notify you again, even for the same task.
+
 ## Terminal status in Herdr Core and Rex
 
 With [terminal status enabled](../../README.md#terminal-status-and-notifications),

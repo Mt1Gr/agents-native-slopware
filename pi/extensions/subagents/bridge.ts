@@ -37,6 +37,7 @@ export default function bridge(pi: ExtensionAPI) {
         const blocked = status.state === "blocked" ? status.kind ?? "unknown" : undefined;
         if (blocked !== pulse.blocked) {
           pulse.blocked = blocked;
+          pulse.blockedSince = blocked ? Date.now() : undefined;
           beat();
         }
       };

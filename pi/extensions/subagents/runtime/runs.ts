@@ -16,6 +16,7 @@ export function inventory(root: string, live?: Set<string>, now = Date.now()) {
     const pulse = read(dir, "pulse");
     let result = read(dir, "result");
     let attention;
+    let blocked;
     if (!result) {
       sessions ??= liveSessions();
       const child = read(dir, "pending");
@@ -26,11 +27,14 @@ export function inventory(root: string, live?: Set<string>, now = Date.now()) {
         result = read(dir, "result");
       } else if (now - (pulse?.heartbeat ?? job.started) > 30_000) {
         attention = "missing heartbeat";
+      } else if (pulse?.blocked) {
+        blocked = pulse.blocked;
+        attention = blocked === "permission" ? "needs permission" : blocked === "auth" ? "needs sign-in" : "needs input";
       } else if (pulse && now - pulse.progress > 180_000) {
         attention = "no progress for 3 minutes";
       }
     }
-    runs.push({ ...job, dir, pulse, result, attention });
+    runs.push({ ...job, dir, pulse, result, attention, blocked });
   }
   return runs.sort((a,b) => a.started - b.started);
 }
@@ -48,9 +52,11 @@ export function savedSession(run: Run) {
 }
 
 export function summary(run: Run) {
-  const { id, name, model, session, pulse, result, attention } = run;
+  const { id, name, model, session, pulse, result, attention, blocked } = run;
   return { id, name, model: pulse?.model ?? model, session, childId: pulse?.childId,
-    state: result?.state ?? (pulse ? "running" : "starting"),
+    state: result?.state ?? (blocked ? "blocked" : pulse ? "running" : "starting"),
+    blocked, blockedSince: blocked ? pulse?.blockedSince : undefined,
+    attach: blocked ? `tmux -L pi-tasks attach -t ${session}` : undefined,
     tool: pulse?.tool, attention, text: result?.text?.slice(-6000) };
 }
 
@@ -82,12 +88,13 @@ export function pending(runs: Run[], branch: SessionEntry[]) {
       // A wait can return a mix of terminal and still-running rows.
       for (const row of Array.isArray(details) ? details : [details]) {
         if (row?.state && outcomes.get(row.id) === row.state) seen.add(row.id + ":done");
+        if (row?.state === "blocked") seen.add(`${row.id}:blocked-${row.blockedSince ?? 0}`);
       }
     }
   }
   const notices = [];
   for (const run of runs) {
-    const kind = run.result ? "done" : run.attention;
+    const kind = run.result ? "done" : run.blocked ? `blocked-${run.pulse?.blockedSince ?? 0}` : run.attention;
     if (!kind || read(run.dir, `acked-${kind}`)) continue;
     const key = run.id + ":" + kind;
     if (seen.has(key)) save(run.dir, `acked-${kind}`, true);

@@ -4,7 +4,13 @@ Opinionated additions to stock Pi Roam. Pick what helps your workflow and leave 
 
 ## Install the Roam bundle
 
-Use the [Pi Roam command](../README.md#pi-roam) to install the skills and the [sidebar updater](plugins/slopware-updater/README.md) on the running default Pi. The installer copies the updater to `~/.local/share/mtgr.slopware-updater` and registers that folder with `pi-roam plugin install`. It adds the [Amp-style shortcuts and Ctrl+L model picker](config/README.md#shortcut-defaults) for everyone on the default Pi Roam server. Other recipes and daily fetching stay off. Enable **Home folder skills** in Roam if disabled.
+Use the [Pi Roam command](../README.md#pi-roam) with the default Pi Roam 1.11+ server running. It installs the skills, [Skill Picker](plugins/skill-picker/README.md) and the [sidebar updater](plugins/slopware-updater/README.md). Type `$` in the composer to see only skills. Enable **Home folder skills** in Roam if disabled. The installer adds the [Amp-style shortcuts and Ctrl+L model picker](config/README.md#shortcut-defaults) for everyone on that Pi. Other recipes and daily fetching stay off.
+
+If you installed before Skill Picker, rerun the Roam command once. Both bundle commands fast-forward a clean installed `main` checkout, register the picker from it and upgrade an unmodified copy of the old updater. Review pending changes in **Plugins** and choose **Apply** once to load the upgraded updater. Apply includes unrelated pending edits. The old sidebar button alone cannot upgrade its separate copy.
+
+For later updates, use the sidebar button to reload Skill Picker without applying unrelated edits. If you rerun a bundle command instead, Roam leaves changes to an already registered picker pending. Review the edits in **Plugins** before choosing **Apply**.
+
+To opt out of `$` completion, disable **Skill Picker** in Plugins. Reinstalling the bundle or confirming a sidebar update preserves that choice. Removing the source instead allows the next bundle install or confirmed update to add it again.
 
 The [Everything command](../README.md#everything) also installs Pi TUI and links its shared skills into `~/.agents/skills/`. Those links follow `pi update`. Remove them before removing the Pi TUI package.
 
@@ -56,6 +62,6 @@ The skill is separate from the [Pi TUI bundle](../pi/README.md). The optional [S
 | [config](config/) | [Ctrl+L to change models](config/change-model.md) and other native configuration recipes. |
 | [skills](skills/pi-roam-config/SKILL.md) | Procedures specific to Pi Roam, regardless of which agent runs them. Keep harness-independent workflows in [shared skills](../skills/). |
 | [prompts](prompts/) | Reusable prompts for Roam sessions. |
-| [plugins](plugins/) | New behavior, UI changes, or new kinds of things that need code. |
+| [plugins](plugins/) | [Skill Picker](plugins/skill-picker/README.md) (`$` completion) and the [sidebar updater](plugins/slopware-updater/README.md). |
 
 Keep the repository focused on reusable changes, not copies of a running Pi. For example, share a shortcut recipe and its rationale rather than an entire keyboard profile.

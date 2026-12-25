@@ -51,11 +51,12 @@ function Indicator({ held }: { held: Held<typeof Updates, typeof read> }) {
   if (!slot || !offer?.target) return null;
   const label = `Update Slopware to ${offer.target.slice(0,7)}`;
   async function update(target: string, current: string) {
-    if (!window.confirm(`Update Slopware?\n\n${current.slice(0,7)} → ${target.slice(0,7)}\nFast-forward the installed copy only.`)) return;
+    if (!window.confirm(`Update Slopware?\n\n${current.slice(0,7)} → ${target.slice(0,7)}\nUpdate the installed checkout and install or refresh Skill Picker for everyone on this Pi. Disabled plugins stay off.`)) return;
     setBusy(true);
     const result = await run(ctx => held.plain.apply({target}, ctx));
     setBusy(false);
-    if (result.kind !== "done" || !result.value.ok) window.alert("Update not confirmed. Check the installed checkout and try again.");
+    if (result.kind !== "done" || !result.value.merged) window.alert("Update not confirmed. Check the installed checkout and try again.");
+    else if (!result.value.ok) window.alert("Checkout updated, but Skill Picker did not finish updating. Check Plugins or rerun the Roam installer.");
     setOffer(undefined);
   }
   return createPortal(<IconButton density="compact" aria-label={label} title={label} disabled={busy}

@@ -18,7 +18,9 @@ pi install git:github.com/Mt1Gr/agents-native-slopware
 
 ### Pi Roam
 
-The [sidebar updater](pi-roam/plugins/slopware-updater/README.md), `pi-roam-config`, and all shared skills. Both Roam bundles add [Amp-style shortcuts and Ctrl+L to change models](pi-roam/config/README.md#shortcut-defaults) for everyone on that Pi. Personal overrides still win. Run either Roam command on the server host with the default Pi Roam instance running, `pi-roam` installed, and `curl` available.
+Both Roam bundles install [Skill Picker](pi-roam/plugins/skill-picker/README.md) (type `$`), the [sidebar updater](pi-roam/plugins/slopware-updater/README.md), `pi-roam-config`, and all shared skills. They add [Amp-style shortcuts and Ctrl+L to change models](pi-roam/config/README.md#shortcut-defaults) for everyone on that Pi. Personal overrides still win. Run either command on the server host with the default Pi Roam 1.11+ instance running, `pi-roam` installed, and `curl` available.
+
+Already installed before Skill Picker? [Rerun the Roam command once](pi-roam/README.md#install-the-roam-bundle) to upgrade the sidebar updater and install the picker.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Mt1Gr/agents-native-slopware/main/pi-roam/install.sh | sh -s roam

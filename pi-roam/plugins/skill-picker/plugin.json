@@ -1,0 +1,7 @@
+{
+  "name": "mtgr.skill-picker",
+  "version": "0.1.0",
+  "title": "Skill Picker",
+  "description": "Type $ in the composer to see only skills.",
+  "requires": ["pi.prompt", "pi.transcript", "pi.mentions"]
+}

@@ -1,19 +1,26 @@
-# Contributing to Pi Roam additions
+# Contributing to Pi Roam
 
-Build optional, opinionated improvements to stock Pi Roam. A reader should be able to adopt one improvement without adopting the author's environment. This is not a personal setup mirror, backup tool, or fork of Pi Roam.
+## This is not a Pi Roam fork
 
-## Choose the smallest useful addition
+This repository collects optional additions that work with Pi Roam. Keep each one usable on its own, without requiring changes to Pi Roam itself.
 
-- Existing setting solves the problem? Write a recipe in `config/`. Explain the stock behavior, why you prefer the change, who it affects, and how to verify and undo it. Show only the relevant settings, not a whole profile.
-- A reusable request belongs in `prompts/`. A procedure requiring judgment, references, or scripts belongs in `skills/<name>/SKILL.md`. Classify by what the skill manages, not which agent runs it.
-- New behavior requiring code belongs in `plugins/<name>/`. Keep kind definitions with the plugin. A thing is a live instance, not plugin source. Do not commit instance dumps, credentials, or machine-specific state.
+## Native Pi Roam first
 
-## Work in the checkout
+Check the closest built-in feature and matching docs. Try settings first, then public plugin APIs. Explain any workaround before building it.
 
-Writing a recipe or plugin is not permission to change a running Pi. Do not apply settings, install plugins, or restart a server unless requested. Keep personal, device, and Pi-wide effects distinct; never silently promote a personal shortcut to a shared default.
+## Where to put your contribution
 
-Check the installed Pi Roam docs for the affected feature. For plugins, start with `pi:pi-roam` and `pi:writing-plugins`. Prefer supported interfaces over editing installed source or private stores. Do not assume Pi TUI extension APIs or packaging work in Roam.
+Choose the simplest way to share what you found. For example, if a built-in setting solves the problem, document it in `config/` instead of writing a plugin.
 
-## Before handing back
+| If you need… | Use |
+| --- | --- |
+| An existing setting | `config/` recipe with scope, verification and undo steps |
+| A reusable request | `prompts/` |
+| A procedure that needs judgment | Choose by what the skill manages, not which agent runs it. Use a dedicated Pi TUI or Pi Roam skill for procedures specific to that interface. <br>Put general procedures in a global skill under `skills/<name>/SKILL.md` at the repository root. |
+| New behavior | `plugins/<name>/` |
 
-Update the relevant README so people can find the addition. Check links and examples, test changed behavior where possible, and say what remains unverified. For packaging changes, check the impact on the existing Pi TUI bundle. Do not advertise a Roam install command until tested from a clean checkout.
+## Before submitting
+
+- Work in the checkout. Never commit credentials or live data. Don’t change a running Pi or shared defaults without permission.
+- Update `README.md` and `AGENTS.md` when the change affects them. Test the change and flag anything unverified.
+- Test install commands from a clean checkout before publishing them.

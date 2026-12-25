@@ -6,6 +6,8 @@ Shared skills for coding agents and agent-specific extensions.
 
 Choose one command. All three require Node.js 22.19+, npm, and Git.
 
+These commands install runtime dependencies only. Git downloads the repository, including development files, but none of the commands runs [developer setup](#development) or installs mise. The shared `mise` skill is a guide, not the tool.
+
 ### Pi TUI
 
 All 16 extensions, both prompts, the Pi Intercom skill, and the eight shared skills for Pi 1.10+.

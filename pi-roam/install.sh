@@ -48,8 +48,12 @@ link_skills check "$skills" "$repo"/pi-roam/skills/* "$repo"/skills/*
 if [ "$mode" = roam ] || [ "$mode" = all ]; then
   # The updater must not replace its own running code when it merges a checkout.
   [ -f "$updater/plugin.json" ] || fail "Update $repo before installing the updater"
+  bundle=$(mktemp -d "$HOME/.local/share/.slopware-updater.XXXXXXXX")
+  trap 'rm -rf "$bundle"' EXIT
+  cp "$updater"/*.ts "$updater"/*.tsx "$updater/plugin.json" "$updater/package.json" "$updater/README.md" "$bundle/"
   if [ -e "$plugin" ] || [ -L "$plugin" ]; then
-    [ ! -L "$plugin" ] && diff -qr "$updater" "$plugin" || fail "Refusing to replace $plugin"
+    # Earlier installs copied the whole directory, including test/.
+    [ ! -L "$plugin" ] && { diff -qr "$bundle" "$plugin" >/dev/null || diff -qr "$updater" "$plugin"; } || fail "Refusing to replace $plugin"
   fi
 fi
 if [ "$mode" = all ]; then
@@ -59,7 +63,7 @@ if [ "$mode" = all ]; then
   link_skills check "$HOME/.agents/skills" "$tui"/skills/*
 fi
 # Use the repository lockfile without installing the Pi TUI extension workspaces.
-(cd "$repo" && npm ci --workspace skills/browsing-web/scripts --ignore-scripts --no-audit --no-fund)
+(cd "$repo" && npm ci --workspace skills/browsing-web/scripts --omit=dev --ignore-scripts --no-audit --no-fund)
 mkdir -p "$skills"
 link_skills install "$skills" "$repo"/pi-roam/skills/* "$repo"/skills/*
 if [ "$mode" = all ]; then
@@ -67,7 +71,7 @@ if [ "$mode" = all ]; then
   link_skills install "$HOME/.agents/skills" "$tui"/skills/*
 fi
 if [ "$mode" = roam ] || [ "$mode" = all ]; then
-  [ -d "$plugin" ] || cp -R "$updater" "$plugin"
+  [ -d "$plugin" ] || mv "$bundle" "$plugin"
   pi-roam plugin install "$plugin" --yes
   echo 'Enable Home folder skills in Roam if disabled.'
 fi

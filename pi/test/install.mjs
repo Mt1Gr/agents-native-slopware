@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
@@ -73,6 +74,14 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
     },
   });
 
+  const installed = join(agentDir, "git", source);
+  const { default: lock } = await import("../../package-lock.json", { with: { type: "json" } });
+  for (const [path, pkg] of Object.entries(lock.packages)) {
+    if (pkg.dev) assert.ok(!existsSync(join(installed, path)), `Installed dev-only dependency: ${path}`);
+  }
+  assert.ok(!existsSync(join(installed, "pi-roam/node_modules")));
+  assert.ok(!existsSync(join(installed, "node_modules/@earendil-works/pi-roam")));
+
   // Pi also discovers ~/.agents/skills outside the configured agent directory.
   const home = process.env.HOME;
   t.after(() => {
@@ -88,7 +97,7 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
   assert.deepEqual(names, [
     "auto-rename", "background", "browser", "claude-code", "duckdb", "intercom", "notify", "schedule", "side", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "ui-prompt", "ui-transcript", "web",
   ]);
-  await verifyCLI(t, join(agentDir, "git", source), names);
+  await verifyCLI(t, installed, names);
   assert.ok(extensions.some((e) => e.commands.has("side")));
   assert.ok(runtime.pendingNativeProviderRegistrations.some(({ provider }) => provider.id === "claude-code"));
   const status = extensions.find((e) => e.commands.has("claude-code-status")).commands.get("claude-code-status");

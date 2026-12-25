@@ -1,2 +1,2 @@
-// src/ mirrors https://github.com/earendil-works/pi-claude-code/tree/d5b5e04c314d3452d357174d16d10dda34daa2d2/src
+// src/ mirrors https://github.com/earendil-works/pi-claude-code/tree/53f46bb5f05ac97c01f077b5bc7b6bb765ce415f/src
 export { default } from "./src/index.ts";

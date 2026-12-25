@@ -18,7 +18,7 @@ pi install git:github.com/Mt1Gr/agents-native-slopware
 
 ### Pi Roam
 
-The [sidebar updater](pi-roam/plugins/slopware-updater/README.md), `pi-roam-config`, and all shared skills. Run either Roam command on the server host with the default Pi Roam instance running, `pi-roam` installed, and `curl` available.
+The [sidebar updater](pi-roam/plugins/slopware-updater/README.md), `pi-roam-config`, and all shared skills. Both Roam bundles set **Ctrl+L → Change model** [by default for everyone on that Pi](pi-roam/config/change-model.md). Personal overrides still win. Run either Roam command on the server host with the default Pi Roam instance running, `pi-roam` installed, and `curl` available.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Mt1Gr/agents-native-slopware/main/pi-roam/install.sh | sh -s roam
@@ -32,7 +32,7 @@ Both bundles above, plus the shared skills in `~/.agents/skills/` for other codi
 curl -fsSL https://raw.githubusercontent.com/Mt1Gr/agents-native-slopware/main/pi-roam/install.sh | sh -s all
 ```
 
-In [Pi TUI](pi/README.md), run `/reload` in open sessions. Use `pi config` to disable extensions such as Notify, which can show reply previews on your lock screen. In [Pi Roam](pi-roam/README.md), enable **Home folder skills** if disabled. Daily fetching and shortcut changes are opt-in.
+In [Pi TUI](pi/README.md), run `/reload` in open sessions. Use `pi config` to disable extensions such as Notify, which can show reply previews on your lock screen. In [Pi Roam](pi-roam/README.md), enable **Home folder skills** if disabled. Daily fetching is opt-in.
 
 ## Shared skills
 

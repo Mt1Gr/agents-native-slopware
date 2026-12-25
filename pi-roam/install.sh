@@ -73,6 +73,12 @@ fi
 if [ "$mode" = roam ] || [ "$mode" = all ]; then
   [ -d "$plugin" ] || mv "$bundle" "$plugin"
   pi-roam plugin install "$plugin" --yes
+  shortcut=$repo/pi-roam/config/install-shortcut.mjs
+  if [ -f "$shortcut" ]; then
+    node "$shortcut"
+  else
+    echo "Skipped Ctrl+L: update $repo and rerun the installer" >&2
+  fi
   echo 'Enable Home folder skills in Roam if disabled.'
 fi
 [ "$mode" = --daily-fetch ] || exit 0

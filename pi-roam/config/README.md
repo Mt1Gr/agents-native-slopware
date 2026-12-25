@@ -1,6 +1,6 @@
 # Configuration recipes
 
-[Ctrl+L to change the session model](change-model.md) — open the model picker directly, as in Pi TUI.
+[Ctrl+L to change the session model](change-model.md) — the Roam bundles install this [default](keybindings.json) automatically.
 
 Share one optional change at a time. Start with the stock behavior, explain the friction, and show the smallest change that addresses it. Include a way to verify and undo it.
 

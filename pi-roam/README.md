@@ -12,6 +12,8 @@ curl -fsSL https://raw.githubusercontent.com/Mt1Gr/agents-native-slopware/main/p
 
 Verify by typing `$lplan` and `$grilling` in the composer. [lplan](skills/lplan/SKILL.md) presents numbered proposals in Roam. [grilling](../skills/grilling/SKILL.md) stress-tests a plan; ask “grill me”.
 
+After a code review, type [`/fix-cr-findings`](../pi/prompts/fix-cr-findings.md) to fix and verify confirmed issues users can hit. Both bundles and the sidebar updater link Pi TUI’s template into `~/.config/pi/prompts/` without replacing an existing file or link. Enable **Home folder templates** if the command is missing.
+
 The command installs the skills, [Skill Picker](plugins/skill-picker/README.md), [Hover Archive](plugins/hover-archive/README.md), [Double-at](plugins/double-at/README.md), [Session navigation](plugins/session-nav/README.md) and the [sidebar updater](plugins/slopware-updater/README.md). Type `$` in the composer to see only skills. Enable **Home folder skills** in Roam if disabled. The installer adds the [Amp-style shortcuts and Ctrl+L model picker](config/README.md#shortcut-defaults) for everyone on that Pi. The updater fetches hourly without systemd. Other recipes stay off.
 
 If you have an earlier standalone updater, rerun the Roam command once. Both bundle commands fast-forward a clean installed `main` checkout, register the bundled plugins from it and upgrade an unmodified copy of the old updater. Review pending changes in **Plugins** and choose **Apply** once to load the upgraded updater. Apply includes unrelated pending edits. The old sidebar button alone cannot upgrade its separate copy.

@@ -83,6 +83,12 @@ if [ "$mode" = all ]; then
   link_skills install "$HOME/.agents/skills" "$tui"/skills/*
 fi
 [ "$mode" != skills ] || exit 0
+prompt=$repo/pi/prompts/fix-cr-findings.md
+link=$HOME/.config/pi/prompts/fix-cr-findings.md
+if [ -f "$prompt" ] && [ ! -e "$link" ] && [ ! -L "$link" ]; then
+  mkdir -p "$HOME/.config/pi/prompts"
+  ln -s "$prompt" "$link"
+fi
 if [ -d "$bundle/old" ]; then
   mv "$plugin" "$bundle/previous"
   mv "$bundle/new" "$plugin" || { mv "$bundle/previous" "$plugin"; exit 1; }

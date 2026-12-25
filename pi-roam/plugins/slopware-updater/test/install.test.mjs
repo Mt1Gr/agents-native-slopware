@@ -32,6 +32,7 @@ test("Roam copy-paste install delivers lplan and grilling without Pi TUI", (t) =
   const env = { ...process.env, HOME: home, PATH: `${temp}:${process.env.PATH}`, PI_CODING_AGENT_DIR: "" };
   for (const file of [
     "skills/grilling",
+    "pi/prompts",
     "pi-roam/skills",
     "pi-roam/install.sh",
     "pi-roam/config",
@@ -73,6 +74,10 @@ esac\n`, { mode: 0o755 });
       env: { ...env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.${remote}.insteadOf`, GIT_CONFIG_VALUE_0: url },
     });
   install();
+  const prompt = join(home, ".config/pi/prompts/fix-cr-findings.md");
+  const template = readFileSync(new URL("pi/prompts/fix-cr-findings.md", root), "utf8");
+  assert.equal(readFileSync(prompt, "utf8"), template);
+  rmSync(prompt);
   const defaults = JSON.parse(readFileSync(join(remote, "pi-roam/config/keybindings.json")));
   const file = join(home, "server/keybindings.json");
   assert.deepEqual(JSON.parse(readFileSync(file)), defaults);
@@ -83,6 +88,7 @@ esac\n`, { mode: 0o755 });
   });
   assert.deepEqual(JSON.parse(readFileSync(file)), defaults);
   assert.match(plan, /^(?:[a-z-]+ no\n)+$/);
+  assert.equal(readFileSync(prompt, "utf8"), template);
   const skills = join(home, ".config/pi/skills");
   for (const [name, dir] of [
     ["lplan", "pi-roam/skills"],
@@ -98,7 +104,10 @@ esac\n`, { mode: 0o755 });
   mkdirSync(local, { recursive: true });
   writeFileSync(join(local, "SKILL.md"), "personal");
   symlinkSync(local, join(skills, "lplan"));
+  mkdirSync(join(home, ".config/pi/prompts"));
+  writeFileSync(prompt, "personal");
   install();
+  assert.equal(readFileSync(prompt, "utf8"), "personal");
   assert.equal(readlinkSync(join(skills, "lplan")), local);
   assert.equal(readFileSync(join(skills, "lplan/SKILL.md"), "utf8"), "personal");
   assert.match(readFileSync(join(skills, "grilling/SKILL.md"), "utf8"), /name: grilling/);

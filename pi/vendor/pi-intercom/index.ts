@@ -95,6 +95,7 @@ interface DeliveryRequest {
   /** Handovers are always new messages and are not sent once the signal aborts. */
   handover?: boolean;
   noWake?: boolean;
+  delivery?: "follow-up";
 }
 
 interface IntercomToolResult {
@@ -185,9 +186,10 @@ function triggerTurnRunsPromptLifecycle(piVersion: string): boolean {
 }
 
 export function explicitCrossMachineSendRestriction(
-  options: Pick<DeliveryRequest, "to" | "cwd" | "openProjectPaneIfMissing" | "replyTo" | "supersedes" | "retryOf" | "noWake"> & { attachments?: readonly unknown[] },
+  options: Pick<DeliveryRequest, "to" | "cwd" | "openProjectPaneIfMissing" | "replyTo" | "supersedes" | "retryOf" | "noWake" | "delivery"> & { attachments?: readonly unknown[] },
 ): string | undefined {
   if (!options.to?.includes("@")) return undefined;
+  if (options.delivery) return "Cross-machine send does not support follow-up delivery.";
   if (options.cwd || options.openProjectPaneIfMissing) {
     return "Cross-machine send does not support cwd or opening project panes.";
   }
@@ -748,6 +750,8 @@ export default function piIntercomExtension(pi: ExtensionAPI, piVersion = VERSIO
   // Retrying a held session id cannot succeed until its holder exits, so background reconnects stop
   // until the next session start (/reload) or a successful manual connect.
   let sessionHeldBlocked = false;
+  let inbox: "open" | "replies" = "open";
+  let inboxBlocked = false;
   let shuttingDown = false;
   let disposed = true;
   let runtimeStarted = false;
@@ -1069,6 +1073,9 @@ export default function piIntercomExtension(pi: ExtensionAPI, piVersion = VERSIO
     const herdrSessionPath = herdrPaneId ? liveContext.sessionManager.getSessionFile() : undefined;
     return {
       ...identity,
+      inbox,
+      // Detached tasks exit at settlement, before an idle follow-up can run.
+      followUp: !process.env.PI_TASK_RUN,
       cwd: liveContext.cwd,
       model: currentModel,
       pid: process.pid,
@@ -1418,9 +1425,6 @@ export default function piIntercomExtension(pi: ExtensionAPI, piVersion = VERSIO
     }
     emitMessageReceipt(injectedMessage.id, "injected");
   }
-  function sendIncomingBrokerMessage(entry: InboundMessageEntry, delivery: "trigger" | "steer", generation = runtimeGeneration): void {
-    sendIncomingMessage(entry, delivery, generation);
-  }
   function deliverIncomingBrokerMessage(entry: InboundMessageEntry, ctx: ExtensionContext, generation: number): void {
     const activeContext = getLiveContext(ctx, generation);
     if (!activeContext) return;
@@ -1446,22 +1450,29 @@ export default function piIntercomExtension(pi: ExtensionAPI, piVersion = VERSIO
         }
         return;
       }
-      sendIncomingBrokerMessage(entry, "steer", generation);
+      sendIncomingMessage(entry, "steer", generation);
       return;
     }
-    sendIncomingBrokerMessage(entry, "trigger", generation);
+    sendIncomingMessage(entry, "trigger", generation);
+  }
+  // A deferred send must not block steers (especially asks) or steer into the current run.
+  function takeHeldSteer(): InboundMessageEntry | undefined {
+    const index = heldInboundMessages.findIndex(entry => entry.message.delivery !== "follow-up");
+    return index < 0 ? undefined : heldInboundMessages.splice(index, 1)[0];
   }
   function flushHeldInboundMessages(ctx: ExtensionContext, generation: number): void {
     if (!getLiveContext(ctx, generation)) return;
     if (config.busyDelivery === "human-first" && ctx.hasUI) {
-      if (ctx.isIdle() && !isIdleWakePending(ctx.sessionManager) && heldInboundMessages.length > 0) {
+      if (ctx.isIdle() && !ctx.hasPendingMessages() && !isIdleWakePending(ctx.sessionManager) && heldInboundMessages.length > 0) {
         deliverIncomingBrokerMessage(heldInboundMessages.shift()!, ctx, generation);
       }
       if (heldInboundMessages.length === 0) clearHeldInboundTimer();
       return;
     }
     while (heldInboundMessages.length > 0 && (ctx.isIdle() || agentRunning) && getLiveContext(ctx, generation)) {
-      deliverIncomingBrokerMessage(heldInboundMessages.shift()!, ctx, generation);
+      const entry = ctx.isIdle() || !ctx.hasUI ? heldInboundMessages.shift() : takeHeldSteer();
+      if (!entry) break;
+      deliverIncomingBrokerMessage(entry, ctx, generation);
     }
     if (heldInboundMessages.length === 0) clearHeldInboundTimer();
   }
@@ -1515,12 +1526,17 @@ export default function piIntercomExtension(pi: ExtensionAPI, piVersion = VERSIO
       ? intercomCallHint(config.toolExposure, `intercom({ action: "send", to: ${JSON.stringify(relaySenderName(receivedMessage.crossMachine.origin))}, message: "..." })`)
       : config.replyHint && receivedMessage.expectsReply
         ? intercomCallHint(config.toolExposure, `intercom({ action: "reply", message: "..." })`)
-        : undefined;
+        : config.replyHint && from.inbox === "replies" && !receivedMessage.replyTo && !receivedMessage.lateReplyTo && client?.supportsFeature("inbox-v1")
+          ? intercomCallHint(config.toolExposure, `intercom({ action: "send", to: ${JSON.stringify(from.id)}, replyTo: ${JSON.stringify(receivedMessage.id)}, message: "..." })`)
+          : undefined;
     replyTracker.recordIncomingMessage(from, receivedMessage, receiverReceivedAt);
     emitMessageReceipt(receivedMessage.id, "acknowledged", "accepted by receiver");
     const entry = { from, message: receivedMessage, replyCommand, bodyText };
     // Busy without an agent run cannot steer; manual compaction can discard an appended custom entry.
-    if (heldInboundMessages.length > 0 || (!liveContext.isIdle() && (!agentRunning || (config.busyDelivery === "human-first" && liveContext.hasUI)))) {
+    const busy = !liveContext.isIdle();
+    const defer = liveContext.hasUI && (config.busyDelivery === "human-first" || message.delivery === "follow-up");
+    const queuedAhead = busy ? heldInboundMessages.some(entry => entry.message.delivery !== "follow-up") : heldInboundMessages.length > 0;
+    if (queuedAhead || (busy && (!agentRunning || defer))) {
       holdIncomingBrokerMessage(entry, liveContext, messageGeneration);
     } else {
       deliverIncomingBrokerMessage(entry, liveContext, messageGeneration);
@@ -1639,7 +1655,7 @@ export default function piIntercomExtension(pi: ExtensionAPI, piVersion = VERSIO
     }
   }
   function scheduleReconnect(): void {
-    if (disposed || shuttingDown || sessionHeldBlocked || reconnectTimer || reconnectPromise || !getLiveContext()) {
+    if (disposed || shuttingDown || sessionHeldBlocked || inboxBlocked || reconnectTimer || reconnectPromise || !getLiveContext()) {
       return;
     }
     const scheduledGeneration = runtimeGeneration;
@@ -1700,6 +1716,7 @@ export default function piIntercomExtension(pi: ExtensionAPI, piVersion = VERSIO
         client = nextClient;
         reconnectAttempt = 0;
         sessionHeldBlocked = false;
+        inboxBlocked = false;
         return nextClient;
       } catch (error) {
         if (client === nextClient) {
@@ -1707,6 +1724,10 @@ export default function piIntercomExtension(pi: ExtensionAPI, piVersion = VERSIO
         }
         if (error instanceof IntercomSessionHeldError) {
           reportSessionHeld(contextAtStart, generationAtStart, error);
+        } else if (inbox === "replies" && getLiveContext(contextAtStart, generationAtStart)
+          && /replies-only inbox/i.test(getErrorMessage(error))) {
+          inboxBlocked = true;
+          notifyCommand(contextAtStart, "Intercom is offline: the broker could not register a replies-only inbox. Upgrade and restart the broker, then /reload, or use /intercom-inbox open.", "warning", generationAtStart);
         }
         retryAfterFailure = reason === "background";
         throw toError(error);
@@ -1902,12 +1923,10 @@ export default function piIntercomExtension(pi: ExtensionAPI, piVersion = VERSIO
     request: DeliveryRequest,
     onUpdate?: (result: IntercomToolResult) => void,
   ): Promise<IntercomToolResult> {
-    const { to, cwd, openProjectPaneIfMissing, focus, message, attachments, replyTo, supersedes, retryOf, noWake } = request;
+    const { to, cwd, openProjectPaneIfMissing, focus, message, attachments, replyTo, supersedes, retryOf, noWake, delivery } = request;
     try {
       const crossMachineTarget = Boolean(to?.includes("@"));
-      const crossMachineRestriction = explicitCrossMachineSendRestriction({
-        to, cwd, openProjectPaneIfMissing, attachments, replyTo, supersedes, retryOf, noWake,
-      });
+      const crossMachineRestriction = explicitCrossMachineSendRestriction(request);
       if (crossMachineRestriction) {
         return {
           content: [{ type: "text", text: crossMachineRestriction }],
@@ -2022,15 +2041,19 @@ export default function piIntercomExtension(pi: ExtensionAPI, piVersion = VERSIO
       if (request.handover && signal?.aborted) {
         return { content: [{ type: "text", text: "Handover was cancelled before delivery." }], details: { error: true } };
       }
-      const { result, display, resolution, noMatchText } = await sendWithNamePrefixFallback(connectedClient, { rawTo: cwd ? "" : to!, firstTarget: sendTo, display: targetDisplay }, (attemptTo) => connectedClient.send(attemptTo, {
-        text: message,
-        attachments: pinnedAttachments,
-        replyTo: effectiveReplyTo,
-        supersedes,
-        retryOf,
-        // A reply, explicit or inferred, answers a waiting asker, so it always wakes.
-        ...(noWake && !effectiveReplyTo ? { noWake: true } : {}),
-      }));
+      const { result, display, resolution, noMatchText } = await sendWithNamePrefixFallback(connectedClient, { rawTo: cwd ? "" : to!, firstTarget: sendTo, display: targetDisplay }, (attemptTo) => {
+        if (delivery && (inferredAsk || replyTracker.findUniquePendingAskFrom(attemptTo))) throw new Error("This send answers a pending ask. Omit delivery to reply immediately.");
+        return connectedClient.send(attemptTo, {
+          text: message,
+          attachments: pinnedAttachments,
+          replyTo: effectiveReplyTo,
+          delivery,
+          supersedes,
+          retryOf,
+          // A reply, explicit or inferred, answers a waiting asker, so it always wakes.
+          ...(noWake && !effectiveReplyTo ? { noWake: true } : {}),
+        });
+      });
       if (!result.delivered) {
         if (effectiveReplyTo && isClosedAskReply(result)) {
           dismissIncomingAsk(effectiveReplyTo);
@@ -2149,6 +2172,14 @@ export default function piIntercomExtension(pi: ExtensionAPI, piVersion = VERSIO
     }
     runtimeContext = ctx;
     currentSessionId = ctx.sessionManager.getSessionId();
+    inboxBlocked = false;
+    inbox = "open";
+    // All branches of this Pi session share the policy; a fork has a different session id.
+    for (const entry of ctx.sessionManager.getEntries()) {
+      if (entry.type !== "custom" || entry.customType !== "intercom_inbox") continue;
+      const data = entry.data as { sessionId?: string; inbox?: unknown } | undefined;
+      if (data?.sessionId === currentSessionId && (data.inbox === "open" || data.inbox === "replies")) inbox = data.inbox;
+    }
     let claimedIntercomSessionId: string | undefined;
     const identityRequest: IntercomSessionIdentityRequestV1 = {
       version: 1,
@@ -2323,7 +2354,8 @@ export default function piIntercomExtension(pi: ExtensionAPI, piVersion = VERSIO
       && event.message.stopReason !== "aborted" && event.message.stopReason !== "error"
       && heldInboundMessages.length > 0 && agentRunning
       && !ctx.isIdle() && !ctx.hasPendingMessages() && getLiveContext(ctx)) {
-      sendIncomingBrokerMessage(heldInboundMessages.shift()!, "steer", runtimeGeneration);
+      const entry = takeHeldSteer();
+      if (entry) sendIncomingMessage(entry, "steer", runtimeGeneration);
       if (heldInboundMessages.length === 0) clearHeldInboundTimer();
     }
   });
@@ -2761,6 +2793,9 @@ Usage:
       noWake: Type.Optional(Type.Boolean({
         description: "For 'send' only: true delivers the message without starting a turn in an idle receiver; it reads the message on its next turn. Use for information that needs no action or reply. Ignored when the send is a reply to an ask.",
       })),
+      delivery: Type.Optional(Type.Literal("follow-up", {
+        description: "For new local sends only: wait until the receiver finishes its current run instead of steering it. Omit for asks and replies.",
+      })),
     }),
 
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
@@ -2776,7 +2811,10 @@ Usage:
 
       syncPresenceIdentity(ctx.sessionManager.getSessionId());
 
-      const { action, to, message, attachments, replyTo, messageId, supersedes, retryOf, cwd, openProjectPaneIfMissing, focus, noWake, workspaceId, tabId } = params;
+      const { action, to, message, attachments, replyTo, messageId, supersedes, retryOf, cwd, openProjectPaneIfMissing, focus, noWake, delivery, workspaceId, tabId } = params;
+      if (delivery !== undefined && (action !== "send" || replyTo !== undefined || delivery !== "follow-up")) {
+        return { content: [{ type: "text", text: "Follow-up delivery is only for new local sends. Omit delivery for asks and replies." }], details: { error: true } };
+      }
 
       switch (action) {
         case "list": {
@@ -2907,7 +2945,7 @@ Usage:
             };
           }
           return deliverMessage(connectedClient, ctx, _signal, {
-            to, cwd, openProjectPaneIfMissing, focus, message, attachments, replyTo, supersedes, retryOf, noWake,
+            to, cwd, openProjectPaneIfMissing, focus, message, attachments, replyTo, supersedes, retryOf, noWake, delivery,
           }, _onUpdate);
         }
 
@@ -3287,6 +3325,40 @@ Usage:
     notifyCommand(liveContext, `Session alias set: ${alias}`, "info", commandGeneration);
   }
 
+  async function runIntercomInboxCommand(args: string, ctx: ExtensionContext): Promise<void> {
+    const generation = runtimeGeneration;
+    if (!getLiveContext(ctx, generation)) return;
+    const requested = args.trim();
+    if (!requested || requested === inbox) {
+      notifyCommand(ctx, `Intercom inbox: ${inbox}${inboxBlocked ? " (offline)" : ""}`, "info", generation);
+      return;
+    }
+    if (requested !== "open" && requested !== "replies") {
+      notifyCommand(ctx, "Usage: /intercom-inbox [open|replies]", "warning", generation);
+      return;
+    }
+    await reconnectPromise?.catch(() => undefined);
+    if (!getLiveContext(ctx, generation)) return;
+    try {
+      if (requested === "open" && !client?.isConnected()) {
+        // Explicitly reopening is also the escape hatch for a legacy broker.
+        inbox = "open";
+        inboxBlocked = false;
+        pi.appendEntry("intercom_inbox", { sessionId: currentSessionId, inbox });
+        await ensureConnected("background");
+      } else {
+        const active = await ensureConnected("tool");
+        await active.setInbox(requested);
+        if (!getLiveContext(ctx, generation) || active !== client) return;
+        inbox = requested;
+        pi.appendEntry("intercom_inbox", { sessionId: currentSessionId, inbox });
+      }
+      notifyCommand(ctx, `Intercom inbox: ${inbox}`, "info", generation);
+    } catch (error) {
+      notifyCommand(ctx, `Intercom inbox: ${inbox}. ${getErrorMessage(error)}. Restart the updated broker and run /reload.`, "warning", generation);
+    }
+  }
+
   async function runIntercomPoolCommand(args: string, ctx: ExtensionContext): Promise<void> {
     const commandGeneration = runtimeGeneration;
     const liveContext = getLiveContext(ctx, commandGeneration);
@@ -3324,7 +3396,7 @@ Usage:
         // A tool connect that started during the switch may own this failed attempt, and it does not retry.
         scheduleReconnect();
       }
-      notifyCommand(liveContext, `Switched to intercom pool ${requested}, but intercom is unavailable: ${getErrorMessage(error)}. Retrying in the background.`, "warning", commandGeneration);
+      if (!inboxBlocked) notifyCommand(liveContext, `Switched to intercom pool ${requested}, but intercom is unavailable: ${getErrorMessage(error)}. Retrying in the background.`, "warning", commandGeneration);
       return;
     }
     notifyCommand(liveContext, `Joined intercom pool: ${requested}`, "info", commandGeneration);
@@ -3538,6 +3610,11 @@ Usage:
   pi.registerCommand("intercom-id", {
     description: "Insert a stable pi-intercom handoff snippet for this session into the editor",
     handler: async (_args, ctx) => insertIntercomId(ctx),
+  });
+
+  pi.registerCommand("intercom-inbox", {
+    description: "Show or change which messages this session accepts (usage: /intercom-inbox [open|replies])",
+    handler: async (args, ctx) => runIntercomInboxCommand(args, ctx),
   });
 
   pi.registerCommand("intercom-pool", {

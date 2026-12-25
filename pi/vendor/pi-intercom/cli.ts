@@ -4,7 +4,7 @@
  *
  * Commands:
  *   npx --yes tsx ~/.pi/agent/npm/node_modules/pi-intercom/cli.ts list [--json]
- *   npx --yes tsx ~/.pi/agent/npm/node_modules/pi-intercom/cli.ts send --to worker --text "build failed" [--no-wake] [--name <bridge-name>] [--json]
+ *   npx --yes tsx ~/.pi/agent/npm/node_modules/pi-intercom/cli.ts send --to worker --text "build failed" [--follow-up] [--no-wake] [--name <bridge-name>] [--json]
  *   npx --yes tsx ~/.pi/agent/npm/node_modules/pi-intercom/cli.ts ask --to worker --text "status?" [--timeout-ms N] [--name <bridge-name>] [--json]
  *
  * The CLI registers as a regular session, so it shows up in the roster and
@@ -34,7 +34,7 @@ import { parseCrossMachineTarget } from "./cross-machine-discovery.ts";
 import type { CrossMachineProvenance, Message, SessionInfo, SessionRegistration } from "./types.ts";
 
 export const CLI_USAGE = `usage: pi-intercom <list|send|ask> [--to <name|session-id>] [--text <message>]
-                        [--timeout-ms <n>] [--no-wake] [--name <session-name>] [--json]`;
+                        [--timeout-ms <n>] [--follow-up] [--no-wake] [--name <session-name>] [--json]`;
 
 export const DEFAULT_ASK_TIMEOUT_MS = 120_000;
 
@@ -47,6 +47,7 @@ export interface CliOptions {
   name: string;
   json: boolean;
   noWake: boolean;
+  followUp: boolean;
 }
 
 export class CliUsageError extends Error {}
@@ -61,6 +62,7 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
     name: "pi-intercom-cli",
     json: false,
     noWake: false,
+    followUp: false,
   };
 
   const [command, ...rest] = argv;
@@ -88,6 +90,10 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
     }
     if (arg === "--no-wake") {
       opts.noWake = true;
+      continue;
+    }
+    if (arg === "--follow-up") {
+      opts.followUp = true;
       continue;
     }
     const value = rest[i + 1];
@@ -119,6 +125,7 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
   } else {
     if (opts.envelopeStdin) throw new CliUsageError(`--envelope-stdin is only valid for relay\n${CLI_USAGE}`);
     if (opts.noWake && opts.command !== "send") throw new CliUsageError(`--no-wake is only valid for send\n${CLI_USAGE}`);
+    if (opts.followUp && opts.command !== "send") throw new CliUsageError(`--follow-up is only valid for send\n${CLI_USAGE}`);
     if (opts.command !== "list") {
       if (!opts.to) throw new CliUsageError(`--to is required for ${opts.command}\n${CLI_USAGE}`);
       if (!opts.text) throw new CliUsageError(`--text is required for ${opts.command}\n${CLI_USAGE}`);
@@ -133,7 +140,7 @@ export interface CliClient {
   sessionId?: string | null;
   connect(session: SessionRegistration, sessionId?: string): Promise<void>;
   listSessions(options?: { timeoutMs?: number }): Promise<SessionInfo[]>;
-  send(to: string, options: { text: string; expectsReply?: boolean; noWake?: boolean; crossMachine?: CrossMachineProvenance }): Promise<{ id: string; delivered: boolean; reason?: string }>;
+  send(to: string, options: { text: string; expectsReply?: boolean; noWake?: boolean; delivery?: "follow-up"; crossMachine?: CrossMachineProvenance }): Promise<{ id: string; delivered: boolean; reason?: string }>;
   on(event: "message", listener: (from: SessionInfo, message: Message) => void): unknown;
   disconnect(): Promise<void>;
 }
@@ -193,6 +200,7 @@ export async function runCli(argv: readonly string[], deps: CliDeps): Promise<nu
     if (opts.command === "send" && opts.to!.includes("@")) {
       parseCrossMachineTarget(opts.to!);
       if (opts.noWake) throw new CliUsageError("--no-wake is not supported for cross-machine send");
+      if (opts.followUp) throw new CliUsageError("--follow-up is not supported for cross-machine send");
     }
   } catch (error) {
     return reportFailure(error instanceof Error ? error.message : String(error));
@@ -250,7 +258,11 @@ export async function runCli(argv: readonly string[], deps: CliDeps): Promise<nu
           return reportFailure(`explicit cross-machine delivery failed: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
-      const result = await deps.client.send(opts.to as string, { text: opts.text as string, ...(opts.noWake ? { noWake: true } : {}) });
+      const result = await deps.client.send(opts.to as string, {
+        text: opts.text as string,
+        ...(opts.noWake ? { noWake: true } : {}),
+        ...(opts.followUp ? { delivery: "follow-up" } : {}),
+      });
       if (!result.delivered) {
         return reportFailure(`delivery failed: ${result.reason ?? "unknown reason"}`);
       }

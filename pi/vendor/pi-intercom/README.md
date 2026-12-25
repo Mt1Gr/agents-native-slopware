@@ -143,6 +143,8 @@ See auth.ts:142-156.
 
 The reply hint (enabled by default) points to `intercom({ action: "reply", ... })`, so recipients do not need raw sender or `replyTo` IDs. Idle recipients get a new turn immediately; by default busy interactive recipients enter Pi's steering queue at the next safe model boundary without aborting the run. With `busyDelivery: "human-first"`, busy interactive peers wait outside Pi's queues: one FIFO peer is steered per turn when no human message is pending. If the run ends first, the idle flush releases one via the normal `inboundTrigger` policy; remaining peers wait for later turns. Sustained human input can delay peers. A busy non-UI session (such as `pi --print`) answers an `ask` with a canned "cannot respond" reply and refuses any other message, which the sender sees as not delivered. Attachment content is included in the agent-visible body, and messages are rendered inline and stored in Pi session history. A `file` attachment whose `name` is an absolute path is fingerprinted when sent; if a receiver on the same machine finds that file changed or gone, the attachment header says so.
 
+For a new local `send`, set `delivery: "follow-up"` (`--follow-up` in the CLI) to wait until a busy interactive recipient finishes its run instead of steering it. Follow-ups wait in arrival order and can be cancelled or superseded while queued. Steers and live questions need not wait behind them. Idle delivery still follows `inboundTrigger` and `noWake`. Asks, replies (including inferred answers), cross-machine sends and peers without follow-up support reject this option.
+
 A sender can mark a `send` as information only with `noWake: true` (`--no-wake` in the CLI). An idle recipient then gets the message in its transcript without starting a turn, and the model reads it with the recipient's next turn. Busy recipients get it the same way as any other message. Asks and replies, including a `send` that answers a pending ask, always wake the recipient, and `inboundTrigger: "replies"` or `"never"` still applies as configured.
 
 In fullscreen mode, a plain left-click anywhere on an intercom message expands or collapses just that message; click again to undo. Only the display changes, not the message content, what the model sees, or session history. Dragging to select text, clicking links, wheel scrolling, and double- or triple-click word and line selection keep working and do not toggle the message, though the first click of a rapid double-click can. Regular mode leaves mouse input to the terminal.
@@ -414,6 +416,7 @@ The supervisor can reply with plain JSON or a fenced `json` block. If the reply 
 | `message` | string | Message text (for send/ask/reply), or the optional next task for `handover` |
 | `attachments` | array | Optional `file`, `snippet`, or `context` attachments |
 | `replyTo` | string | Optional message ID for threading or replying to an `ask` |
+| `delivery` | `"follow-up"` | New local sends only: wait for the current run to finish instead of steering |
 | `messageId` | string | Optional explicit message ID for send/ask, or required message ID for `cancel` |
 | `supersedes` | string | Optional previous message ID that this send/ask explicitly replaces |
 | `retryOf` | string | Optional previous message ID that this send/ask explicitly retries |
@@ -521,6 +524,8 @@ Pi-intercom publishes live session status automatically. Sessions register as `i
 
 Set `PI_INTERCOM_SCOPE_ID` before starting Pi to opt a session into an opaque broker routing scope. The value is trimmed. Empty values are treated as unscoped. A scoped session can list, address by full ID, name, ID prefix, or cwd, receive presence and session lifecycle events, recover queued mailbox messages, and use extension-channel owner, publish, and state traffic only with sessions that registered the exact same scope. Scoped sessions and unscoped sessions do not cross this boundary. Existing unscoped behavior is unchanged when the variable is not set.
 
+`/intercom-inbox` shows this Pi session's inbox policy. Only the user can change it. `/intercom-inbox replies` rejects unsolicited messages and asks while allowing answers to your asks and one explicit reply per ordinary local send. The recipient can use `intercom({ action: "send", to: "sender-id", replyTo: "message-id", message: "..." })` as shown in the reply hint. `/intercom-inbox open` restores the default. The policy follows the Pi session ID across branches and reloads; new sessions start open. If an older broker cannot enforce a saved restriction, Intercom stays offline. Upgrade and restart the broker, then run `/reload`, or explicitly reopen the inbox.
+
 `/intercom-pool <name>` moves a running session into a named pool, the same routing scope `PI_INTERCOM_SCOPE_ID` sets. The session reconnects in that pool, so it only sees and messages sessions in the same pool. `/intercom-pool default` moves it back to the default pool, and `/intercom-pool` alone shows the current pool, which also appears in the `status` action and the `/intercom` overlay. Subagents launched afterwards join the same pool, and `/reload` keeps it. A new `pi` launch starts in the default pool unless you set the variable. The switch is refused while the session waits for a reply to its own ask. Messages already queued for the session in the old pool stay there.
 
 By default, runtime state and config live under `~/.pi/agent/intercom`. If Pi is launched with `PI_CODING_AGENT_DIR`, pi-intercom uses `$PI_CODING_AGENT_DIR/intercom` instead, including `config.json`, broker PID/lock files, sockets, and launcher state.
@@ -619,6 +624,7 @@ pi-intercom send --to worker --text "build failed — please look at src/api"
 
 # information only: an idle session reads it on its next turn instead of starting one
 pi-intercom send --to worker --text "paused the nightly job, no reply needed" --no-wake
+pi-intercom send --to worker --text "review the latest build when done" --follow-up
 
 # blocking ask: prints the other session's reply and exits
 pi-intercom ask --to planner --text "which API version?" --timeout-ms 180000
@@ -627,7 +633,7 @@ pi-intercom ask --to planner --text "which API version?" --timeout-ms 180000
 pi-intercom list --json
 ```
 
-Flags: `--to <name|session-id>`, `--text`, `--name <session-name>` (roster name, default `pi-intercom-cli`), `--timeout-ms` (ask only, default 120000), `--no-wake` (send to a local session only), `--json`. Exit codes: `0` success, `1` usage/connection/delivery failure, `2` ask timeout. With `--json`, every command prints one object with an `ok` field: `list` returns `{ ok: true, sessions: [...] }`, and failures return `ok: false` with `error` (plus `reason: "timeout"` on timeout).
+Flags: `--to <name|session-id>`, `--text`, `--name <session-name>` (roster name, default `pi-intercom-cli`), `--timeout-ms` (ask only, default 120000), `--no-wake` and `--follow-up` (local sends only), `--json`. Exit codes: `0` success, `1` usage/connection/delivery failure, `2` ask timeout. With `--json`, every command prints one object with an `ok` field: `list` returns `{ ok: true, sessions: [...] }`, and failures return `ok: false` with `error` (plus `reason: "timeout"` on timeout).
 
 ### Cross-machine coordination over ssh
 

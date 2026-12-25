@@ -17,7 +17,8 @@ and summarize the public API. Don't edit files. Compare their findings.”
   no queue. Normally just yield: the extension wakes the idle parent itself.
 - Inspect a running child: `tmux -L pi-tasks attach -t task-<run-id>`.
   Detach with Ctrl-b d. If pi-intercom is loaded in both sessions, use the
-  live childId from status for messaging; task names aren't routing addresses.
+  live childId from status for steering; task names aren't routing addresses.
+  Detached children exit when they finish, so they reject Intercom follow-ups.
 
 ## Terminal status in Herdr Core and Rex
 

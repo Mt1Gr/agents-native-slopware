@@ -30,6 +30,10 @@ Disable `ui-prompt` and `ui-transcript` independently to keep Pi’s native edit
 
 Intercom connects local Pi sessions. Incoming messages can start a model turn by default. If you already installed `npm:pi-intercom`, disable one copy in `pi config` before reloading.
 
+The bundle uses the [local Intercom source](vendor/pi-intercom/README.md). Run `/intercom-inbox replies` to accept only replies, `/intercom-inbox open` to restore the default, or `/intercom-inbox` to check this session. Ordinary sends still steer a busy peer. Use `delivery: "follow-up"` or CLI `--follow-up` to wait until its current run ends.
+
+For quieter sessions, set `"busyDelivery": "human-first"` in `~/.pi/agent/intercom/config.json` to prioritize your input over peer messages. `"inboundTrigger": "replies"` limits automatic turns to peer replies. It leaves inbox admission and native Subagents questions unchanged. For an informational `send`, use `noWake: true` to leave an idle recipient asleep. Busy recipients still follow their delivery settings.
+
 UI Transcript replaces `pi-codemode-compact`. If you installed Compact separately, run `pi remove npm:pi-codemode-compact` before reloading. Enable only one Code Mode preview renderer at a time.
 
 **Reply previews may appear on your lock screen.** Disable Notify to keep them private.

@@ -252,7 +252,11 @@ function createExtensionHarness(sessionName: string | (() => string) = "child-wo
     cwd: repoDir,
     mode: options.mode ?? (options.hasUI ? "tui" : "print"),
     model: { id: "child-model" },
-    sessionManager: { getSessionId: () => typeof options.sessionId === "function" ? options.sessionId() : options.sessionId ?? "session-child-test" },
+    sessionManager: {
+      getSessionId: () => typeof options.sessionId === "function" ? options.sessionId() : options.sessionId ?? "session-child-test",
+      getEntries: () => entries.map(({ type, data }) => ({ type: "custom", customType: type, data })),
+    },
+    hasPendingMessages: () => false,
     isIdle: options.isIdle ?? (() => true),
     hasUI: options.hasUI ?? false,
     abort: options.abort ?? (() => undefined),
@@ -2225,6 +2229,48 @@ test("intercom-id inserts a stable handoff snippet into the editor", { concurren
   }
 });
 
+test("intercom-inbox persists by Pi session and shows the single-reply send hint", { concurrency: false }, async () => {
+  const { default: piIntercomExtension } = await import("./index.ts");
+  const { planner, cleanup } = await setupClients();
+  let sessionId = "inbox-first";
+  const notices: string[] = [];
+  const harness = createExtensionHarness("inbox-worker", {
+    sessionId: () => sessionId, hasUI: true, ui: { notify: (text: string) => notices.push(text) },
+  });
+  try {
+    piIntercomExtension(harness.pi as never);
+    await harness.emitLifecycle("session_start");
+    const command = harness.commands.get("intercom-inbox")!;
+    await command("", harness.ctx);
+    assert.equal(notices.at(-1), "Intercom inbox: open");
+    await command("replies", harness.ctx);
+    assert.equal(notices.at(-1), "Intercom inbox: replies");
+    assert.equal((await planner.send(sessionId, { text: "unsolicited" })).code, "E_INBOX_REPLIES");
+    const tool = harness.tools.find(t => t.name === "intercom")!;
+    const status = () => tool.execute("status", { action: "status" }, new AbortController().signal, undefined, harness.ctx);
+    await harness.emitLifecycle("session_start");
+    await status();
+    assert.equal((await planner.send(sessionId, { text: "still blocked" })).code, "E_INBOX_REPLIES");
+    sessionId = "inbox-fork";
+    await harness.emitLifecycle("session_start");
+    await command("", harness.ctx);
+    assert.equal(notices.at(-1), "Intercom inbox: open");
+    await status();
+    await planner.setInbox("replies");
+    assert.equal((await planner.send(sessionId, { text: "FYI", messageId: "note-id" })).delivered, true);
+    await waitForCondition(() => harness.sentMessages.length === 1, "reply hint");
+    assert.match(harness.sentMessages[0]!.message.content!, /action: "send", to: ".+", replyTo: "note-id"/);
+    const run = () => tool.execute("reply", {
+      action: "send", to: "planner", replyTo: "note-id", message: "Got it",
+    }, new AbortController().signal, undefined, harness.ctx);
+    assert.match((await run()).content[0]!.text, /Message sent/);
+    assert.match((await run()).content[0]!.text, /not delivered|replies-only/i);
+  } finally {
+    await harness.emitLifecycle("session_shutdown");
+    await cleanup();
+  }
+});
+
 test("intercom-pool moves a running session between pools", { concurrency: false }, async () => {
   const { planner, cleanup } = await setupClients();
   const { default: piIntercomExtension } = await import("./index.ts");
@@ -3381,6 +3427,85 @@ test("on Pi 1.2.0 and newer, idle sessions wake through triggerTurn without a wa
     await waitForCondition(() => harness.sentMessages.length === 1, "injected message");
     assert.deepEqual(harness.sentMessages[0]?.options, { triggerTurn: true });
     assert.deepEqual(harness.userMessages, []);
+  } finally {
+    await harness.emitLifecycle("session_shutdown");
+    await cleanup();
+  }
+});
+
+test("agent follow-up respects human-first and skips intermediate turn boundaries", { concurrency: false }, async () => {
+  await withIntercomConfig({ busyDelivery: "human-first" }, async () => {
+    const { default: piIntercomExtension } = await import("./index.ts");
+    const { planner, cleanup } = await setupClients();
+    let idle = false;
+    let humanPending = true;
+    const sender = createExtensionHarness("sender", { sessionId: "follow-sender" });
+    const receiver = createExtensionHarness("receiver", { hasUI: true, isIdle: () => idle });
+    receiver.ctx.hasPendingMessages = () => humanPending;
+    try {
+      for (const harness of [sender, receiver]) {
+        piIntercomExtension(harness.pi as never, "1.2.0");
+        await harness.emitLifecycle("session_start");
+      }
+      const target = await waitForSessionByName(planner, "receiver");
+      await receiver.emitLifecycle("agent_start");
+      const tool = sender.tools.find(t => t.name === "intercom")!;
+      const result = await tool.execute("later", { action: "send", to: target.id, message: "later", delivery: "follow-up" }, new AbortController().signal, undefined, sender.ctx);
+      assert.match(result.content[0]!.text, /Message sent/);
+      assert.equal((await planner.send(target.id, { text: "steer" })).delivered, true);
+      const boundary = () => receiver.emitLifecycle("turn_end", { message: { role: "assistant", stopReason: "stop" } });
+      await boundary();
+      assert.equal(receiver.sentMessages.length, 0);
+      humanPending = false;
+      await boundary();
+      assert.match(receiver.sentMessages[0]!.message.content!, /steer/);
+      await boundary();
+      assert.equal(receiver.sentMessages.length, 1);
+      idle = true;
+      await receiver.emitLifecycle("agent_end");
+      await waitForCondition(() => receiver.sentMessages.length === 2, "follow-up after run");
+      assert.match(receiver.sentMessages[1]!.message.content!, /later/);
+      assert.deepEqual(receiver.sentMessages[1]!.options, { triggerTurn: true });
+    } finally {
+      await receiver.emitLifecycle("session_shutdown");
+      await sender.emitLifecycle("session_shutdown");
+      await cleanup();
+    }
+  });
+});
+
+test("follow-up waits for idle, preserves order and cancellation, and never delays a live ask", { concurrency: false }, async () => {
+  const { default: piIntercomExtension } = await import("./index.ts");
+  const { planner, cleanup } = await setupClients();
+  let idle = false;
+  const harness = createExtensionHarness("follow-worker", { hasUI: true, isIdle: () => idle });
+  try {
+    piIntercomExtension(harness.pi as never, "1.1.0");
+    await harness.emitLifecycle("session_start");
+    const worker = await waitForSessionByName(planner, "follow-worker");
+    await harness.emitLifecycle("agent_start");
+    const receipts: string[] = [];
+    planner.onMessageReceipt((_from, r) => receipts.push(`${r.messageId}:${r.status}`));
+    for (const id of ["cancel", "old", "first", "second"]) {
+      assert.equal((await planner.send(worker.id, {
+        messageId: id, text: id, delivery: "follow-up", noWake: true, supersedes: id === "second" ? "old" : undefined,
+      })).delivered, true);
+    }
+    await planner.cancelMessage("cancel");
+    await planner.send(worker.id, { messageId: "question", text: "Now?", expectsReply: true });
+    await waitForCondition(() => receipts.includes("question:injected"), "ask steered");
+    assert.deepEqual(harness.sentMessages.map(m => m.options?.deliverAs), ["steer"]);
+    const tool = harness.tools.find(t => t.name === "intercom")!;
+    for (const args of [{ action: "ask" }, { action: "send", replyTo: "question" }, { action: "send" }, { action: "send", to: "peer@host" }]) {
+      const result = await tool.execute("bad", { to: "planner", message: "later", delivery: "follow-up", ...args }, new AbortController().signal, undefined, harness.ctx);
+      assert.equal(result.details?.error, true);
+    }
+    idle = true;
+    await harness.emitLifecycle("agent_end");
+    await waitForCondition(() => receipts.includes("second:injected"), "follow-ups injected");
+    assert.deepEqual(harness.sentMessages.map(m => (m.message.details as { message: Message }).message.id), ["question", "first", "second"]);
+    assert.deepEqual(harness.userMessages, []);
+    for (const expected of ["cancel:cancelled", "old:superseded", "first:queued", "second:queued"]) assert.ok(receipts.includes(expected), expected);
   } finally {
     await harness.emitLifecycle("session_shutdown");
     await cleanup();

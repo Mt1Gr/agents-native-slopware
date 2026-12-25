@@ -12,7 +12,7 @@ import {
   type CliClient,
 } from "./cli.ts";
 import { parseCrossMachineTarget } from "./cross-machine-discovery.ts";
-import type { CrossMachineProvenance, Message, SessionInfo, SessionRegistration } from "./types.ts";
+import type { Message, SessionInfo, SessionRegistration } from "./types.ts";
 
 class MemorySink {
   chunks: string[] = [];
@@ -36,7 +36,7 @@ interface FakeClientOptions {
 
 class FakeClient implements CliClient {
   registrations: SessionRegistration[] = [];
-  sends: Array<{ to: string; text: string; expectsReply?: boolean; noWake?: boolean; crossMachine?: CrossMachineProvenance }> = [];
+  sends: Array<{ to: string } & Parameters<CliClient["send"]>[1]> = [];
   disconnected = false;
   private readonly options: FakeClientOptions;
   private listeners: Array<(from: SessionInfo, message: Message) => void> = [];
@@ -55,8 +55,8 @@ class FakeClient implements CliClient {
     return this.options.sessions ?? [];
   }
 
-  async send(to: string, options: { text: string; expectsReply?: boolean; noWake?: boolean; crossMachine?: CrossMachineProvenance }): Promise<{ id: string; delivered: boolean; reason?: string }> {
-    this.sends.push({ to, text: options.text, expectsReply: options.expectsReply, ...(options.noWake ? { noWake: true } : {}), ...(options.crossMachine ? { crossMachine: options.crossMachine } : {}) });
+  async send(to: string, options: Parameters<CliClient["send"]>[1]): Promise<{ id: string; delivered: boolean; reason?: string }> {
+    this.sends.push({ to, expectsReply: options.expectsReply, ...options });
     if (this.options.sendError) {
       throw this.options.sendError;
     }
@@ -211,6 +211,17 @@ test("runCli send --no-wake marks only a local send as no-wake", async () => {
     assert.match(err.text(), /--no-wake is (only valid for send|not supported for cross-machine send)/);
   }
   assert.equal(client.sends.length, 1);
+});
+
+test("--follow-up combines with --no-wake only for local sends", async () => {
+  const client = new FakeClient();
+  const deps = { client, out: new MemorySink(), err: new MemorySink() };
+  for (const args of [["ask", "--to", "worker"], ["send", "--to", "worker@laptop"], ["list"]]) {
+    assert.equal(await runCli([...args, "--text", "later", "--follow-up"], deps), 1);
+  }
+  assert.equal(client.registrations.length, 0);
+  assert.equal(await runCli(["send", "--to", "worker", "--text", "later", "--follow-up", "--no-wake"], deps), 0);
+  assert.deepEqual(client.sends, [{ to: "worker", text: "later", expectsReply: undefined, delivery: "follow-up", noWake: true }]);
 });
 
 test("runCli send exits 1 on delivery failure", async () => {

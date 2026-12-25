@@ -1,4 +1,6 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { appendFileSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { fuzzyFilter } from "@earendil-works/pi-tui";
 
 const command = /^\s*[!/]/;
@@ -23,6 +25,25 @@ function maskCode(text: string) {
 }
 
 export default function skillPicker(pi: ExtensionAPI) {
+  const history = join(getAgentDir(), "skill-picker.log");
+  function readCounts() {
+    const counts = new Map<string, number>();
+    try {
+      for (const name of readFileSync(history, "utf8").split("\n")) {
+        if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+      }
+    } catch { /* Missing history starts alphabetically. */ }
+    return counts;
+  }
+
+  function recordPick(name: string) {
+    // One append per selection so parallel Pi sessions can't overwrite each other's picks.
+    if (/[\r\n]/.test(name)) return;
+    try {
+      appendFileSync(history, `${name}\n`, { mode: 0o600 });
+    } catch { /* A read-only profile must not prevent completion. */ }
+  }
+
   // Other extensions can contribute skills after session_start.
   const skills = () => new Map(pi.getCommands()
     .filter(item => item.source === "skill")
@@ -31,8 +52,12 @@ export default function skillPicker(pi: ExtensionAPI) {
   function suggestSkills(prefix: string) {
     const available = skills();
     const names = [...available.keys()].sort();
+    if (prefix === "$") {
+      const counts = readCounts();
+      names.sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0));
+    }
     const items = fuzzyFilter(names, prefix.slice(1), name => name).map(name => ({
-      label: `$${name}`, value: `$${name} `, description: available.get(name),
+      skillName: name, label: `$${name}`, value: `$${name} `, description: available.get(name),
     }));
     return items.length ? { prefix, items } : null;
   }
@@ -43,7 +68,11 @@ export default function skillPicker(pi: ExtensionAPI) {
     ctx.ui.addAutocompleteProvider(current => ({
       triggerCharacters: [...(current.triggerCharacters ?? []), "$"],
       shouldTriggerFileCompletion: current.shouldTriggerFileCompletion?.bind(current),
-      applyCompletion: current.applyCompletion.bind(current),
+      applyCompletion(lines, row, col, item, prefix) {
+        const result = current.applyCompletion(lines, row, col, item, prefix);
+        if ("skillName" in item && typeof item.skillName === "string") recordPick(item.skillName);
+        return result;
+      },
       async getSuggestions(lines, row, col, options) {
         const line = lines[row].slice(0, col);
         if (line.includes("$") && !command.test(lines.join("\n"))) {

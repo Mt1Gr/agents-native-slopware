@@ -170,6 +170,8 @@ To control only the reply previews, use `PI_NOTIFY=always pi` to keep them along
 
 ## Skills
 
+Type `$` to see your most frequently picked skills first, with ties in alphabetical order. Use ↑ and ↓ to browse, or type more to switch to Pi’s fuzzy search. Accepting a suggestion with Tab, Enter or a click counts, even if you never send the prompt. Browsing, pressing Esc, and typing a name yourself don’t count. Pi saves one skill name per pick in `skill-picker.log` in your Pi agent directory (normally `~/.pi/agent`), across projects and sessions.
+
 In Pi’s interactive editor, type `$gh` and press Tab or Enter to insert `$github`. Try `$github check CI` or `check CI with $github`. Use one distinct skill per prompt. To write a literal name, escape it (`\$github`) or put it in backticks.
 
 Pi still chooses skills from ordinary requests. You can also type `/skill:github` in full, even with Skill Picker disabled.

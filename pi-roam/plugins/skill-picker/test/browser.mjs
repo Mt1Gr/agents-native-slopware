@@ -1,0 +1,81 @@
+// CHROMIUM_BIN=/usr/bin/chromium node --import @earendil-works/pi-roam/v1/testing/register plugins/skill-picker/test/browser.mjs
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import { Things } from "@earendil-works/pi-roam/v1/server";
+import { openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+
+const page = await openPage(
+  {
+    plugins: [join(import.meta.dirname, ".."), TEST_MODEL_PROVIDER],
+    as: owner,
+    viewport: { width: 1120, height: 760, phone: false },
+  },
+  ctx,
+);
+const { browser, server } = page;
+try {
+  const workspace = await server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
+  await testModelProvider(server, { workspace, by: page.as, script: ["ok"] }, ctx);
+  const batch = Array.from({ length: 20 }, (_, i) => `check-${i}`);
+  for (const name of [...batch, "write-tests", "project-only"]) {
+    const dir = join(
+      server.home,
+      name === "project-only" ? "workshop/.pi/skills" : ".config/pi/skills",
+      name,
+    );
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: Run ${name}\n---\nTest.`);
+  }
+  await page.open("/");
+  await browser.wait(`document.body.innerText.includes("Coding")`);
+  await browser.click("button:not([aria-label])");
+  const rows = `Array.from(document.querySelectorAll('[role=option]'), row => row.innerText.split('\\n')[0])`;
+  const type = (text) => browser.call("Input.insertText", { text });
+  await browser.type("[data-message]", "$");
+  await browser.wait(`${rows}.length >= 6`);
+  assert.ok(!(await browser.evaluate(rows)).includes("write-tests"));
+  await type("wrtst");
+  await browser.wait(`${rows}[0] === 'write-tests'`);
+  await browser.enter();
+  await browser.wait(`document.querySelector('[data-message]').textContent.includes('@write-tests')`);
+  await type("$");
+  await browser.wait(`${rows}[0] === 'write-tests'`);
+  await browser.enter();
+  await type("$check-1");
+  await browser.wait(`${rows}[0] === 'check-1'`);
+  await browser.enter();
+  await type("$");
+  await browser.wait(`${rows}.length === 21`);
+  assert.deepEqual((await browser.evaluate(rows)).slice(0, 3), ["write-tests", "check-1", "check-0"]);
+  await browser.escape();
+  await browser.wait(`${rows}.length === 0`);
+  await type(" $(@");
+  await browser.wait(
+    `!document.querySelector('[data-message]') || !!document.querySelector('[data-suggestion]')`,
+  );
+  assert.ok(await browser.evaluate(`!!document.querySelector('[data-message]')`), browser.errors.join("\n"));
+  await browser.escape();
+  await type(" @foo $project-only");
+  await browser.wait(`document.body.innerText.includes('No matching skills')`);
+  await browser.escape();
+  await browser.click("[data-coding-start-places] button");
+  for (const label of ["Choose a folder", "Browse", "~/workshop"]) {
+    await browser.wait(
+      `Array.from(document.querySelectorAll('[role=option]')).some(row => row.innerText.includes('${label}'))`,
+    );
+    await browser.evaluate(
+      `Array.from(document.querySelectorAll('[role=option]')).find(row => row.innerText.includes('${label}')).click()`,
+    );
+  }
+  await browser.wait(`!!document.querySelector('[data-coding-start-reset]')`);
+  await browser.type("[data-message]", " $project-only");
+  await browser.wait(`${rows}[0] === 'project-only'`);
+  await browser.click("[data-composer-send]");
+  await browser.wait(`document.body.innerText.includes('@project-only')`);
+  assert.deepEqual(browser.errors, []);
+  assert.deepEqual(server.errors, []);
+} finally {
+  await page.close(ctx);
+}

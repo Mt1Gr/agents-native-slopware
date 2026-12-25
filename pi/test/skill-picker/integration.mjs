@@ -19,6 +19,33 @@ async function picker(t, ...extensions) {
   return { pi, pane, keys, request };
 }
 
+test("bare $ ranks accepted picks across sessions without changing fuzzy order", async t => {
+  const { pi, pane, keys } = await picker(t);
+  keys("$");
+  await until("alphabetical menu", () => pane().includes("→ $browsing-web"));
+  keys("Down");
+  await until("browse commit", () => pane().includes("→ $commit"));
+  keys("Escape");
+  await until("cancel", () => !pane().includes("$commit"));
+  keys("gr");
+  await until("filtered pick", () => pane().includes("→ $grilling"));
+  keys("Tab", "C-u", "$");
+  await until("only the accepted pick moved", () => /→ \$grilling.*\$browsing-web.*\$commit/s.test(pane()));
+  keys("g");
+  await until("native fuzzy order", () => /→ \$github.*\$grilling/s.test(pane()));
+  keys("Enter", "C-u", "$");
+  await until("alphabetical tie", () => /→ \$github.*\$grilling.*\$browsing-web/s.test(pane()));
+  keys("Down");
+  await until("second grilling pick", () => pane().includes("→ $grilling"));
+  keys("Enter");
+  await until("inserted without sending", () => pane().includes("$grilling") && !pane().includes("$github"));
+
+  pi.tm("parent", "new-window", "-c", pi.dir, "pi", "--no-session", "--model", "fixture/fake");
+  await until("new Pi process", () => pane().includes("fixture") || pane().includes("fake"));
+  keys("$");
+  await until("saved frequency order", () => /→ \$grilling.*\$github.*\$browsing-web.*\$commit/s.test(pane()));
+});
+
 test("slash suggestions keep extension commands even under the skill: prefix", async t => {
   const { pane, keys } = await picker(t, resolve(import.meta.dirname, "command.ts"));
   keys("/skill:");

@@ -2,6 +2,36 @@
 
 Shared skills for coding agents and agent-specific extensions.
 
+## Install
+
+Choose one command. All three require Node.js 22.19+, npm, and Git.
+
+### Pi TUI
+
+All 16 extensions, both prompts, the Pi Intercom skill, and the eight shared skills for Pi 1.10+.
+
+```sh
+pi install git:github.com/Mt1Gr/agents-native-slopware
+```
+
+### Pi Roam
+
+The [sidebar updater](pi-roam/plugins/slopware-updater/README.md), `pi-roam-config`, and the eight shared skills. Run either Roam command on the server host with the default Pi Roam instance running, `pi-roam` installed, and `curl` available.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Mt1Gr/agents-native-slopware/main/pi-roam/install.sh | sh -s roam
+```
+
+### Everything
+
+Both bundles above, plus the shared skills in `~/.agents/skills/` for other coding agents.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Mt1Gr/agents-native-slopware/main/pi-roam/install.sh | sh -s all
+```
+
+In [Pi TUI](pi/README.md), run `/reload` in open sessions. Use `pi config` to disable extensions such as Notify, which can show reply previews on your lock screen. In [Pi Roam](pi-roam/README.md), enable **Home folder skills** if disabled. Daily fetching and shortcut changes are opt-in.
+
 ## Shared skills
 
 These skills work across coding harnesses that support `SKILL.md` and shell commands. None requires Pi. **Review also requires a subagent that starts with fresh context.**
@@ -23,23 +53,6 @@ cp -R skills/* ~/.agents/skills/
 ```
 
 Keep `mise` and `uv` side by side so their cross-references resolve. The Pi bundle already includes all shared skills.
-
-## Supported agents
-
-| Agent | What's included |
-| --- | --- |
-| [Pi](pi/README.md) | [Sixteen extensions](pi/README.md#extensions), [two prompt templates](pi/README.md#prompt-templates), the eight shared skills, and the [Pi Intercom skill](pi/README.md#skills). |
-| [Pi Roam](pi-roam/README.md) | The [shared and configuration skills](pi-roam/README.md#install-the-shared-and-roam-skills), optional [sidebar updater](pi-roam/plugins/slopware-updater/README.md), and [configuration recipes](pi-roam/config/). |
-
-## Install the Pi bundle
-
-For Pi 1.10+ with Node.js 22.19+ and Git:
-
-```sh
-pi install git:github.com/Mt1Gr/agents-native-slopware
-```
-
-Pi enables the entire bundle by default. Notify uses [terminal status in Herdr Core and Rex](pi/README.md#terminal-status-and-notifications) and sends desktop notifications with reply previews elsewhere. Use `pi config` to choose what loads, then `/reload` in an open Pi session. See the [Pi guide](pi/README.md) for prerequisites, [single-extension setup](pi/README.md#enable-just-one-extension), and updates.
 
 ## Development
 

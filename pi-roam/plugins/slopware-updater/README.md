@@ -6,6 +6,8 @@ The check reads local Git refs on page load, on return, and every minute while v
 
 ## Local installation
 
-Install the skill first. From this plugin directory, copy `*.ts`, `*.tsx`, `*.json` and `README.md` to a new `mtgr.slopware-updater/` folder in the Pi-specific plugins root reported by `pi-roam paths`. Review pending changes before choosing **Apply** in Plugins, since it loads all pending plugin edits. The updater itself stays separate from the checkout it updates; replacing its code requires a separate review and Apply.
+The [Roam bundle](../../README.md#install-the-roam-bundle) installs the updater automatically. Its code stays separate from the checkout it updates. Review changes before replacing the installed copy and choosing **Apply** in Plugins, since that loads all pending plugin edits.
+
+For a manual install instead, install the skills first. From this plugin directory, copy `*.ts`, `*.tsx`, `*.json` and `README.md` to a new `mtgr.slopware-updater/` folder in the Pi-specific plugins root reported by `pi-roam paths`. Review pending changes and choose **Apply** in Plugins.
 
 For an offline check, run `node --test test/checkout.test.mjs` with Node.js 24+ and Git. The test only changes a temporary repository.

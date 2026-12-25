@@ -34,7 +34,6 @@
     "typebox": "*"
   },
   "dependencies": {
-    "@earendil-works/pi-claude-code": "https://codeload.github.com/earendil-works/pi-claude-code/tar.gz/d5b5e04c314d3452d357174d16d10dda34daa2d2",
     "pi-intercom": "0.19.0"
   }
 }

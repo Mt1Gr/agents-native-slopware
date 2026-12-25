@@ -65,6 +65,8 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
     env: {
       ...process.env,
       PI_CODING_AGENT_DIR: agentDir,
+      npm_config_allow_remote: "none",
+      npm_config_allow_git: "none",
       GIT_CONFIG_COUNT: "1",
       GIT_CONFIG_KEY_0: `url.${repo}.insteadOf`,
       GIT_CONFIG_VALUE_0: `https://${source}`,

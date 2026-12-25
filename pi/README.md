@@ -110,7 +110,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 
 Ask Pi to “compare checkout errors by week across `logs/*.jsonl.gz`, counting each request once.” The bundle installs the native engine even if you disable this extension (about 95 MB on Linux x64). It loads on the first `duckdb` call. Local CSV, JSONL, gzip and Parquet queries work offline without a DuckDB CLI. Keep npm optional dependencies enabled. We tested Linux x64 with Node and standalone Pi.
 
-**Treat `duckdb` like Bash.** It requires Bash enabled and runs inside Pi with Pi’s filesystem, network and credential access. It can write files, attach databases, load extensions and access S3. Bash-specific wrappers and approval hooks do not intercept SQL. Apply any tool policy to `duckdb` separately or disable it. Remote access can require network downloads and credentials. Use credential providers instead of putting secrets into SQL or the transcript.
+**Treat `duckdb` like Bash.** It requires Bash enabled. Pi starts a Node.js worker in the project directory with Pi’s filesystem, network and credential access. It can write files, attach databases, load extensions and access S3. Bash-specific wrappers and approval hooks do not intercept SQL. Apply any tool policy to `duckdb` separately or disable it. Remote access can require network downloads and credentials. Use credential providers instead of putting secrets into SQL or the transcript.
 
 Pass one SQL statement per call. For example, in Codemode:
 
@@ -122,6 +122,8 @@ return await tools.duckdb({ query: `
 ```
 
 The tool returns ordered `columns` (name and type), positional `rows` and `truncated`. BIGINT counts and DECIMAL values are strings. Results stop at 100 rows (`maxRows` up to 1,000) or 32 KiB. If `truncated` is true, narrow or aggregate the query. The default deadline is 60 seconds (`timeoutMs` overrides it). Queries run one at a time with four threads, a 1 GB DuckDB memory budget and up to 4 GB of temporary spill space by default.
+
+The deadline includes time waiting for other queries. Cancelled or expired calls still in the queue never run. Pi asks DuckDB to interrupt active work first. If a query stays stuck for another 150 ms, Pi stops the worker and reports the loss of temporary tables. Check for partial writes before retrying. If an interrupted transaction remains open, run `ROLLBACK`.
 
 Use `CREATE TEMP TABLE` to reuse a snapshot across calls. Reloading, switching sessions or quitting closes the in-memory database. Explicit exports and committed changes to attached files survive.
 

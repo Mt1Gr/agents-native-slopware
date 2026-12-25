@@ -9,7 +9,7 @@ const ordered = [...new Set([...first.filter(name => suites.includes(name)), ...
 
 // These tests don't launch the selected Pi CLI.
 const nodeOnly = new Set([
-  "browser/startup", "ci/selection", "releases/webhook", "schedule/crash", "schedule/setup",
+  "browser/startup", "ci/selection", "duckdb/session", "releases/webhook", "schedule/crash", "schedule/setup",
   "side/agent", "subagents/supervision", "ui-transcript/rules",
 ]);
 

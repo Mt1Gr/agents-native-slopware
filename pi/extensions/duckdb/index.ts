@@ -1,108 +1,95 @@
-import { mkdtemp, rm } from "node:fs/promises"
+import { fork } from "node:child_process"
+import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
-import type { DuckDBConnection, DuckDBResult, Json } from "@duckdb/node-api"
+import { basename, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import type { Json } from "@duckdb/node-api"
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { Type } from "typebox"
 
-const maxBytes = 32 * 1024
 const parameters = Type.Object({
   query: Type.String({ minLength: 1, description: "One DuckDB SQL statement." }),
   maxRows: Type.Optional(Type.Integer({ minimum: 1, maximum: 1000, description: "Default 100. Results also stop at 32 KiB." })),
-  timeoutMs: Type.Optional(Type.Integer({ minimum: 1, maximum: 2147483647, description: "Query deadline in milliseconds, default 60000." })),
+  timeoutMs: Type.Optional(Type.Integer({ minimum: 1, maximum: 2147483647, description: "Deadline including queue time in milliseconds, default 60000." })),
 })
 const outputSchema = Type.Object({
   columns: Type.Array(Type.Object({ name: Type.String(), type: Type.String() })),
   rows: Type.Array(Type.Array(Type.Unknown())),
   truncated: Type.Boolean(),
 })
+type Result = { columns: { name: string; type: string }[]; rows: Json[][]; truncated: boolean } | { error: string }
 
-async function readRows(result: DuckDBResult, limit: number, signal: AbortSignal) {
-  const { JsonDuckDBValueConverter } = await import("@duckdb/node-api")
-  const columns = result.columnNames().map((name, i) => ({ name, type: result.columnType(i).toString() }))
-  const rows: Json[][] = []
-  const data = { columns, rows, truncated: false }
-  let bytes = Buffer.byteLength(JSON.stringify(data))
-  if (bytes > maxBytes) throw new Error("Column metadata exceeds 32 KiB. Select fewer columns or use shorter aliases.")
-  for (;;) {
-    signal.throwIfAborted()
-    const chunk = await result.fetchChunk()
-    if (!chunk || !chunk.rowCount) return data
-    for (let i = 0; i < chunk.rowCount; i++) {
-      if (rows.length === limit) return { ...data, truncated: true }
-      const row = chunk.convertRowValues(i, JsonDuckDBValueConverter)
-      bytes += Buffer.byteLength(JSON.stringify(row)) + (rows.length ? 1 : 0)
-      if (bytes > maxBytes) return { ...data, truncated: true }
-      rows.push(row)
-    }
-  }
-}
-
-async function run(connection: DuckDBConnection, sql: string, limit: number, signal: AbortSignal) {
-  const interrupt = () => connection.interrupt()
-  signal.throwIfAborted()
-  signal.addEventListener("abort", interrupt, { once: true })
-  try {
-    const statements = await connection.extractStatements(sql)
-    if (statements.count !== 1) throw new Error("Run one SQL statement per duckdb call.")
-    signal.throwIfAborted()
-    const statement = await statements.prepare(0)
-    try {
-      signal.throwIfAborted()
-      const result = await statement.stream()
-      try {
-        return await readRows(result, limit, signal)
-      } finally {
-        // A partially consumed stream blocks all subsequent statements in DuckDB 2.
-        result.closeSync()
-      }
-    } finally {
-      statement.destroySync()
-    }
-  } finally {
-    signal.removeEventListener("abort", interrupt)
-  }
-}
-
-async function open(cwd: string) {
-  const { DuckDBInstance } = await import("@duckdb/node-api").catch(error => {
-    throw new Error(`DuckDB binding unavailable on ${process.platform}/${process.arch}. Reinstall the Pi bundle with npm optional dependencies enabled. ${error.message}`)
+// DuckDB resolves writes and some reads against the process cwd, not file_search_path.
+function open(cwd: string) {
+  const dir = mkdtempSync(join(tmpdir(), "pi-duckdb-"))
+  const execPath = /^node(?:\.exe)?$/i.test(basename(process.execPath)) ? process.execPath : "node"
+  const child = fork(fileURLToPath(new URL("./worker.mjs", import.meta.url)), [dir], {
+    cwd, execPath, execArgv: [], serialization: "json", stdio: ["ignore", "ignore", "ignore", "ipc"],
   })
-  const dir = await mkdtemp(join(tmpdir(), "pi-duckdb-"))
-  try {
-    const db = await DuckDBInstance.create(":memory:", {
-      file_search_path: cwd, temp_directory: dir, max_temp_directory_size: "4GB", memory_limit: "1GB", threads: "4",
-    })
-    try {
-      return { connection: await db.connect(), dir }
-    } catch (error) {
-      db.closeSync()
-      throw error
+  // Standalone Pi's IPC channel has no unref method.
+  child.channel?.unref?.()
+  let rejectQuery: ((error: Error) => void) | undefined
+  const closed = new Promise<void>(resolve => {
+    function finish() {
+      rejectQuery?.(new Error("DuckDB worker exited. Temporary tables were lost."))
+      resolve()
     }
-  } catch (error) {
-    await rm(dir, { recursive: true, force: true })
-    throw error
+    child.once("exit", finish)
+    child.on("error", error => {
+      rejectQuery?.(new Error(`Cannot run DuckDB worker. Check Node.js on PATH and the project directory. ${error.message}`))
+      if (!child.pid) finish()
+    })
+  }).then(() => rmSync(dir, { recursive: true, force: true }))
+
+  async function run(query: string, maxRows: number, expires: number, signal: AbortSignal) {
+    child.ref()
+    let kill: ReturnType<typeof setTimeout> | undefined
+    const interrupt = () => {
+      if (child.connected) child.send({ interrupt: true })
+      // Native network calls may ignore DuckDB's cooperative interrupt.
+      kill = setTimeout(() => child.kill("SIGKILL"), 150)
+    }
+    signal.addEventListener("abort", interrupt, { once: true })
+    try {
+      const result = await new Promise<Result>((resolve, reject) => {
+        rejectQuery = reject
+        child.once("message", resolve)
+        child.send({ query, maxRows, expires })
+      })
+      signal.throwIfAborted()
+      return result
+    } catch (error) {
+      if (signal.aborted && child.killed) throw new Error(`${signal.reason.message ?? signal.reason} DuckDB had to restart. Temporary tables were lost.`)
+      throw error
+    } finally {
+      rejectQuery = undefined
+      clearTimeout(kill)
+      signal.removeEventListener("abort", interrupt)
+      // SDK hosts can dispose a session without emitting session_shutdown.
+      child.unref()
+    }
   }
+
+  async function close() {
+    if (child.connected) child.disconnect()
+    const timer = setTimeout(() => child.kill("SIGKILL"), 1000)
+    await closed
+    clearTimeout(timer)
+  }
+  return { child, run, close }
 }
 
 export default function duckdb(pi: ExtensionAPI) {
-  let session: Awaited<ReturnType<typeof open>> | undefined
+  let session: ReturnType<typeof open> | undefined
   let shutdown = new AbortController()
   let pending = Promise.resolve()
 
   pi.on("session_shutdown", async () => {
     shutdown.abort()
     await pending
-    shutdown = new AbortController()
-    if (!session) return
-    const { connection, dir } = session
+    await session?.close()
     session = undefined
-    try {
-      connection.closeSync()
-      connection.instance.closeSync()
-    } finally {
-      await rm(dir, { recursive: true, force: true })
-    }
+    shutdown = new AbortController()
   })
 
   pi.registerTool({
@@ -113,32 +100,33 @@ export default function duckdb(pi: ExtensionAPI) {
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     executionMode: "sequential",
     async execute(_id, { query, maxRows = 100, timeoutMs = 60000 }, signal, _update, ctx) {
-      // Codemode can issue concurrent calls even when model tool calls are sequential.
-      const stop = shutdown.signal
-      const task = pending.then(async () => {
-        if (!pi.getActiveTools().includes("bash")) throw new Error("DuckDB requires Bash to be enabled.")
-        stop.throwIfAborted()
-        signal?.throwIfAborted()
-        session ??= await open(ctx.cwd)
-        const deadline = new AbortController()
-        const timer = setTimeout(() => deadline.abort(new Error(`DuckDB query timed out after ${timeoutMs} ms.`)), timeoutMs)
-        const abort = AbortSignal.any([stop, deadline.signal, ...(signal ? [signal] : [])])
-        try {
-          return await run(session.connection, query, maxRows, abort)
-        } catch (error) {
-          abort.throwIfAborted()
-          throw error
-        } finally {
-          clearTimeout(timer)
-        }
-      })
-      pending = task.then(() => {}, () => {})
+      const expires = Date.now() + timeoutMs
+      const deadline = new AbortController()
+      const timeout = new Error(`DuckDB query timed out after ${timeoutMs} ms.`)
+      const timer = setTimeout(() => deadline.abort(timeout), timeoutMs)
+      const abort = AbortSignal.any([shutdown.signal, deadline.signal, ...(signal ? [signal] : [])])
       try {
-        const data = await task
+        // A cancelled waiter must settle immediately without releasing the active query's slot.
+        abort.throwIfAborted()
+        const data = await new Promise<Result>((resolve, reject) => {
+          const cancel = () => reject(abort.reason)
+          abort.addEventListener("abort", cancel, { once: true })
+          pending = pending.then(() => {
+            abort.removeEventListener("abort", cancel)
+            abort.throwIfAborted()
+            if (Date.now() >= expires) throw timeout
+            if (!pi.getActiveTools().includes("bash")) throw new Error("DuckDB requires Bash to be enabled.")
+            if (!session?.child.connected) session = open(ctx.cwd)
+            return session.run(query, maxRows, expires, abort)
+          }).then(resolve, reject)
+        })
+        if ("error" in data) throw new Error(data.error)
         return { content: [{ type: "text", text: JSON.stringify(data) }], structuredContent: data, details: {} }
       } catch (error) {
         const message = (error instanceof Error ? error.message : String(error)).slice(0, 2000)
         return { isError: true, content: [{ type: "text", text: message }], structuredContent: { error: message }, details: {} }
+      } finally {
+        clearTimeout(timer)
       }
     },
   })

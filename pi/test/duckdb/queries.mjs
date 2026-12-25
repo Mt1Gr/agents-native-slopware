@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { sandbox, until } from "../subagents/support/pi.mjs";
@@ -30,6 +31,10 @@ test("DuckDB preserves exact values, bounds streamed results and recovers after 
   await sql("attach 'analytics.db' as analytics");
   await sql("create table analytics.events as select 42 as n");
   await sql("copy analytics.events to 'events.parquet' (format parquet)");
+  assert.deepEqual((await sql("from 'events.parquet'")).rows, [[42]]);
+  // A FIFO with no writer stalls native I/O like a hanging remote read, without httpfs or network access.
+  execFileSync("mkfifo", ["stalled.csv"], { cwd: pi.dir });
+  await sql("from read_csv('stalled.csv')", { timeoutMs: 300 }, /timed out.*Temporary tables were lost/);
   assert.deepEqual((await sql("from 'events.parquet'")).rows, [[42]]);
   await sql("create temp table snapshot as select 3 as n");
   next.say("Ready for reload");

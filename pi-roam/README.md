@@ -26,6 +26,12 @@ The [Everything command](../README.md#everything) also installs Pi TUI and links
 
 To remove the updater, run `pi-roam plugin remove ~/.local/share/mtgr.slopware-updater`. This leaves the copied folder and the skills in place.
 
+## Rename a session in chat
+
+Roam agents with Rename permission can rename the current session using `pi__things__workspace__rename` with just `name`. Check the session title itself: some models confirm a rename without calling the tool. If that happens, give the agent the exact call, replacing the example title:
+
+> Rename this session using Code Mode: `return await tools.pi__things__workspace__rename({name: "Release checks: Pi + Roam"});`
+
 ## Development
 
 Follow the [repository mise setup](../README.md#development). For Roam alone, use `mise run setup:roam` instead of `mise run setup`. Skip `install.sh` when developing: it installs skills from GitHub's `main`, not your working tree.

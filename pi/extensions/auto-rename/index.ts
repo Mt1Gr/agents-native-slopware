@@ -1,5 +1,6 @@
 import { contentText } from "@earendil-works/pi-ai";
 import { convertToLlm, serializeConversation, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 
 export default function autoRename(pi: ExtensionAPI) {
   let pending: AbortController | undefined;
@@ -35,6 +36,19 @@ export default function autoRename(pi: ExtensionAPI) {
     if (event.messageType !== "user" || !ctx.hasUI || !ctx.sessionManager.getSessionFile() || pi.getSessionName()) return;
     if (ctx.sessionManager.getBranch().some(entry => entry.type === "message" && entry.message.role === "user")) return;
     void rename(ctx, event.prompt, false);
+  });
+  pi.registerTool({
+    name: "rename_session",
+    label: "Rename session",
+    description: "Rename the current session only when the user asks to rename this chat, thread, or session. Use their exact title if supplied. Otherwise summarize the updated scope in their language, including the projects and tasks they just added.",
+    parameters: Type.Object({ name: Type.String({ description: "Single-line title in plain words, with spaces" }) }),
+    async execute(_id, { name }) {
+      const title = name.trim();
+      if (!title || /\p{Cc}/u.test(title)) throw new Error("Provide a nonempty, single-line session title.");
+      pending?.abort();
+      pi.setSessionName(title);
+      return { content: [{ type: "text", text: `Session named: ${title}` }], details: { name: title } };
+    },
   });
   pi.registerCommand("auto-rename", {
     description: "Generate a new name from the current conversation",

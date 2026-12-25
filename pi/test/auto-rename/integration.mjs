@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { globSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { sandbox, until } from "../subagents/support/pi.mjs";
@@ -32,5 +33,16 @@ test("Pi names the session before the first reply and /auto-rename uses the conv
   assert.match(updated.input, /Tests added/);
   updated.say("Login regression tests");
   await until("explicit rename", () => pane().includes("Session named: Login regression tests"));
+
+  send("We now cover logout too. Rename the thread accordingly.");
+  const request = await pi.input("Rename the thread accordingly");
+  const name = "Login and logout regression tests";
+  request.call("rename_session", { name });
+  const result = await pi.tool();
+  assert.ok(result.input.includes(name));
+  const [file] = globSync(`${pi.dir}/sessions/**/*.jsonl`);
+  const entries = readFileSync(file, "utf8").trim().split("\n").map(line => JSON.parse(line));
+  assert.equal(entries.findLast(entry => entry.type === "session_info")?.name, name);
+  result.say("Renamed.");
   assert.equal(pi.queue.length, 0);
 });

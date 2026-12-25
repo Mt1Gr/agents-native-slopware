@@ -89,7 +89,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 
 | Extension | What it does |
 | --- | --- |
-| Auto Rename | Name a saved interactive session from the first prompt while Pi works. Existing names stay put. Run `/auto-rename` to replace the name using the current conversation. Each title uses one extra request to the selected model. |
+| Auto Rename | Pi names a saved interactive session from the first prompt. Ask “rename this thread accordingly” or give an exact title. The agent uses `rename_session` to replace the current name directly. First-prompt naming and `/auto-rename` each use one extra model request. |
 | UI Transcript | Successful tool calls between messages share one `▸` summary, including edits and writes. In fullscreen, click `▸` to list the calls in order, then click a call to inspect its output. Click `▾` to fold the block again. Failures, warnings, approvals and Intercom messages stay separate. Repeated plain-text messages, rendered session entries and self-framed tools group separately by type. Each Code Mode script expands as one call and shows only output the script emitted or returned. Ctrl+O toggles all output and Ctrl+T shows or hides reasoning. Disable and `/reload` to return to Pi’s normal view. |
 | [Subagents](docs/subagents/README.md) | Run up to four agents that share your files and permissions. Use `/tasks` to inspect, steer, or resume them. |
 | [Side chat](#side-chat) | Ask a quick question with `/side` while main keeps working. Append answers to main or continue in a separate Pi session. |

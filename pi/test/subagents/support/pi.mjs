@@ -71,8 +71,8 @@ export async function sandbox(t, options = {}) {
       },
       stream(content) { chunk({role:"assistant",content}); },
       say(content) { reply({role:"assistant",content},"stop"); },
-      fail() {
-        res.writeHead(400,{"Content-Type":"application/json"});
+      fail(status = 400) {
+        res.writeHead(status,{"Content-Type":"application/json"});
         res.end(JSON.stringify({error:{message:"fixture refused request",type:"invalid_request_error"}}));
       },
       call(name,args) {
@@ -113,6 +113,7 @@ export async function sandbox(t, options = {}) {
     retry:{enabled:false},extensions:options.extensions ?? [], ...options.settings
   }));
   if (options.keybindings) writeFileSync(join(dir,"keybindings.json"),JSON.stringify(options.keybindings));
+  options.setup?.(dir);
   function parent(prompt) {
     // Pi checks these asynchronously. Its startup warning can otherwise land
     // between two calls that a transcript test expects to be consecutive.
@@ -125,7 +126,7 @@ export async function sandbox(t, options = {}) {
   }
   const prompt = options.prompt ?? "PARENT_TEST_"+id;
   parent(prompt);
-  function next(description, match, timeout) {
+  function next(description = "next model turn", match = () => true, timeout) {
     return until(description, () => {
       const i = queue.findIndex(match);
       if (i !== -1) return queue.splice(i,1)[0];

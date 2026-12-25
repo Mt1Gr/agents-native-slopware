@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+// Only a disposable clone, with fake npm and Pi commands. Never touch the live installation.
+test("bundle install, changed and new plugins, skill links and pristine updater migration", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "roam-bundle-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const cwd = join(home, ".local/share/agents-native-slopware");
+  const updater = join(home, ".local/share/mtgr.slopware-updater");
+  const env = { ...process.env, HOME: home, PATH: `${home}:${process.env.PATH}` };
+  const run = (cmd, ...args) => execFileSync(cmd, args, { cwd, env, encoding: "utf8", stdio: "pipe" });
+  const git = (...args) =>
+    run(
+      "git",
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ).trim();
+  const write = (file, data) => writeFileSync(join(cwd, file), data);
+  const skills = join(home, ".config/pi/skills");
+  const skill = (dir, body) => {
+    mkdirSync(join(cwd, dir), { recursive: true });
+    write(join(dir, "SKILL.md"), body);
+  };
+  const linked = (dir, body) => {
+    const link = join(skills, dir.split("/").at(-1));
+    assert.equal(readlinkSync(link), join(cwd, dir));
+    assert.equal(readFileSync(join(link, "SKILL.md"), "utf8"), body);
+  };
+  const original = ["skills/shared", "pi-roam/skills/pi-roam-config"];
+  const added = ["skills/new", "pi-roam/skills/new-roam"];
+  for (const dir of original) skill(dir, "before");
+  for (const name of ["npm", "pi-roam"]) writeFileSync(join(home, name), '#!/bin/sh\necho "$@"\n', { mode: 0o755 });
+  const source = new URL("../../../", import.meta.url);
+  for (const file of ["prepare.sh", "bundle.json", "plugins/slopware-updater"]) {
+    cpSync(new URL(file, source), join(cwd, "pi-roam", file), { recursive: true });
+  }
+  const { plugins } = JSON.parse(readFileSync(new URL("bundle.json", source)));
+  for (const name of plugins) {
+    cpSync(new URL(`plugins/${name}/plugin.json`, source), join(cwd, `pi-roam/plugins/${name}/plugin.json`));
+  }
+  git("init", "-qb", "main");
+  git("add", ".");
+  git("commit", "-qm", "base");
+  const previous = git("rev-parse", "HEAD");
+  skill("pi-roam/skills/shared", "duplicate");
+  assert.throws(() => run("sh", "pi-roam/prepare.sh", "skills"), /Duplicate bundled skill/);
+  assert.ok(!existsSync(skills));
+  rmSync(join(cwd, "pi-roam/skills/shared"), { recursive: true });
+  const initial = run("sh", "pi-roam/prepare.sh", "roam");
+  for (const name of plugins) assert.ok(initial.includes(`plugins/${name} --yes`));
+  write("pi-roam/plugins/skill-picker/web.tsx", "new");
+  write("pi-roam/plugins/slopware-updater/README.md", "changed");
+  for (const dir of original) linked(dir, "before");
+  for (const dir of [...original, ...added]) skill(dir, "after");
+  mkdirSync(join(cwd, "pi-roam/plugins/example"));
+  write("pi-roam/plugins/example/plugin.json", '{"name":"mtgr.example"}');
+  write("pi-roam/bundle.json", JSON.stringify({ plugins: [...plugins, "example"] }));
+  git("add", ".");
+  git("commit", "-qm", "new");
+  const update = () => run("sh", "pi-roam/prepare.sh", "update", previous);
+  const conflict = join(skills, "new-roam");
+  mkdirSync(conflict);
+  writeFileSync(join(conflict, "SKILL.md"), "mine");
+  assert.throws(update, /Refusing to replace/);
+  assert.equal(readFileSync(join(conflict, "SKILL.md"), "utf8"), "mine");
+  assert.ok(!existsSync(join(skills, "new")));
+  rmSync(conflict, { recursive: true });
+  const plan = update();
+  assert.match(plan, /skill-picker yes\n/);
+  assert.match(plan, /hover-archive no\n/);
+  assert.match(plan, /example yes\nslopware-updater yes\n$/);
+  for (const dir of [...original, ...added]) linked(dir, "after");
+  assert.equal(readFileSync(join(updater, "README.md"), "utf8"), "changed");
+  assert.equal(update(), plan);
+  writeFileSync(join(updater, "README.md"), "personal");
+  assert.throws(update, /Refusing to replace/);
+  assert.equal(readFileSync(join(updater, "README.md"), "utf8"), "personal");
+});

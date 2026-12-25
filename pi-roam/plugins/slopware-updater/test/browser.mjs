@@ -1,0 +1,117 @@
+// Opt-in: CHROMIUM_BIN=/usr/bin/chromium node --import @earendil-works/pi-roam/v1/testing/register plugins/slopware-updater/test/browser.mjs
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  readFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import { Things } from "@earendil-works/pi-roam/v1/server";
+import { openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+
+const home = mkdtempSync(join(tmpdir(), "slopware-page-"));
+process.env.HOME = home;
+const cwd = join(home, ".local/share/agents-native-slopware");
+const plugin = join(home, ".local/share/mtgr.slopware-updater");
+const source = new URL("../../../", import.meta.url);
+const git = (...args) =>
+  execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], {
+    cwd,
+    encoding: "utf8",
+  }).trim();
+const offer = '[aria-label="Update available"]';
+try {
+  const { plugins } = JSON.parse(readFileSync(new URL("bundle.json", source)));
+  for (const file of [
+    "prepare.sh",
+    "bundle.json",
+    "skills",
+    "plugins/slopware-updater",
+    ...plugins.map((name) => `plugins/${name}`),
+  ]) {
+    cpSync(new URL(file, source), join(cwd, "pi-roam", file), { recursive: true });
+  }
+  cpSync(join(cwd, "pi-roam/plugins/slopware-updater"), plugin, { recursive: true });
+  git("init", "-qb", "main");
+  git("remote", "add", "origin", "https://github.com/Mt1Gr/agents-native-slopware.git");
+  git("add", ".");
+  git("commit", "-qm", "base");
+  const additions = ["skills/new", "pi-roam/skills/new-roam"];
+  for (const dir of additions) {
+    mkdirSync(join(cwd, dir), { recursive: true });
+    writeFileSync(join(cwd, dir, "SKILL.md"), dir);
+  }
+  appendFileSync(
+    join(cwd, "pi-roam/plugins/slopware-updater/server.ts"),
+    `\nimport { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(join(home, "reloaded"))}, "yes");\n`,
+  );
+  git("add", ".");
+  git("commit", "-qm", "update");
+  const target = git("rev-parse", "HEAD");
+  git("update-ref", "refs/remotes/origin/main", target);
+  git("reset", "--hard", "HEAD^");
+  writeFileSync(join(home, "git"), '#!/bin/sh\nif [ "$2" = fetch ]; then exit 0; fi\nexec /usr/bin/git "$@"\n', {
+    mode: 0o755,
+  });
+  writeFileSync(
+    join(home, "npm"),
+    '#!/bin/sh\nsleep 1\nif [ ! -e "$HOME/attempt" ]; then touch "$HOME/attempt"; exit 1; fi\n',
+    { mode: 0o755 },
+  );
+  process.env.PATH = `${home}:${process.env.PATH}`;
+  const page = await openPage(
+    {
+      plugins: [plugin, TEST_MODEL_PROVIDER],
+      as: owner,
+      viewport: { width: 1280, height: 840, phone: false },
+      colorScheme: "dark",
+    },
+    ctx,
+  );
+  const { browser: b, server } = page;
+  try {
+    const workspace = await server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
+    await testModelProvider(server, { workspace, by: page.as, script: ["ok"] }, ctx);
+    await page.open("/");
+    await b.wait(`document.body.innerText.includes("Coding")`);
+    await b.click("button:not([aria-label])");
+    const check = '[aria-label="Check for updates"]';
+    await b.wait(`!!document.querySelector('${check}')`);
+    await b.click(check);
+    await b.wait(`!!document.querySelector('${offer}')`);
+    assert.notEqual(git("rev-parse", "HEAD"), target);
+    await b.click(offer);
+    await b.wait(`!!document.querySelector('[aria-label="Updating…"]')`);
+    const retry = '[aria-label="Retry update"]';
+    await b.wait(`!!document.querySelector('${retry}')`);
+    await b.click(retry);
+    await delay(11000);
+    assert.equal(git("rev-parse", "HEAD"), target);
+    for (const dir of additions) {
+      const skill = join(home, ".config/pi/skills", dir.split("/").at(-1), "SKILL.md");
+      assert.equal(readFileSync(skill, "utf8"), dir);
+    }
+    assert.ok(existsSync(join(home, "reloaded")));
+    assert.ok(!existsSync(join(cwd, ".git/slopware-pending")));
+    await b.wait(`!!document.querySelector('${check}')`);
+    await b.click(check);
+    await b.wait(`!!document.querySelector('[aria-label="No update available"]')`);
+    await b.wait(`!!document.querySelector('${check}')`);
+    assert.deepEqual(b.errors, []);
+    assert.deepEqual(server.errors, []);
+    console.log("PASS: owner sidebar update");
+  } finally {
+    await page.close(ctx);
+  }
+} finally {
+  rmSync(home, { recursive: true, force: true });
+}

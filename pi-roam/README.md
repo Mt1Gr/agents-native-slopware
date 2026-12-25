@@ -4,13 +4,23 @@ Opinionated additions to stock Pi Roam. Pick what helps your workflow and leave 
 
 ## Install the Roam bundle
 
-Use the [Pi Roam command](../README.md#pi-roam) with the default Pi Roam 1.11+ server running. It installs the skills, [Skill Picker](plugins/skill-picker/README.md) and the [sidebar updater](plugins/slopware-updater/README.md). Type `$` in the composer to see only skills. Enable **Home folder skills** in Roam if disabled. The installer adds the [Amp-style shortcuts and Ctrl+L model picker](config/README.md#shortcut-defaults) for everyone on that Pi. Other recipes and daily fetching stay off.
+Run this on the server host with the default Pi Roam 1.11+ server running, Git, curl, Node.js 22.19+, npm and `pi-roam` on PATH. Pi TUI is not required.
 
-If you installed before Skill Picker, rerun the Roam command once. Both bundle commands fast-forward a clean installed `main` checkout, register the picker from it and upgrade an unmodified copy of the old updater. Review pending changes in **Plugins** and choose **Apply** once to load the upgraded updater. Apply includes unrelated pending edits. The old sidebar button alone cannot upgrade its separate copy.
+```sh
+curl -fsSL https://raw.githubusercontent.com/Mt1Gr/agents-native-slopware/main/pi-roam/install.sh | sh -s roam
+```
 
-For later updates, use the sidebar button to reload Skill Picker without applying unrelated edits. If you rerun a bundle command instead, Roam leaves changes to an already registered picker pending. Review the edits in **Plugins** before choosing **Apply**.
+Verify by typing `$lplan` and `$grilling` in the composer. [lplan](skills/lplan/SKILL.md) presents numbered proposals in Roam. [grilling](../skills/grilling/SKILL.md) stress-tests a plan; ask “grill me”.
 
-To opt out of `$` completion, disable **Skill Picker** in Plugins. Reinstalling the bundle or confirming a sidebar update preserves that choice. Removing the source instead allows the next bundle install or confirmed update to add it again.
+The command installs the skills, [Skill Picker](plugins/skill-picker/README.md), [Hover Archive](plugins/hover-archive/README.md), [Double-at](plugins/double-at/README.md) and the [sidebar updater](plugins/slopware-updater/README.md). Type `$` in the composer to see only skills. Enable **Home folder skills** in Roam if disabled. The installer adds the [Amp-style shortcuts and Ctrl+L model picker](config/README.md#shortcut-defaults) for everyone on that Pi. The updater fetches hourly without systemd. Other recipes stay off.
+
+If you have an earlier standalone updater, rerun the Roam command once. Both bundle commands fast-forward a clean installed `main` checkout, register the bundled plugins from it and upgrade an unmodified copy of the old updater. Review pending changes in **Plugins** and choose **Apply** once to load the upgraded updater. Apply includes unrelated pending edits. The old sidebar button alone cannot upgrade its separate copy.
+
+Both installation and sidebar updates discover every `SKILL.md` one directory below [shared skills](../skills/) and [Roam skills](skills/). They link each skill directory into `~/.config/pi/skills/`, so edits and supporting files follow the checkout. New skills need no manifest entry. Existing links to same-named Pi TUI skills are preserved and remain managed by Pi TUI. Duplicate folder names or other conflicting local skills stop preparation before any new links are created.
+
+For later updates, click the green arrow beside Inbox. **No confirmation:** it runs the fetched bundle preparation, updates skills and browser dependencies and installs new [bundled plugins](bundle.json) for everyone on this Pi. It reloads changed bundled plugins without a global Apply. The updater does not run the shortcut installer. If you rerun a bundle command instead, review pending edits in **Plugins** before choosing **Apply**.
+
+Disable individual plugins to keep them off. Removing a source allows the next bundle install or update to add it again.
 
 The [Everything command](../README.md#everything) also installs Pi TUI and links its shared skills into `~/.agents/skills/`. Those links follow `pi update`. Remove them before removing the Pi TUI package.
 
@@ -32,7 +42,7 @@ To install just the skills or add daily fetching to an existing install, run the
 ./pi-roam/install.sh --daily-fetch
 ```
 
-This clones GitHub's `main` into `~/.local/share/agents-native-slopware` separately from your development checkout, installs locked browser dependencies without lifecycle scripts, and links `pi-roam-config` and the [shared skills](../skills/) into `~/.config/pi/skills/`. Enable Home folder skills in Roam. Existing unrelated skills stay untouched. A conflicting name stops installation. No recipes are applied. Omit `--daily-fetch` to install without scheduling a timer.
+This clones GitHub's `main` into `~/.local/share/agents-native-slopware` separately from your development checkout, installs locked browser dependencies without lifecycle scripts, and links all [Roam skills](skills/) and [shared skills](../skills/) into `~/.config/pi/skills/`. Enable Home folder skills in Roam. Existing unrelated skills stay untouched. A conflicting name stops installation. No recipes are applied. Omit `--daily-fetch` to install without scheduling a timer.
 
 The `pi-roam-slopware-fetch.timer` user timer fetches daily without merging. Review and apply fetched changes when ready:
 
@@ -53,14 +63,14 @@ Ask Pi Roam, Amp, or another agent with this checkout:
 
 > Read `pi-roam/skills/pi-roam-config/SKILL.md`. I want to change a shortcut just for me. Check for conflicts and explain how to do it without changing anyone else's bindings.
 
-The skill is separate from the [Pi TUI bundle](../pi/README.md). The optional [Slopware updater](plugins/slopware-updater/README.md) shows a download arrow before Inbox when a fetched update is ready. It works without a chat or model call.
+The skill is separate from the [Pi TUI bundle](../pi/README.md). The optional [Slopware updater](plugins/slopware-updater/README.md) shows a download arrow before Inbox. Click gray to check or green to install. It works without a chat or model call.
 
 ## Where additions belong
 
 | Directory | Use it for |
 | --- | --- |
 | [config](config/) | [Ctrl+L to change models](config/change-model.md) and other native configuration recipes. |
-| [skills](skills/pi-roam-config/SKILL.md) | Procedures specific to Pi Roam, regardless of which agent runs them. Keep harness-independent workflows in [shared skills](../skills/). |
+| [skills](skills/) | Procedures specific to Pi Roam, regardless of which agent runs them. Keep harness-independent workflows in [shared skills](../skills/). |
 | [prompts](prompts/) | Reusable prompts for Roam sessions. |
 | [plugins](plugins/) | [Skill Picker](plugins/skill-picker/README.md) (`$` completion) and the [sidebar updater](plugins/slopware-updater/README.md). |
 

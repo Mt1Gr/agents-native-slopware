@@ -18,13 +18,15 @@ pi install git:github.com/Mt1Gr/agents-native-slopware
 
 ### Pi Roam
 
-Both Roam bundles install [Skill Picker](pi-roam/plugins/skill-picker/README.md) (type `$`), the [sidebar updater](pi-roam/plugins/slopware-updater/README.md), `pi-roam-config`, and all shared skills. They add [Amp-style shortcuts and Ctrl+L to change models](pi-roam/config/README.md#shortcut-defaults) for everyone on that Pi. Personal overrides still win. Run either command on the server host with the default Pi Roam 1.11+ instance running, `pi-roam` installed, and `curl` available.
+Both Roam bundles install [Skill Picker](pi-roam/plugins/skill-picker/README.md) (type `$`), [Hover Archive](pi-roam/plugins/hover-archive/README.md), [Double-at](pi-roam/plugins/double-at/README.md), the [sidebar updater](pi-roam/plugins/slopware-updater/README.md), [lplan](pi-roam/skills/lplan/SKILL.md), `pi-roam-config`, and all shared skills including [grilling](skills/grilling/SKILL.md). They add [Amp-style shortcuts and Ctrl+L to change models](pi-roam/config/README.md#shortcut-defaults) for everyone on that Pi. Personal overrides still win. Run either command on the server host with the default Pi Roam 1.11+ instance running, `pi-roam` installed, and `curl` available.
 
-Already installed before Skill Picker? [Rerun the Roam command once](pi-roam/README.md#install-the-roam-bundle) to upgrade the sidebar updater and install the picker.
+Already using the older sidebar updater? [Rerun the Roam command once](pi-roam/README.md#install-the-roam-bundle) to upgrade the sidebar updater and install the bundled plugins. Subsequent updates take one click and can install new bundled plugins for everyone on this Pi.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Mt1Gr/agents-native-slopware/main/pi-roam/install.sh | sh -s roam
 ```
+
+Enable **Home folder skills** in Roam if disabled. Type `$lplan` or `$grilling` in the composer to verify both. No Pi TUI installation is required.
 
 ### Everything
 
@@ -34,7 +36,7 @@ Both bundles above, plus the shared skills in `~/.agents/skills/` for other codi
 curl -fsSL https://raw.githubusercontent.com/Mt1Gr/agents-native-slopware/main/pi-roam/install.sh | sh -s all
 ```
 
-In [Pi TUI](pi/README.md), run `/reload` in open sessions. Use `pi config` to disable extensions such as Notify, which can show reply previews on your lock screen. In [Pi Roam](pi-roam/README.md), enable **Home folder skills** if disabled. Daily fetching is opt-in.
+In [Pi TUI](pi/README.md), run `/reload` in open sessions. Use `pi config` to disable extensions such as Notify, which can show reply previews on your lock screen. In [Pi Roam](pi-roam/README.md), enable **Home folder skills** if disabled. The sidebar updater checks hourly; the separate daily timer is optional.
 
 ## Shared skills
 

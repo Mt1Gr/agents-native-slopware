@@ -1,0 +1,105 @@
+#!/bin/sh
+# Shared bundle preparation. Only the installer registers sources via the CLI.
+set -eu
+mode=$1 previous=${2:-}
+# Keep stdout machine-readable for the server; route tool output to stderr.
+if [ "$mode" = update ]; then exec 3>&1 1>&2; fi
+repo=$HOME/.local/share/agents-native-slopware
+skills=$HOME/.config/pi/skills
+plugin=$HOME/.local/share/mtgr.slopware-updater
+updater=$repo/pi-roam/plugins/slopware-updater
+fail() { echo "$*" >&2; exit 1; }
+cd "$repo"
+# Validate every destination before exposing any new skill. Never replace local skills.
+link_skills() {
+  action=$1 dest=$2
+  shift 2
+  for skill do
+    link=$dest/${skill##*/}
+    [ -f "$skill/SKILL.md" ] || continue
+    if [ -e "$link" ] || [ -L "$link" ]; then
+      target=$(readlink "$link" || :)
+      [ "$target" != "$skill" ] || continue
+      # An existing Roam link to the same skill in Pi TUI stays user-managed.
+      if [ "$dest" = "$skills" ] && [ "$target" = "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/skills/${skill##*/}" ] && [ -f "$link/SKILL.md" ]; then
+        echo "Keeping $link linked to $target"
+        continue
+      fi
+      fail "Refusing to replace $link"
+    elif [ "$action" = install ]; then
+      ln -s "$skill" "$link"
+      echo "Linked $link to $skill"
+    fi
+  done
+}
+# Both collections share one Roam namespace. Catch duplicate names even on a fresh install.
+roam_skills() {
+  link_skills "$1" "$skills" "$repo"/skills/* "$repo"/pi-roam/skills/*
+}
+for shared in "$repo"/skills/*; do
+  [ -f "$shared/SKILL.md" ] || continue
+  [ ! -f "$repo/pi-roam/skills/${shared##*/}/SKILL.md" ] || fail "Duplicate bundled skill: ${shared##*/}"
+done
+roam_skills check
+if [ "$mode" != skills ]; then
+  names=$(node --input-type=commonjs -e '
+    const { plugins } = require("./pi-roam/bundle.json");
+    for (const name of plugins) {
+      if (!/^[a-z][a-z0-9-]*$/.test(name) || name === "slopware-updater" ||
+          require("./pi-roam/plugins/" + name + "/plugin.json").name !== "mtgr." + name)
+        throw Error("Invalid bundled plugin");
+      console.log(name);
+    }')
+  bundle=$(mktemp -d "$HOME/.local/share/.slopware-updater.XXXXXXXX")
+  trap 'rm -rf "$bundle"' EXIT
+  mkdir "$bundle/new"
+  cp "$updater"/*.ts "$updater"/*.tsx "$updater/plugin.json" "$updater/package.json" "$updater/README.md" "$bundle/new/"
+  if [ -e "$plugin" ] || [ -L "$plugin" ]; then
+    [ -d "$plugin" ] && [ ! -L "$plugin" ] || fail "Refusing to replace $plugin"
+    if ! diff -qr --no-dereference "$bundle/new" "$plugin" >/dev/null; then
+      # Accept only known pristine copies. Older releases sometimes included tests.
+      for rev in "$previous" 8a0fee305a904aba9c7a799e60e8d1c1443260d7 215cfa9bd08cc6762ca4d2120a23675085b81ae3; do
+        [ -n "$rev" ] || continue
+        git archive "$rev:pi-roam/plugins/slopware-updater" > "$bundle/old.tar" 2>/dev/null || continue
+        mkdir "$bundle/old"
+        tar -xf "$bundle/old.tar" -C "$bundle/old"
+        [ -d "$plugin/test" ] || rm -rf "$bundle/old/test"
+        if diff -qr --no-dereference "$bundle/old" "$plugin" >/dev/null; then break; fi
+        rm -rf "$bundle/old"
+      done
+      [ -d "$bundle/old" ] || fail "Refusing to replace $plugin"
+    fi
+  fi
+fi
+if [ "$mode" = all ]; then
+  link_skills check "$HOME/.agents/skills" "$tui"/skills/*
+fi
+# Use the repository lockfile without installing the Pi TUI extension workspaces.
+(cd "$repo" && npm ci --workspace skills/browsing-web/scripts --omit=dev --ignore-scripts --no-audit --no-fund)
+mkdir -p "$skills"
+roam_skills install
+if [ "$mode" = all ]; then
+  mkdir -p "$HOME/.agents/skills"
+  link_skills install "$HOME/.agents/skills" "$tui"/skills/*
+fi
+[ "$mode" != skills ] || exit 0
+if [ -d "$bundle/old" ]; then
+  mv "$plugin" "$bundle/previous"
+  mv "$bundle/new" "$plugin" || { mv "$bundle/previous" "$plugin"; exit 1; }
+  [ "$mode" = update ] || echo 'Review pending edits in Pi Roam → Plugins and choose Apply once to reload the upgraded sidebar updater.'
+elif [ ! -d "$plugin" ]; then
+  mv "$bundle/new" "$plugin"
+fi
+if [ "$mode" = update ]; then
+  for name in $names slopware-updater; do
+    changed=no
+    git diff --quiet "$previous" HEAD -- "pi-roam/plugins/$name" || changed=yes
+    printf '%s %s\n' "$name" "$changed" >&3
+  done
+else
+  for name in $names; do pi-roam plugin install "$repo/pi-roam/plugins/$name" --yes; done
+  pi-roam plugin install "$plugin" --yes
+  if [ -n "$previous" ] && ! git diff --quiet "$previous" HEAD -- pi-roam/plugins; then
+    echo 'Review pending plugin edits before choosing Apply in Plugins. Apply includes unrelated edits.'
+  fi
+fi

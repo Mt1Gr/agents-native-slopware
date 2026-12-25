@@ -4,7 +4,7 @@ import { createPortal, type Held, pageHold, useAction, useHeld, useMe } from "@e
 import { useEffect, useState } from "react";
 import { Updates } from "./contract.ts";
 
-const read = [] as const;
+const read = ["status"] as const;
 export default defineFacet((_host, self) => pageHold(self, OwnerUpdates));
 
 function OwnerUpdates() {
@@ -14,27 +14,20 @@ function OwnerUpdates() {
 }
 
 function Indicator({ held }: { held: Held<typeof Updates, typeof read> }) {
-  const [offer, setOffer] = useState<{current: string; target: string}>();
+  const { phase, target } = held.data.status;
   const { run } = useAction(held);
-  const [busy, setBusy] = useState(false);
   useEffect(() => {
-    let live = true;
-    const refresh = async () => {
-      if (document.hidden) return;
-      const result = await run(ctx => held.plain.check({}, ctx));
-      if (live && result.kind !== "busy") setOffer(result.kind === "done" ? result.value : undefined);
+    const refresh = () => {
+      if (!document.hidden) void run((ctx) => held.plain.check({ manual: false }, ctx));
     };
-    void refresh();
-    const timer = setInterval(refresh, 60000);
+    refresh();
     document.addEventListener("visibilitychange", refresh);
-    return () => { live = false; clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
-  }, [held, run]);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, [held.plain, run]);
 
-  const available = !!offer?.target;
   const [slot, setSlot] = useState<HTMLElement>();
   // Roam 1.10 has no additive footer slot. Preserve the stock controls and fail closed if the anchor changes.
   useEffect(() => {
-    if (!available) return;
     const mount = document.createElement("span");
     mount.style.display = "inline-flex";
     const place = () => {
@@ -44,25 +37,77 @@ function Indicator({ held }: { held: Held<typeof Updates, typeof read> }) {
     };
     place();
     setSlot(mount);
-    const observer = new MutationObserver(() => { if (!mount.isConnected || !mount.nextElementSibling?.hasAttribute('data-coding-inbox-entry')) place(); });
+    const observer = new MutationObserver(() => {
+      if (!mount.isConnected || !mount.nextElementSibling?.hasAttribute("data-coding-inbox-entry")) place();
+    });
     observer.observe(document.body, { childList: true, subtree: true });
-    return () => { observer.disconnect(); mount.remove(); };
-  }, [available]);
-  if (!slot || !offer?.target) return null;
-  const label = `Update Slopware to ${offer.target.slice(0,7)}`;
-  async function update(target: string, current: string) {
-    if (!window.confirm(`Update Slopware?\n\n${current.slice(0,7)} → ${target.slice(0,7)}\nUpdate the installed checkout and install or refresh Skill Picker for everyone on this Pi. Disabled plugins stay off.`)) return;
-    setBusy(true);
-    const result = await run(ctx => held.plain.apply({target}, ctx));
-    setBusy(false);
-    if (result.kind !== "done" || !result.value.merged) window.alert("Update not confirmed. Check the installed checkout and try again.");
-    else if (!result.value.ok) window.alert("Checkout updated, but Skill Picker did not finish updating. Check Plugins or rerun the Roam installer.");
-    setOffer(undefined);
-  }
-  return createPortal(<IconButton density="compact" aria-label={label} title={label} disabled={busy}
-    onClick={() => void update(offer.target, offer.current)}>
-    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="light-dark(#08794b, #57dfaa)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="9.5"/><path d="M12 7v10m-4-4 4 4 4-4"/>
-    </svg>
-  </IconButton>, slot);
+    return () => {
+      observer.disconnect();
+      mount.remove();
+    };
+  }, []);
+  if (!slot) return null;
+  const spinning = phase === "checking" || phase === "updating";
+  const success = phase === "checked" || phase === "updated";
+  const label = {
+    idle: "Check for updates",
+    checking: "Checking for updates…",
+    checked: "No update available",
+    available: "Update available",
+    updating: "Updating…",
+    updated: "Updated",
+    retry: target ? "Retry update" : "Retry check",
+  }[phase];
+  return createPortal(
+    <IconButton
+      density="compact"
+      aria-label={label}
+      title={label}
+      disabled={spinning || success}
+      onClick={() =>
+        void run((ctx) => (target ? held.plain.apply({ target }, ctx) : held.plain.check({ manual: true }, ctx)))
+      }
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        width="17"
+        height="17"
+        fill="none"
+        color={
+          phase === "idle"
+            ? "currentColor"
+            : phase === "retry"
+              ? "light-dark(#a05a00, #f4b779)"
+              : "light-dark(#08794b, #64e3af)"
+        }
+        stroke="currentColor"
+        strokeWidth="1.85"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {(phase === "idle" || phase === "available") && (
+          <>
+            <path d="M11 3v12m-5-5 5 5 5-5M3 16v4h16v-4" />
+            {phase === "available" && <circle cx="20" cy="4" r="3" fill="currentColor" stroke="none" />}
+          </>
+        )}
+        {spinning && (
+          <path d="M21 12a9 9 0 1 1-9-9">
+            <animateTransform
+              attributeName="transform"
+              type="rotate"
+              from="0 12 12"
+              to="360 12 12"
+              dur="0.85s"
+              repeatCount="indefinite"
+            />
+          </path>
+        )}
+        {success && <path d="M4 12l5 5L20 6" />}
+        {phase === "retry" && <path d="M20 5v6h-6M20 11a8 8 0 1 0-1 6" />}
+      </svg>
+    </IconButton>,
+    slot,
+  );
 }

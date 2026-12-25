@@ -176,13 +176,9 @@ function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-// Pi 1.2.0 runs before_agent_start for sendMessage({ triggerTurn: true }) turns (pi#5581) and marks
-// the session busy as soon as such a run starts. An unparseable version counts as older Pi.
-function triggerTurnRunsPromptLifecycle(piVersion: string): boolean {
+function piAtLeast(piVersion: string, major: number, minor: number): boolean {
   const match = /^(\d+)\.(\d+)\./.exec(piVersion);
-  if (!match) return false;
-  const major = Number(match[1]);
-  return major > 1 || (major === 1 && Number(match[2]) >= 2);
+  return match !== null && (Number(match[1]) > major || (Number(match[1]) === major && Number(match[2]) >= minor));
 }
 
 export function explicitCrossMachineSendRestriction(
@@ -724,7 +720,8 @@ function getNamePollMs(): number {
 }
 export default function piIntercomExtension(pi: ExtensionAPI, piVersion = VERSION) {
   let client: IntercomClient | null = null;
-  const wakeWithTriggerTurn = triggerTurnRunsPromptLifecycle(piVersion);
+  const wakeWithTriggerTurn = piAtLeast(piVersion, 1, 2);
+  const busyWaitsForBoundary = piAtLeast(piVersion, 0, 87);
   const config: IntercomConfig = loadConfig();
   const askTimeoutMs = getAskTimeoutMs();
   const localExtensions = new Map<string, {
@@ -1415,7 +1412,10 @@ export default function piIntercomExtension(pi: ExtensionAPI, piVersion = VERSIO
         display: true,
         details: deliveredEntry,
       },
-      startTurn ? { triggerTurn: true } : trigger ? undefined : { deliverAs: "steer" }
+      // Esc clears steering. A non-triggering custom message survives in the transcript
+      // and Pi appends it after tool results, even if the run was aborted.
+      startTurn ? { triggerTurn: true } : trigger ? undefined
+        : delivery === "steer" && busyWaitsForBoundary ? { triggerTurn: false } : { deliverAs: "steer" }
     );
     // Pi before 1.2.0 skips before_agent_start for sendMessage({ triggerTurn: true }) turns (pi#5581),
     // so wake an idle session there with a user prompt that runs the normal prompt lifecycle.
@@ -2358,6 +2358,27 @@ export default function piIntercomExtension(pi: ExtensionAPI, piVersion = VERSIO
       if (entry) sendIncomingMessage(entry, "steer", runtimeGeneration);
       if (heldInboundMessages.length === 0) clearHeldInboundTimer();
     }
+  });
+  function preserveHeldMessages() {
+    clearHeldInboundTimer();
+    for (const entry of heldInboundMessages.splice(0)) sendIncomingMessage(entry, "steer");
+  }
+  pi.on("agent_settled", ({ aborted }) => {
+    if (aborted) preserveHeldMessages();
+  });
+  pi.on("agent_before_settle", ({ context, outcome }) => {
+    if (!busyWaitsForBoundary || !getLiveContext() || outcome === "aborted") return;
+    // Retry cancellation reaches settlement as an error. Pi omits the failed attempt
+    // before waiting to retry; a normal provider failure stays in model context.
+    if (outcome === "error") {
+      const last = context.contextEntries.findLast(({ sourceEntry: e }) => e.type === "message" && e.message.role === "assistant");
+      if (last?.messages.length === 0) return preserveHeldMessages();
+    }
+    if (!context.canContinue) return;
+    const messages = context.contextMessages;
+    const lastReply = messages.findLastIndex(m => m.role === "assistant");
+    const peer = (m: typeof messages[number]) => m.role === "custom" && m.customType === "intercom_message";
+    if (messages.slice(lastReply + 1).some(peer) || context.pendingMessages.some(peer)) return { continue: true };
   });
   pi.on("agent_start", (_event, ctx) => {
     if (!getLiveContext(ctx)) {

@@ -186,6 +186,10 @@ The skills guide the agent. Pi no longer redirects Python commands or blocks pip
 
 Follow the [mise setup](../README.md#development), then run `mise run test:pi` from the repository root for offline tests. See [Subagents tests](test/subagents/README.md) for optional checks and [Web development](docs/web/README.md#development) for type checks and live requests.
 
+Run `node --test pi/test/intercom/*.mjs` for the Intercom terminal tests. The [Escape regressions](https://github.com/nicobailon/pi-intercom/pull/241) run in CI and check that a delivered message survives exactly once without starting a turn after cancellation. They press Escape in tmux rather than calling the SDK's abort methods.
+
+To compare against a local upstream checkout with its dependencies installed, set `PI_TEST_INTERCOM` to that checkout's absolute path and run `node --test pi/test/intercom/escape.mjs`. This selects its extension and CLI together. The tests use `pi` from `PATH`, private broker and tmux sessions, and a scripted local model. Set `PI_TASK_EVIDENCE` to an existing directory to keep JSON traces of CLI sends and model requests.
+
 The [Pi CI workflow](../.github/workflows/pi.yml) runs installation and terminal tests together on both Node and the matching Linux x64 binary. The Node job also runs the shared unit tests. When upgrading Pi, update the archive SHA-256 in the workflow.
 
 Markdown-only changes skip CI, including edits to `SKILL.md`. The `select` job compares the whole push or PR and lists the selected tests in the run summary. An extension change runs its own tests, affected integrations and the Git installation test on both runtimes. Web TypeScript test edits alone run only web checks (tests, type checking and dependency audit). Node-only tests skip the compiled runner.

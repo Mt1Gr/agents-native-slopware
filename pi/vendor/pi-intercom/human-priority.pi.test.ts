@@ -371,7 +371,7 @@ test("multiple held peers drain one per turn inside the run and human input betw
   }
 });
 
-test("held peers hand off one triggered turn when a busy run ends without a turn boundary", { concurrency: false }, async () => {
+test("aborting keeps held peers in order for the next human prompt without waking Pi", { concurrency: false }, async () => {
   const fixture = await setupFixture();
   const worker = await fixture.createWorker("handoff-worker");
   try {
@@ -386,12 +386,14 @@ test("held peers hand off one triggered turn when a busy run ends without a turn
     await abort;
     await humanRun;
     await fixture.waitForReceipt("handoff-a", "injected");
-    await worker.waitForModelCall(2);
-    assert.ok(!statuses(fixture, "handoff-b").includes("injected"));
-    worker.releaseModel();
     await fixture.waitForReceipt("handoff-b", "injected");
-    await worker.waitForModelCall(3);
+    assert.equal(worker.modelCalls(), 1);
+    assert.equal(worker.session.isIdle, true);
+    const next = worker.session.prompt("resume");
+    await worker.waitForModelCall(2);
+    assert.match(worker.modelInputs.map(input => input.text).join("\n"), /first peer.*second peer.*resume/s);
     worker.releaseModel();
+    await next;
     await worker.waitForSettled(2);
   } finally {
     await worker.shutdown().finally(() => fixture.cleanup());

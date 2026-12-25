@@ -18,7 +18,7 @@ pi install git:github.com/Mt1Gr/agents-native-slopware
 
 ### Pi Roam
 
-The [sidebar updater](pi-roam/plugins/slopware-updater/README.md), `pi-roam-config`, and all shared skills. Both Roam bundles set **Ctrl+L → Change model** [by default for everyone on that Pi](pi-roam/config/change-model.md). Personal overrides still win. Run either Roam command on the server host with the default Pi Roam instance running, `pi-roam` installed, and `curl` available.
+The [sidebar updater](pi-roam/plugins/slopware-updater/README.md), `pi-roam-config`, and all shared skills. Both Roam bundles add [Amp-style shortcuts and Ctrl+L to change models](pi-roam/config/README.md#shortcut-defaults) for everyone on that Pi. Personal overrides still win. Run either Roam command on the server host with the default Pi Roam instance running, `pi-roam` installed, and `curl` available.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Mt1Gr/agents-native-slopware/main/pi-roam/install.sh | sh -s roam

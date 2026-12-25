@@ -95,7 +95,20 @@ test("all shipped defaults parse with the pinned Roam SDK and install once", (t)
 	assert.ok(count > 0);
 	assert.ok(run().includes(`${count} added, 0 unchanged, 0 skipped`));
 	assert.ok(run().includes(`0 added, ${count} unchanged, 0 skipped`));
-	assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), mergeKeybindings({}, defaults).bindings);
+	assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), defaults);
+});
+
+test("completes a partial toggle but respects removals and unrelated chord prefixes", () => {
+	const current = {
+		"pi.coding.hide-sidebar": { add: ["ctrl+b"] },
+		other: { add: ["ctrl+g"] },
+	};
+	const { bindings } = mergeKeybindings(current, defaults);
+	assert.deepEqual(bindings["pi.coding.show-sidebar"], { add: ["ctrl+b"] });
+	assert.equal(bindings["pi.coding.pin-session"], undefined);
+	assert.equal(bindings["pi.coding.unpin-session"], undefined);
+	current["pi.coding.show-sidebar"] = { remove: ["ctrl+b"] };
+	assert.deepEqual(mergeKeybindings(current, defaults).bindings["pi.coding.show-sidebar"], { remove: ["ctrl+b"] });
 });
 
 test("manifest alone controls multiple commands, arguments, chords and partial skips", (t) => {

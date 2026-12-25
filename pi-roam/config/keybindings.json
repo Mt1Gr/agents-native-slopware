@@ -1,3 +1,14 @@
 {
-  "pi.providers.change-model": { "add": ["ctrl+l"] }
+  "pi.providers.change-model": { "add": ["ctrl+l"] },
+  "pi.commands.open": { "add": ["ctrl+o"] },
+  "pi.coding.show-sidebar": { "add": ["ctrl+b", "ctrl+g b"] },
+  "pi.coding.hide-sidebar": { "add": ["ctrl+b", "ctrl+g b"] },
+  "pi.files.browse": { "add": ["ctrl+shift+f"] },
+  "pi.sessions.archive": { "add": ["ctrl+shift+e"] },
+  "pi.coding.pin-session": { "add": ["ctrl+g i"] },
+  "pi.coding.unpin-session": { "add": ["ctrl+g i"] },
+  "pi.layout.focus-left": { "add": ["ctrl+alt+left"] },
+  "pi.layout.focus-right": { "add": ["ctrl+alt+right"] },
+  "pi.layout.focus-up": { "add": ["ctrl+alt+up"] },
+  "pi.layout.focus-down": { "add": ["ctrl+alt+down"] }
 }

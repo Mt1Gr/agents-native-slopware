@@ -1,8 +1,24 @@
 # Configuration recipes
 
-[Ctrl+L to change the session model](change-model.md) — the Roam bundles install this [default](keybindings.json) automatically.
-
 ## Shortcut defaults
+
+The `roam` and `all` bundles add these shortcuts for everyone on the default Pi. They bring Amp navigation to Roam without replacing native keys like Ctrl+K for the command menu or Ctrl+; then an arrow for pane focus.
+
+| Shortcut | Action in the desktop Coding app |
+| --- | --- |
+| Ctrl+L | [Change the session model](change-model.md) |
+| Ctrl+O | Open or close the command menu |
+| Ctrl+B or Ctrl+G, then B | Show or hide the sidebar. Use the two-step shortcut in the composer, which consumes Ctrl+B. |
+| Ctrl+Shift+F | Browse files in the current session |
+| Ctrl+Shift+E | Open the archive dialog for the current session |
+| Ctrl+G, then I | Pin or unpin the current session |
+| Ctrl+Alt+← / → / ↑ / ↓ | Focus the neighboring pane in that direction |
+
+To verify, click the transcript in the Coding app and press Ctrl+B twice. The sidebar should return to its original state. In the composer, press Ctrl+G, release it, then press B. Repeat the sequence to toggle back. Use I instead of B to pin and unpin a session. An embedded terminal keeps control keys such as Ctrl+G. The browser or OS may also intercept shortcuts, even in an installed web app.
+
+For personal changes, use **Your settings → Keyboard shortcuts**. For either toggle, change both commands (Show/Hide sidebar or Pin/Unpin session). Roam only activates one at a time, so the installer allows these pairs to share an identical key.
+
+## Maintaining the bundle
 
 To add a Pi-wide default to `roam` and `all`, edit only [keybindings.json](keybindings.json). Use the exact command ID and Roam's native `add` list. For example, this **illustrative** manifest adds a second key for the picker and a two-step shortcut for the menu:
 

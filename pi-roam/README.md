@@ -4,7 +4,7 @@ Opinionated additions to stock Pi Roam. Pick what helps your workflow and leave 
 
 ## Install the Roam bundle
 
-Use the [Pi Roam command](../README.md#pi-roam) to install the skills and the [sidebar updater](plugins/slopware-updater/README.md) on the running default Pi. The installer copies the updater to `~/.local/share/mtgr.slopware-updater` and registers that folder with `pi-roam plugin install`. It adds the [bundled keyboard shortcuts](config/README.md#shortcut-defaults) (currently Ctrl+L → Change model) for everyone on the default Pi Roam server. Other recipes and daily fetching stay off. Enable **Home folder skills** in Roam if disabled.
+Use the [Pi Roam command](../README.md#pi-roam) to install the skills and the [sidebar updater](plugins/slopware-updater/README.md) on the running default Pi. The installer copies the updater to `~/.local/share/mtgr.slopware-updater` and registers that folder with `pi-roam plugin install`. It adds the [Amp-style shortcuts and Ctrl+L model picker](config/README.md#shortcut-defaults) for everyone on the default Pi Roam server. Other recipes and daily fetching stay off. Enable **Home folder skills** in Roam if disabled.
 
 The [Everything command](../README.md#everything) also installs Pi TUI and links its shared skills into `~/.agents/skills/`. Those links follow `pi update`. Remove them before removing the Pi TUI package.
 

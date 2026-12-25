@@ -70,12 +70,22 @@ function binding(id, entry) {
 	return { id, entry, key, steps: key.trim().split(/\s+/).map(step) };
 }
 function overlaps(a, b) {
+	// Roam activates only one side of each toggle. Prefixes and other commands still conflict.
+	if (a.key === b.key && a.id !== b.id && a.entry.args === undefined && b.entry.args === undefined) {
+		for (const pair of togglePairs) {
+			if (pair.includes(a.id) && pair.includes(b.id)) return false;
+		}
+	}
 	return [0, 1].some(
 		(platform) =>
 			a.steps[0][platform] === b.steps[0][platform] &&
 			(!a.steps[1] || !b.steps[1] || a.steps[1][platform] === b.steps[1][platform]),
 	);
 }
+const togglePairs = [
+	["pi.coding.show-sidebar", "pi.coding.hide-sidebar"],
+	["pi.coding.pin-session", "pi.coding.unpin-session"],
+];
 function entries(map, defaults) {
 	if (!map || typeof map !== "object" || Array.isArray(map)) throw new Error("Expected a keybindings object");
 	const added = [],

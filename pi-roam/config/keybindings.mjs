@@ -1,0 +1,139 @@
+import { isDeepStrictEqual } from "node:util";
+
+// The standalone installer has no SDK dependency. CI also checks every bundled
+// key with Roam's parseKey. Treat potential collisions on either platform as conflicts.
+const codes = new Map(
+	Object.entries({
+		arrowup: "up",
+		arrowdown: "down",
+		arrowleft: "left",
+		arrowright: "right",
+		backquote: "`",
+		minus: "-",
+		equal: "=",
+		bracketleft: "[",
+		bracketright: "]",
+		backslash: "\\",
+		semicolon: ";",
+		quote: "'",
+		comma: ",",
+		period: ".",
+		slash: "/",
+	}),
+);
+function step(text) {
+	const mods = text.toLowerCase().split("+");
+	let key = mods.pop();
+	if (new Set(mods).size !== mods.length || mods.some((m) => !["mod", "ctrl", "shift", "alt", "super"].includes(m)))
+		throw new Error(`Invalid modifiers: ${text}`);
+	if (/^\[[a-z][a-z0-9]*\]$/.test(key)) {
+		const code = key.slice(1, -1);
+		key = codes.get(code) ?? code.replace(/^key([a-z])$|^digit([0-9])$/, "$1$2");
+	} else if (
+		!/^[a-z0-9]$|^f([1-9]|1[0-2])$/.test(key) &&
+		![
+			"escape",
+			"enter",
+			"tab",
+			"space",
+			"backspace",
+			"delete",
+			"insert",
+			"home",
+			"end",
+			"pageup",
+			"pagedown",
+			"up",
+			"down",
+			"left",
+			"right",
+			...codes.values(),
+		].includes(key)
+	)
+		throw new Error(`Invalid key: ${text}`);
+	// Roam resolves mod to Command on Mac and Control elsewhere. A chord
+	// must overlap on a single platform, not just one step on each.
+	return ["ctrl", "super"].map((alias) => {
+		const effective = new Set(mods.map((m) => (m === "mod" ? alias : m)));
+		return [...Array.from(effective).sort(), key].join("+");
+	});
+}
+function binding(id, entry) {
+	const key = typeof entry === "string" ? entry : entry?.key;
+	if (
+		typeof key !== "string" ||
+		key.length > 64 ||
+		key.trim().split(/\s+/).length > 2 ||
+		(typeof entry === "object" && Object.keys(entry).some((k) => k !== "key" && k !== "args"))
+	)
+		throw new Error(`Invalid binding for ${id}`);
+	return { id, entry, key, steps: key.trim().split(/\s+/).map(step) };
+}
+function overlaps(a, b) {
+	return [0, 1].some(
+		(platform) =>
+			a.steps[0][platform] === b.steps[0][platform] &&
+			(!a.steps[1] || !b.steps[1] || a.steps[1][platform] === b.steps[1][platform]),
+	);
+}
+function entries(map, defaults) {
+	if (!map || typeof map !== "object" || Array.isArray(map)) throw new Error("Expected a keybindings object");
+	const added = [],
+		removed = [];
+	for (const [id, value] of Object.entries(map)) {
+		if (id === "$schema" && typeof value === "string") continue;
+		if (
+			!id.trim() ||
+			!value ||
+			typeof value !== "object" ||
+			Array.isArray(value) ||
+			Object.keys(value).some((k) => k !== "add" && (defaults || k !== "remove"))
+		)
+			throw new Error(`Invalid change for ${id}`);
+		const { add = [], remove = [] } = value;
+		if (
+			!Array.isArray(add) ||
+			!Array.isArray(remove) ||
+			add.length > 50 ||
+			remove.length > 50 ||
+			remove.some((k) => typeof k !== "string") ||
+			(defaults && !add.length)
+		)
+			throw new Error(`Invalid lists for ${id}`);
+		for (const entry of add) added.push(binding(id, entry));
+		for (const key of remove) removed.push(binding(id, key));
+	}
+	return { added, removed };
+}
+
+// Additive only: never replace an existing argument, reclaim a removed key,
+// or let manifest ordering decide which of two conflicting defaults wins.
+export function mergeKeybindings(current, defaults) {
+	const wanted = entries(defaults, true).added;
+	for (const [i, item] of wanted.entries()) {
+		const conflict = wanted.slice(0, i).find((other) => overlaps(item, other));
+		if (conflict) throw new Error(`Conflicting defaults: ${conflict.id} ${conflict.key} and ${item.id} ${item.key}`);
+	}
+	const { added, removed } = entries(current, false);
+	const bindings = new Map(Object.entries(structuredClone(current)));
+	const result = { added: 0, unchanged: 0, skipped: [] };
+	for (const candidate of wanted) {
+		const { id, key, entry } = candidate;
+		const existing = added.find((other) => overlaps(candidate, other));
+		const target = bindings.get(id) ?? {};
+		if (removed.some((other) => id === other.id && overlaps(candidate, other)))
+			result.skipped.push(`${id} ${key}: explicitly removed`);
+		else if (existing) {
+			if (existing.id === id && existing.key === key && isDeepStrictEqual(existing.entry.args, entry.args))
+				result.unchanged++;
+			else result.skipped.push(`${id} ${key}: conflict with ${existing.id} ${existing.key}`);
+		} else if (target.add?.length >= 50) result.skipped.push(`${id} ${key}: command at limit`);
+		else {
+			target.add ??= [];
+			target.add.push(entry);
+			bindings.set(id, target);
+			result.added++;
+		}
+	}
+	return { ...result, bindings: Object.fromEntries(bindings) };
+}

@@ -68,6 +68,24 @@ jobs:
       - run: node_modules/.bin/tsx --test pi/test/web/*.test.ts
       - run: npm run check:web
 
+  roam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: pi-roam
+    steps:
+      - *checkout
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: pi-roam/package-lock.json
+      - *install
+      - run: sh -n install.sh
+      - run: npm run check
+      - run: npm test
+
   test:
     needs: select
     if: needs.select.outputs.runtimes != '[]'

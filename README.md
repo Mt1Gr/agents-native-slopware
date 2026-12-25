@@ -12,6 +12,7 @@ These skills work across coding harnesses that support `SKILL.md` and shell comm
 - [mise](skills/mise/SKILL.md) manages project tools and runs tasks with `mise`.
 - [reporting-issues](skills/reporting-issues/SKILL.md) saves a subject and message in `report.md` alongside separate redacted log excerpts when available. You review the files, attach the logs, and send the report yourself.
 - [review](skills/review/SKILL.md) uses one read-only reviewer by default. The parent can split the review by domain. Unless you request a read-only review, the parent fixes and verifies confirmed defects users can encounter without waiting for approval. The skill adapts the [Codex rubric](https://github.com/openai/codex/blob/main/codex-rs/prompts/templates/review/rubric.md) and [Earendil’s pi-review](https://github.com/earendil-works/pi-review).
+- [ship](skills/ship/SKILL.md) follows [Amp’s default Ship flow](https://ampcode.com/docs/orbs/shipping#the-default-ship-flow): commit the task, rebase onto the latest base branch, run the full suite, and push to the confirmed target.
 - [uv](skills/uv/SKILL.md) runs Python scripts and tests and manages dependencies with `uv`.
 
 Copy the skill directories you want into your agent's skills directory. For example, from a clone of this repository, install all shared skills for agents that read `~/.agents/skills/`:
@@ -27,7 +28,7 @@ Keep `mise` and `uv` side by side so their cross-references resolve. The Pi bund
 
 | Agent | What's included |
 | --- | --- |
-| [Pi](pi/README.md) | [Fifteen extensions](pi/README.md#extensions), [two prompt templates](pi/README.md#prompt-templates), the seven shared skills, and the [Pi Intercom skill](pi/README.md#skills). |
+| [Pi](pi/README.md) | [Fifteen extensions](pi/README.md#extensions), [two prompt templates](pi/README.md#prompt-templates), the eight shared skills, and the [Pi Intercom skill](pi/README.md#skills). |
 | [Pi Roam](pi-roam/README.md) | Opinionated additions to stock Pi Roam. Start with the [configuration skill](pi-roam/skills/pi-roam-config/SKILL.md) for shortcuts, appearance, and plugin choices. |
 
 ## Install the Pi bundle

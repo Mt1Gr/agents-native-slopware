@@ -146,7 +146,7 @@ async function routineAnswer(ctx: ExtensionContext, j: Agent, signal?: AbortSign
   if (Object.keys(args).length === 1 && typeof args.text === "string" && args.text.length <= 4096) return args.text.trim();
 }
 
-export async function events(pi: ExtensionAPI, ctx: ExtensionContext, peer: Peer, ready: () => boolean, signal?: AbortSignal) {
+export async function events(pi: ExtensionAPI, ctx: ExtensionContext, peer: Peer, ready: (answering?: boolean) => boolean, signal?: AbortSignal) {
   const { count, events, notices } = await peer.agent("events");
   for (const notice of notices) ctx.ui.notify(clean(notice), "info");
   ctx.ui.setStatus("background", count ? `${count} pending · /background` : undefined);
@@ -163,7 +163,7 @@ export async function events(pi: ExtensionAPI, ctx: ExtensionContext, peer: Peer
     let answered = false;
     try {
       const value = await routineAnswer(ctx, j, signal);
-      if (value && !signal?.aborted && ready()) {
+      if (value && !signal?.aborted && ready(true)) {
         await peer.agent("answer", { ...ref(j), question: j.question?.id, automatic: true, event: j.event, value });
         answered = true;
         await notify(`Automatic answer\n${value}`);

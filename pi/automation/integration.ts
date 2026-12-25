@@ -15,7 +15,7 @@ export const backgroundOptions = Type.Object(options, { description: "Set this o
 
 type Listener = { changed(): void; disconnected(): void };
 export type Timing = { when(input: string, zone: string): number; display(at: number, zone: string): string };
-type Schedule = Listener & Timing & { register(): void; busy(): boolean };
+type Schedule = Listener & Timing & { register(): void; busy(answering: boolean): boolean };
 type Background = Listener & {
   panel(ctx: ExtensionContext, peer: Peer, id: string): Promise<void>;
   launch(ctx: ExtensionContext, peer: Peer, id: string, args: Static<typeof backgroundOptions> & {

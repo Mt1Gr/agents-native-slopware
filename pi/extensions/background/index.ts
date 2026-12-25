@@ -21,8 +21,8 @@ export default function background(pi: ExtensionAPI) {
     checking = new AbortController();
     const { signal } = checking;
     try {
-      const ready = () => !signal.aborted && peer === shared.live && !shared.reviewing &&
-        !(peer.enabled.schedule && shared.schedule?.busy()) && shared.idle(context);
+      const ready = (answering = false) => !signal.aborted && peer === shared.live && !shared.reviewing &&
+        !(peer.enabled.schedule && shared.schedule?.busy(answering)) && shared.idle(context);
       if (await events(pi, context, peer, ready, signal)) refresh(1500);
     } catch (error) {
       if (!signal.aborted && peer === shared.live) context.ui.notify(String(error), "warning");

@@ -70,7 +70,9 @@ export default function schedule(pi: ExtensionAPI) {
   });
   shared.schedule = {
     when, display, register: () => register(),
-    busy: () => !!(pending || refreshing || active || inspecting),
+    // Delivering a background question triggers a list refresh. That read alone
+    // should defer new events, but must not discard an answer already in flight.
+    busy: answering => !!(pending || active || inspecting || (refreshing && !answering)),
     changed: refresh,
     disconnected() {
       inspecting?.controller.abort();

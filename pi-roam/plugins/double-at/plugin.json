@@ -1,0 +1,7 @@
+{
+  "name": "mtgr.double-at",
+  "version": "0.2.0",
+  "title": "Double-at session picker",
+  "description": "Type @@ to mention sessions across projects and see which agents are working.",
+  "requires": ["pi.commands", "pi.sessions", "pi.transcript"]
+}

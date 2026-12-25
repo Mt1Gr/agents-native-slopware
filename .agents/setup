@@ -54,6 +54,7 @@ if ! command -v mise >/dev/null 2>&1; then
 fi
 echo "Preparing Pi TUI and Roam development dependencies"
 mise trust mise.toml
+mise lock --check --platform linux-x64,linux-arm64,macos-x64,macos-arm64
 time mise install
 time mise run setup
 

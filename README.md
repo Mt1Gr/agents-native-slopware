@@ -56,7 +56,7 @@ Keep `mise` and `uv` side by side so their cross-references resolve. The Pi bund
 
 ## Development
 
-Install [mise](https://mise.jdx.dev/getting-started.html) and Git. Pi TUI terminal tests also need tmux. Review [mise.toml](mise.toml), then run from the repository root:
+Install [mise](https://mise.jdx.dev/getting-started.html) 2026.12.14 or newer and Git. Pi TUI terminal tests also need tmux. Review [mise.toml](mise.toml) and [mise.lock](mise.lock) before trusting the checkout, then run from the repository root:
 
 ```sh
 mise trust mise.toml
@@ -70,6 +70,15 @@ mise run setup
 | --- | --- | --- |
 | [Pi TUI and shared skills](pi/README.md#development) | `mise run setup:pi` | `mise run test:pi` |
 | [Pi Roam](pi-roam/README.md#development) | `mise run setup:roam` | `mise run check:roam` and `mise run test:roam` |
+
+### Updating development dependencies
+
+Run `mise run audit` to check the tool lock and look up known vulnerabilities in Node and both npm trees. Setup itself doesn't send dependency lists to audit services.
+
+- For Node, update `.node-version`, then run `mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64`. Review the URLs and SHA-256 checksums against Node's release before committing. A normal `mise install` requires a matching lock entry.
+- For npm changes, use `mise exec -- npm install …` from the repository root or `pi-roam/`. The project environment disables install scripts and sets npm's minimum release age to two days. Plain npm outside mise does not inherit these settings. Review the relevant `package-lock.json` and rerun setup and tests.
+
+The [48-hour delay](https://mise.jdx.dev/security.html#minimum-release-age) applies when resolving floating versions such as `latest`. It does not quarantine existing lock entries. Check publication dates for exact tool pins and review direct downloads separately. For an urgent security fix, document why the update cannot wait.
 
 ### Adding an agent
 

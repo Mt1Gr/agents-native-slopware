@@ -1,3 +1,16 @@
+min_version = "2026.12.14"
+
+[tool_config]
+locked = true
+
+[settings]
+minimum_release_age = "48h"
+
+# npm resolves project dependencies independently of mise's tool registry.
+[env]
+NPM_CONFIG_MIN_RELEASE_AGE = "2"
+NPM_CONFIG_IGNORE_SCRIPTS = "true"
+
 [tools]
 node = "{{ read_file(path=config_root ~ '/.node-version') | trim }}"
 
@@ -24,3 +37,7 @@ run = "npm run check"
 [tasks."test:roam"]
 dir = "pi-roam"
 run = "npm test"
+
+[tasks.audit]
+description = "Check the tool lock and audit Node and both npm dependency trees"
+run = ["mise lock --check", "mise audit --no-global", "npm audit", "npm audit --prefix pi-roam"]

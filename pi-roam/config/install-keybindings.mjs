@@ -3,10 +3,24 @@ import { linkSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, write
 import { join } from "node:path";
 import defaults from "./keybindings.json" with { type: "json" };
 
-import { mergeKeybindings } from "./keybindings.mjs";
+import { isDeepStrictEqual } from "node:util";
+import { syncKeybindings } from "./keybindings.mjs";
 
 function roam(...args) {
 	return JSON.parse(execFileSync("pi-roam", [...args, "--json"], { encoding: "utf8" }));
+}
+
+// Older bundles left no ownership record. Adopt only a completely stock file.
+function bootstrap(current, previous) {
+	if (isDeepStrictEqual(current, defaults)) return current;
+	if (!/^[a-f0-9]{40,64}$/.test(previous ?? "")) return {};
+	try {
+		const old = execFileSync("git", ["show", previous + ":pi-roam/config/keybindings.json"], { stdio: "pipe" });
+		if (isDeepStrictEqual(current, JSON.parse(old))) return current;
+	} catch {
+		// An older checkout may predate the manifest.
+	}
+	return {};
 }
 
 function install() {
@@ -24,10 +38,26 @@ function install() {
 	if (stat && !stat.isFile()) return `${file} is not a regular file`;
 	const original = stat ? readFileSync(file, "utf8") : null;
 	// Roam accepts JSONC. Never strip comments or try to repair an existing file.
-	const { bindings, added, unchanged, skipped } = mergeKeybindings(JSON.parse(original ?? "{}"), defaults);
+	const current = JSON.parse(original ?? "{}");
+	const state = join(config, "slopware-keybindings.json");
+	const saved = lstatSync(state, { throwIfNoEntry: false });
+	if (saved && !saved.isFile()) return state + " is not a regular file";
+	const before = saved ? JSON.parse(readFileSync(state, "utf8")) : bootstrap(current, process.argv[2]);
+	const { bindings, added, unchanged, skipped, retired, managed } = syncKeybindings(current, defaults, before);
 	for (const reason of skipped) console.warn(`Skipped ${reason}`);
-	const summary = `Pi Roam shortcuts: ${added} added, ${unchanged} unchanged, ${skipped.length} skipped.`;
-	if (!added) {
+	const summary = `Pi Roam shortcuts: ${added} added, ${unchanged} unchanged, ${skipped.length} skipped, ${retired} retired.`;
+	function saveState() {
+		if (saved && isDeepStrictEqual(before, managed)) return;
+		const tmp = state + "." + process.pid + ".tmp";
+		writeFileSync(tmp, JSON.stringify(managed, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+		try {
+			renameSync(tmp, state);
+		} finally {
+			rmSync(tmp, { force: true });
+		}
+	}
+	if (!added && !retired) {
+		if (stat) saveState();
 		console.log(summary);
 		return;
 	}
@@ -45,6 +75,7 @@ function install() {
 	} finally {
 		rmSync(temp, { force: true });
 	}
+	saveState();
 	console.log(summary);
 	try {
 		execFileSync("pi-roam", ["config", "check"], { stdio: "ignore" });

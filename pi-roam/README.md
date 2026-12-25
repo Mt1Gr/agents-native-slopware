@@ -18,7 +18,7 @@ If you have an earlier standalone updater, rerun the Roam command once. Both bun
 
 Both installation and sidebar updates discover every `SKILL.md` one directory below [shared skills](../skills/) and [Roam skills](skills/). They link each skill directory into `~/.config/pi/skills/`, so edits and supporting files follow the checkout. New skills need no manifest entry. Existing links to same-named Pi TUI skills are preserved and remain managed by Pi TUI. Duplicate folder names or other conflicting local skills stop preparation before any new links are created.
 
-For later updates, click the green arrow beside Inbox. **No confirmation:** it runs the fetched bundle preparation, updates skills and browser dependencies and installs new [bundled plugins](bundle.json) for everyone on this Pi. It reloads changed bundled plugins without a global Apply. It also adds missing [shortcut defaults](config/README.md#shortcut-defaults), respecting conflicts and explicit removals. If you rerun a bundle command instead, review pending edits in **Plugins** before choosing **Apply**.
+For later updates, click the green arrow beside Inbox. **No confirmation:** it runs the fetched bundle preparation, updates skills and browser dependencies and installs new [bundled plugins](bundle.json) for everyone on this Pi. It reloads changed bundled plugins without a global Apply. It also syncs [shortcut defaults](config/README.md#shortcut-defaults), respecting conflicts and explicit removals. If you rerun a bundle command instead, review pending edits in **Plugins** before choosing **Apply**.
 
 Disable individual plugins to keep them off. Removing a source allows the next bundle install or update to add it again.
 

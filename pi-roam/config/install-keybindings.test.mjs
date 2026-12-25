@@ -33,6 +33,7 @@ esac\n`,
 	);
 	return {
 		file,
+		setDefaults(value) { writeFileSync(join(dir, "keybindings.json"), JSON.stringify(value)); },
 		checks: join(config, "checks"),
 		run(policy = "absent") {
 			return execFileSync("node", [script], {
@@ -159,4 +160,34 @@ test("mod overlaps Control or Command only on the same platform across both step
 	const result = mergeKeybindings(current, { next: { add: ["mod+l", "mod+g mod+p", "mod+k mod+s"] } });
 	assert.deepEqual(result.bindings.next.add, ["mod+g mod+p"]);
 	assert.equal(result.skipped.length, 2);
+});
+
+test("updates stock shortcuts, including command reassignment and deletion-only releases", (t) => {
+	const { file, run, setDefaults } = fixture(t, defaults);
+	writeFileSync(file, JSON.stringify(defaults));
+	run();
+	const next = { other: { add: ["ctrl+alt+down"] }, [command]: { add: ["ctrl+j"] } };
+	setDefaults(next);
+	run();
+	assert.deepEqual(JSON.parse(readFileSync(file)), next);
+	setDefaults({});
+	run();
+	assert.deepEqual(JSON.parse(readFileSync(file)), {});
+	assert.match(run(), /0 retired/);
+});
+
+test("sync preserves local entries, changed arguments and opt-outs across releases", (t) => {
+	const { file, run, setDefaults } = fixture(t, {
+		first: { add: ["ctrl+a", "ctrl+b", { key: "ctrl+c", args: 1 }] },
+	});
+	writeFileSync(file, JSON.stringify({ first: { add: ["ctrl+a"], remove: ["ctrl+d"] } }));
+	run();
+	const current = JSON.parse(readFileSync(file));
+	current.first.add[2].args = 2;
+	writeFileSync(file, JSON.stringify(current));
+	setDefaults({ first: { add: ["ctrl+d", "ctrl+e"] } });
+	run();
+	assert.deepEqual(JSON.parse(readFileSync(file)), {
+		first: { add: ["ctrl+a", { key: "ctrl+c", args: 2 }, "ctrl+e"], remove: ["ctrl+d"] },
+	});
 });

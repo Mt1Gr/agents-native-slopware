@@ -147,3 +147,29 @@ export function mergeKeybindings(current, defaults) {
 	}
 	return { ...result, bindings: Object.fromEntries(bindings) };
 }
+
+// Track only exact entries we installed. A local change to arguments or spelling
+// releases ownership, even if Roam treats the two keys as equivalent.
+export function syncKeybindings(current, defaults, managed) {
+	entries(current, false);
+	entries(managed, true);
+	const local = structuredClone(current);
+	const has = (map, id, entry) => Object.hasOwn(map, id) && map[id].add?.some((key) => isDeepStrictEqual(key, entry));
+	let retired = 0;
+	for (const [id, change] of Object.entries(local)) {
+		if (!change.add) continue;
+		const keep = change.add.filter((entry) => !has(managed, id, entry) || has(defaults, id, entry));
+		if (keep.length === change.add.length) continue;
+		retired += change.add.length - keep.length;
+		if (keep.length) change.add = keep;
+		else if (change.remove) delete change.add;
+		else delete local[id];
+	}
+	const result = mergeKeybindings(local, defaults);
+	const next = new Map();
+	for (const [id, change] of Object.entries(result.bindings)) {
+		const add = change.add?.filter((entry) => has(managed, id, entry) || !has(local, id, entry));
+		if (add?.length) next.set(id, { add });
+	}
+	return { ...result, retired, managed: Object.fromEntries(next) };
+}

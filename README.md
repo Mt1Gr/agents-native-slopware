@@ -36,7 +36,7 @@ Both bundles above, plus the shared skills in `~/.agents/skills/` for other codi
 curl -fsSL https://raw.githubusercontent.com/Mt1Gr/agents-native-slopware/main/pi-roam/install.sh | sh -s all
 ```
 
-In [Pi TUI](pi/README.md), run `/reload` in open sessions. Use `pi config` to disable extensions such as Notify, which can show reply previews on your lock screen. In [Pi Roam](pi-roam/README.md), enable **Home folder skills** if disabled. The sidebar updater checks hourly and adds missing shortcuts when you click the update arrow; the separate daily timer is optional.
+In [Pi TUI](pi/README.md), run `/reload` in open sessions. Use `pi config` to disable extensions such as Notify, which can show reply previews on your lock screen. In [Pi Roam](pi-roam/README.md), enable **Home folder skills** if disabled. The sidebar updater checks hourly and syncs bundled shortcuts when you click the update arrow; the separate daily timer is optional.
 
 ## Shared skills
 

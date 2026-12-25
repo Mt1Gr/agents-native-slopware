@@ -105,7 +105,7 @@ else
 fi
 shortcut=$repo/pi-roam/config/install-keybindings.mjs
 if [ -f "$shortcut" ]; then
-  node "$shortcut"
+  node "$shortcut" "$previous"
 else
   echo "Skipped keyboard shortcuts: update $repo and rerun the installer" >&2
 fi

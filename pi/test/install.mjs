@@ -75,6 +75,8 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
   });
 
   const installed = join(agentDir, "git", source);
+  assert.equal(await realpath(join(installed, "node_modules/pi-intercom")),
+    await realpath(join(installed, "pi/vendor/pi-intercom")));
   const { default: lock } = await import("../../package-lock.json", { with: { type: "json" } });
   for (const [path, pkg] of Object.entries(lock.packages)) {
     if (pkg.dev) assert.ok(!existsSync(join(installed, path)), `Installed dev-only dependency: ${path}`);

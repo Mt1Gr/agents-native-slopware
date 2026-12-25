@@ -1594,8 +1594,11 @@ test("broker disconnects a connection that exceeds the local rate limit", { conc
   const raw = await connectRawRegistered("rate-limit-worker-id", "rate-limit-worker");
 
   try {
-    raw.socket.on("error", () => undefined);
-    const closed = once(raw.socket, "close");
+    // The broker destroys the connection with unread frames, so reset can precede close.
+    const closed = new Promise<void>((resolve, reject) => {
+      raw.socket.on("error", (error: NodeJS.ErrnoException) => { if (error.code !== "ECONNRESET") reject(error); });
+      raw.socket.once("close", () => resolve());
+    });
     for (let i = 0; i < 300; i += 1) {
       raw.writeMessage(raw.socket, { type: "list", requestId: `flood-${i}` });
     }

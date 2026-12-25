@@ -4,9 +4,9 @@ Thanks to the [Pi](https://github.com/earendil-works/pi) maintainers and the aut
 
 ## Bundled extensions
 
-The [Pi bundle](pi/README.md#extensions) loads these upstream packages directly. See the [Pi manifest](pi/package.json) for the pinned versions.
+The [Pi bundle](pi/README.md#extensions) includes code from these projects.
 
-- [Nico Bailon’s pi-intercom](https://github.com/nicobailon/pi-intercom) provides local session messaging and the Intercom skill. We customize how incoming messages appear in Pi.
+- [Nico Bailon’s pi-intercom](https://github.com/nicobailon/pi-intercom) provides local session messaging and the Intercom skill. Our [MIT-licensed copy](pi/vendor/pi-intercom/LICENSE) adds replies-only inboxes and opt-in follow-ups.
 - [Earendil’s pi-claude-code](https://github.com/earendil-works/pi-claude-code) provides the Claude Code subscription integration.
 
 ## Shared skills

@@ -1,8 +1,6 @@
-<p>
-  <img src="banner.png" alt="pi-intercom" width="1100">
-</p>
-
 # Pi Intercom
+
+This private workspace is based on [pi-intercom v0.19.0](https://github.com/nicobailon/pi-intercom/tree/v0.19.0). The [Pi bundle](../../README.md) loads this copy automatically. Installing the upstream npm package separately would load a second copy without the local inbox and follow-up changes.
 
 Direct 1:1 messaging between pi sessions on the same machine. Send context, findings, or requests from one session to another — whether you're driving the conversation or letting agents coordinate.
 

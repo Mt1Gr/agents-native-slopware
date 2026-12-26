@@ -51,13 +51,14 @@ if [ "$mode" != skills ]; then
   version=$(pi-roam status | awk '$1 == "version" { print $2; exit }')
   names=$(node --input-type=commonjs -e '
     const { plugins } = require("./pi-roam/bundle.json");
-    const supports111 = Number(/^v?1\.(\d+)\./.exec(process.argv[1])?.[1]) >= 11;
+    const minor = Number(/^v?1\.(\d+)\./.exec(process.argv[1])?.[1] ?? 0);
     for (const name of plugins) {
       if (!/^[a-z][a-z0-9-]*$/.test(name) || name === "slopware-updater" ||
           require("./pi-roam/plugins/" + name + "/plugin.json").name !== "mtgr." + name)
         throw Error("Invalid bundled plugin");
-      if (!supports111 && (name === "personal-yolo" || name === "worktrees")) {
-        console.error(`Skipping ${name}: requires Pi Roam 1.11+.`);
+      const required = name === "read-delay" ? 12 : ["personal-yolo", "worktrees"].includes(name) ? 11 : 0;
+      if (minor < required) {
+        console.error(`Skipping ${name}: requires Pi Roam 1.${required}+.`);
         continue;
       }
       console.log(name);

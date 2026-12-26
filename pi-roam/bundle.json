@@ -1,3 +1,3 @@
 {
-  "plugins": ["skill-picker", "hover-archive", "double-at", "session-nav", "selection-actions", "focus-input", "shortcut-hints", "session-drag", "personal-yolo", "review-first", "worktrees"]
+  "plugins": ["skill-picker", "hover-archive", "double-at", "session-nav", "selection-actions", "focus-input", "shortcut-hints", "session-drag", "personal-yolo", "review-first", "read-delay", "worktrees"]
 }

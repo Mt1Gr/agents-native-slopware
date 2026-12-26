@@ -73,12 +73,13 @@ esac\n`, { mode: 0o755 });
   rmSync(join(cwd, "pi-roam/skills/shared"), { recursive: true });
   env.tui = join(home, "tui");
   mkdirSync(join(env.tui, "skills"), { recursive: true });
-  for (const version of ["1.10.0", "1.11.0"]) {
+  for (const version of ["1.10.0", "1.11.0", "1.12.0"]) {
     env.ROAM_VERSION = version;
     for (const mode of ["roam", "all"]) {
       const initial = run("sh", "pi-roam/prepare.sh", mode);
       for (const name of plugins) {
-        assert.equal(initial.includes(`plugins/${name} --yes`), version !== "1.10.0" || !["personal-yolo", "worktrees"].includes(name));
+        const installed = name === "read-delay" ? version === "1.12.0" : version !== "1.10.0" || !["personal-yolo", "worktrees"].includes(name);
+        assert.equal(initial.includes(`plugins/${name} --yes`), installed, `${mode} ${version}: ${name}`);
       }
       assert.ok(initial.includes(`${updater} --yes`));
       for (const file of globSync("*.module.css", { cwd: join(cwd, "pi-roam/plugins/slopware-updater") })) {
@@ -111,9 +112,10 @@ esac\n`, { mode: 0o755 });
   for (const dir of [...original, ...added]) linked(dir, "after");
   assert.equal(readFileSync(join(updater, "README.md"), "utf8"), "changed");
   env.ROAM_VERSION = "1.10.0";
-  assert.equal(update(), plan.replace("personal-yolo no\n", "").replace("worktrees no\n", ""));
+  const beforeDelay = plan.replace("read-delay no\n", "");
+  assert.equal(update(), beforeDelay.replace("personal-yolo no\n", "").replace("worktrees no\n", ""));
   env.ROAM_VERSION = "1.11.0";
-  assert.equal(update(), plan);
+  assert.equal(update(), beforeDelay);
   // A standalone picker predates web.tsx. Simulate Roam refusing the first replacement.
   const legacy = join(home, ".local/share/mtgr.skill-picker");
   const picker = join(cwd, "pi-roam/plugins/skill-picker");

@@ -65,7 +65,7 @@ try {
     mode: 0o755,
   });
   // openPage runs a disposable Pi, not the CLI's default server.
-  writeFileSync(join(home, "pi-roam"), '#!/bin/sh\n[ "$1" = status ] && echo "  version  1.11.0"\n', { mode: 0o755 });
+  writeFileSync(join(home, "pi-roam"), '#!/bin/sh\n[ "$1" = status ] && echo "  version  1.12.0"\n', { mode: 0o755 });
   writeFileSync(
     join(home, "npm"),
     '#!/bin/sh\nsleep 1\nif [ ! -e "$HOME/attempt" ]; then touch "$HOME/attempt"; exit 1; fi\n',

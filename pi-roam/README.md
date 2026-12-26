@@ -18,6 +18,8 @@ The command installs the skills, [Skill Picker](plugins/skill-picker/README.md),
 
 On Pi Roam 1.11+, the bundle also includes [Personal YOLO](plugins/personal-yolo/README.md), off by default. Both installers and the sidebar updater skip it on 1.10. On a Pi only you use, **Global Settings → This Pi → YOLO mode** gives private sessions Global Admin. Turn it off and verify cleanup before sharing or disabling the plugin.
 
+Both bundles include [Review first](plugins/review-first/README.md). Each project and the projectless list show unread, failed, working and idle sessions in that order, newest first within each group. Disable **Review first** in Plugins to restore activity order.
+
 If you have an earlier standalone updater, rerun the Roam command once. Both bundle commands fast-forward a clean installed `main` checkout, register the bundled plugins from it and upgrade an unmodified copy of the old updater. Review pending changes in **Plugins** and choose **Apply** once to load the upgraded updater. Apply includes unrelated pending edits. The old sidebar button alone cannot upgrade its separate copy.
 
 Both installation and sidebar updates discover every `SKILL.md` one directory below [shared skills](../skills/) and [Roam skills](skills/). They link each skill directory into `~/.config/pi/skills/`, so edits and supporting files follow the checkout. New skills need no manifest entry. Existing links to same-named Pi TUI skills are preserved and remain managed by Pi TUI. Duplicate folder names or other conflicting local skills stop preparation before any new links are created.

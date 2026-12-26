@@ -1,0 +1,26 @@
+/* Elanor already stacks these items in a flex column. Ties keep Roam's newest-first
+   order. Leave content at zero and places after sessions, as in the native tree. */
+[data-coding-rail]:has(.enabled) [data-coding-level] > ul {
+  /* biome-ignore lint/correctness/noUnknownProperty: CSS Display 4 keeps Tab and reading order aligned with the rows. */
+  reading-flow: flex-visual;
+}
+
+[data-coding-rail]:has(.enabled) [data-coding-item-of="session"] {
+  order: 4;
+}
+
+[data-coding-rail]:has(.enabled) [data-coding-item-of="session"]:has([data-session-mark="unread"]) {
+  order: 1;
+}
+
+[data-coding-rail]:has(.enabled) [data-coding-item-of="session"]:has([data-session-mark="failed"]) {
+  order: 2;
+}
+
+[data-coding-rail]:has(.enabled) [data-coding-item-of="session"]:has([data-session-mark="working"]) {
+  order: 3;
+}
+
+[data-coding-rail]:has(.enabled) [data-coding-item-of="place"] {
+  order: 5;
+}

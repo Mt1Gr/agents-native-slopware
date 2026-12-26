@@ -1,0 +1,7 @@
+{
+  "name": "mtgr.review-first",
+  "version": "0.1.0",
+  "title": "Review first",
+  "description": "Show unread, failed, working and then idle sessions within each Coding sidebar level.",
+  "requires": ["pi.coding", "pi.sessions"]
+}

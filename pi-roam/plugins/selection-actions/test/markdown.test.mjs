@@ -20,3 +20,14 @@ test("copying highlighted code keeps indentation and fences without copying the 
   range.selectNodeContents(window.document.body);
   assert.equal(selectedMarkdown(window.document.body, range), "````\n  echo ```\n````");
 });
+
+test("quotes keep file labels once and include disclosure text only when expanded", t => {
+  const { window } = new JSDOM('<p>Edit <button data-mention-copy><span data-file-chip="name">app.ts</span><span aria-hidden="true">@app.ts</span></button> now.</p><details><summary>More</summary><p>Extra</p></details><p>End</p>');
+  t.after(() => window.close());
+  const { document } = window;
+  const range = document.createRange();
+  range.selectNodeContents(document.body);
+  assert.equal(selectedMarkdown(document.body, range), "Edit app.ts now.\n\nMore\n\nEnd");
+  document.querySelector("details").open = true;
+  assert.equal(selectedMarkdown(document.body, range), "Edit app.ts now.\n\nMore\n\nExtra\n\nEnd");
+});

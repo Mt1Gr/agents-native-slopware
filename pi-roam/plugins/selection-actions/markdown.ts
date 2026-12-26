@@ -9,7 +9,15 @@ export function selectedMarkdown(message: Element, range: Range): string {
       );
     }
     const el = node as Element;
-    if (node.nodeType !== node.ELEMENT_NODE || el.matches('button,time,svg,[aria-hidden="true"],[inert]')) return "";
+    if (node.nodeType !== node.ELEMENT_NODE || el.matches('button:not([data-mention-copy]),time,svg,[aria-hidden="true"],[inert],[hidden],[data-transcript-note]')) return "";
+    if (el.matches("details:not([open])")) {
+      const summary = el.querySelector(":scope > summary");
+      return summary ? read(summary) : "";
+    }
+    if (el.hasAttribute("data-mention-copy")) {
+      const name = el.querySelector('[data-file-chip="name"]');
+      return name ? read(name) : Array.from(el.childNodes, read).join("");
+    }
     if (el.tagName === "BR") return "\n";
     const text = Array.from(el.childNodes, read).join("");
     if (!text.trim()) return text;
@@ -28,7 +36,7 @@ export function selectedMarkdown(message: Element, range: Range): string {
       }
       case "H1": case "H2": case "H3": case "H4": case "H5": case "H6":
         return `${"#".repeat(Number(el.tagName[1]))} ${text}\n\n`;
-      case "P": return `${text}\n\n`;
+      case "P": case "SUMMARY": return `${text}\n\n`;
       case "BLOCKQUOTE": return `${text.trim().replace(/^/gm, "> ")}\n\n`;
       case "LI": {
         const list = el.parentElement;

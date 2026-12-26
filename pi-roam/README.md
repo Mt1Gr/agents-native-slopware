@@ -22,7 +22,7 @@ Both installation and sidebar updates discover every `SKILL.md` one directory be
 
 For later updates, click the green arrow beside Inbox. **No confirmation:** it runs the fetched bundle preparation, updates skills and browser dependencies and installs new [bundled plugins](bundle.json) for everyone on this Pi. It reloads changed bundled plugins without a global Apply. It also syncs [shortcut defaults](config/README.md#shortcut-defaults), respecting conflicts and explicit removals. If you rerun a bundle command instead, review pending edits in **Plugins** before choosing **Apply**.
 
-Disable individual plugins to keep them off. Removing a source allows the next bundle install or update to add it again.
+Both installers and sidebar updates [migrate unmodified standalone plugins](plugins/slopware-updater/README.md#standalone-plugins) to the checkout. They keep the originals and back them up first. Disable individual plugins to keep them off. Removing a source allows the next bundle install or update to add it again.
 
 The [Everything command](../README.md#everything) also installs Pi TUI and links its shared skills into `~/.agents/skills/`. Those links follow `pi update`. To migrate `$browsing-web` to `$testing-with-playwright`, run `pi update` before updating Roam, or rerun Everything. Remove the links before removing the Pi TUI package.
 

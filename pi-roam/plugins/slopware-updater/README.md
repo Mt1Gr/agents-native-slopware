@@ -11,3 +11,9 @@ If the checkout advanced outside Roam, the next sidebar update also rechecks ena
 A failed rollout is not a rollback. A marker in the clone's `.git/slopware-pending` keeps the merged revision retryable even after a restart. Fix any local conflicts or dependency access problems and click retry. If migration or a plugin build fails, review Plugins and the installed checkout. Do not edit the installed updater copy in place.
 
 Install or migrate using the [Roam bundle](../../README.md#install-the-roam-bundle). Disable the updater in Plugins to stop its background checks. Run `mise run test:roam` for offline tests.
+
+## Standalone plugins
+
+Both installers and the sidebar update on the default Pi move an enabled, app-installed folder source at `~/.local/share/mtgr.<name>` or `~/.local/share/mtgr/<name>` to the checkout only if it matches a version in Git history. The `test/` directory may be absent. Modified, disabled, shared and external sources stay registered as they are. The updater itself stays separate.
+
+Before switching sources, preparation verifies a copy in `~/.local/share/slopware-backup-*/` and leaves the original folder intact. If installation fails, it tries to register the original again. Check `pi-roam plugin sources --json` for the running paths and `.git/slopware-sources.log` in the checkout for migration decisions. To revert a switch, remove the checkout source with `pi-roam plugin remove <folder>` and install the original with `pi-roam plugin install <original> --yes`. A future bundle update can migrate it again.

@@ -33,6 +33,7 @@ try {
   const { plugins } = JSON.parse(readFileSync(new URL("bundle.json", source)));
   for (const file of [
     "prepare.sh",
+    "config/install-plugins.mjs",
     "bundle.json",
     "skills",
     "plugins/slopware-updater",

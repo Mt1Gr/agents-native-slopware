@@ -64,6 +64,8 @@ test("Roam and Everything installs and sidebar updates deliver the bundled short
   writeFileSync(join(temp, "npm"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   writeFileSync(join(temp, "pi-roam"), `#!/bin/sh
 case "$*" in
+  'plugin list --json') echo '{"plugins":[]}' ;;
+  'plugin sources --json') echo '{"sources":[]}' ;;
   'paths --json') printf '{"config":"%s/server"}' "$HOME" ;;
   'config --json') echo '{"files":[{"name":"keybindings.json","layers":[{"layer":"admin","state":"absent"}],"problems":[]}]}' ;;
 esac\n`, { mode: 0o755 });

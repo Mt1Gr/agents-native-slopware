@@ -1,5 +1,5 @@
 #!/bin/sh
-# Shared bundle preparation. Only the installer registers sources via the CLI.
+# Shared bundle preparation, including upgrades from earlier sidebar versions.
 set -eu
 mode=$1 previous=${2:-}
 # Keep stdout machine-readable for the server; route tool output to stderr.
@@ -117,6 +117,7 @@ if [ -d "$bundle/old" ]; then
 elif [ ! -d "$plugin" ]; then
   mv "$bundle/new" "$plugin"
 fi
+node pi-roam/config/install-plugins.mjs "$mode" "$PPID"
 if [ "$mode" = update ]; then
   for name in $names slopware-updater; do
     changed=no
@@ -124,7 +125,6 @@ if [ "$mode" = update ]; then
     printf '%s %s\n' "$name" "$changed" >&3
   done
 else
-  for name in $names; do pi-roam plugin install "$repo/pi-roam/plugins/$name" --yes; done
   pi-roam plugin install "$plugin" --yes
   if [ -n "$previous" ] && ! git diff --quiet "$previous" HEAD -- pi-roam/plugins; then
     echo 'Review pending plugin edits before choosing Apply in Plugins. Apply includes unrelated edits.'

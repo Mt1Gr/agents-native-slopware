@@ -47,9 +47,15 @@ test("bundle install, changed and new plugins, skill links and pristine updater 
   const original = ["skills/shared", "pi-roam/skills/pi-roam-config"];
   const added = ["skills/new", "pi-roam/skills/new-roam"];
   for (const dir of original) skill(dir, "before");
-  for (const name of ["npm", "pi-roam"]) writeFileSync(join(home, name), '#!/bin/sh\necho "$@"\n', { mode: 0o755 });
+  writeFileSync(join(home, "npm"), '#!/bin/sh\necho "$@"\n', { mode: 0o755 });
+  writeFileSync(join(home, "pi-roam"), `#!/bin/sh
+case "$*" in
+  'plugin list --json') echo '{"plugins":[]}' ;;
+  'plugin sources --json') echo '{"sources":[]}' ;;
+  *) echo "$@" ;;
+esac\n`, { mode: 0o755 });
   const source = new URL("../../../", import.meta.url);
-  for (const file of ["prepare.sh", "bundle.json", "plugins/slopware-updater"]) {
+  for (const file of ["prepare.sh", "config/install-plugins.mjs", "bundle.json", "plugins/slopware-updater"]) {
     cpSync(new URL(file, source), join(cwd, "pi-roam", file), { recursive: true });
   }
   const { plugins } = JSON.parse(readFileSync(new URL("bundle.json", source)));
@@ -98,6 +104,39 @@ test("bundle install, changed and new plugins, skill links and pristine updater 
   for (const dir of [...original, ...added]) linked(dir, "after");
   assert.equal(readFileSync(join(updater, "README.md"), "utf8"), "changed");
   assert.equal(update(), plan);
+  // A standalone picker predates web.tsx. Simulate Roam refusing the first replacement.
+  const legacy = join(home, ".local/share/mtgr.skill-picker");
+  const picker = join(cwd, "pi-roam/plugins/skill-picker");
+  cpSync(join(picker, "plugin.json"), join(legacy, "plugin.json"));
+  const registered = join(home, "registered");
+  writeFileSync(registered, legacy);
+  writeFileSync(join(home, "pi-roam"), `#!/bin/sh
+path=$(cat "$HOME/registered")
+case "$2" in
+  list) echo '{"plugins":[{"name":"mtgr.skill-picker","state":"loaded","switch":{"kind":"free","on":true}}]}' ;;
+  sources) printf '{"sources":[{"source":"dir:%s","plugins":["mtgr.skill-picker"],"running":{"path":"%s"},"state":{"kind":"ready"},"listing":{"layer":"app","shadows":[]}}]}' "$path" "$path" ;;
+  remove) test "$3" = "$path" || exit 1; > "$HOME/registered" ;;
+  install) if [ "$3" = "$PWD/pi-roam/plugins/skill-picker" ] && [ -e "$HOME/refuse" ]; then exit 1; fi
+    printf %s "$3" > "$HOME/registered" ;;
+esac\n`);
+  const migrate = () => run("node", "pi-roam/config/install-plugins.mjs", "roam");
+  // Only this source exists in the simulated Pi. Limit the fixture's bundle to it.
+  write("pi-roam/bundle.json", JSON.stringify({ plugins: ["skill-picker"] }));
+  writeFileSync(join(legacy, "extra"), "mine");
+  migrate();
+  assert.equal(readFileSync(registered, "utf8"), legacy);
+  rmSync(join(legacy, "extra"));
+  writeFileSync(join(home, "refuse"), "");
+  assert.throws(migrate);
+  assert.equal(readFileSync(registered, "utf8"), legacy);
+  rmSync(join(home, "refuse"));
+  migrate();
+  assert.equal(readFileSync(registered, "utf8"), picker);
+  const backups = () => globSync(".local/share/slopware-backup-*/mtgr.skill-picker/plugin.json", { cwd: home });
+  assert.equal(backups().length, 2);
+  assert.deepEqual(readFileSync(join(home, backups()[0])), readFileSync(join(legacy, "plugin.json")));
+  migrate();
+  assert.equal(backups().length, 2);
   writeFileSync(join(updater, "README.md"), "personal");
   assert.throws(update, /Refusing to replace/);
   assert.equal(readFileSync(join(updater, "README.md"), "utf8"), "personal");

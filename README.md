@@ -10,7 +10,7 @@ These commands install runtime dependencies only. Git downloads the repository, 
 
 ### Pi TUI
 
-All 16 extensions, both prompts, the Pi Intercom skill, and all shared skills for Pi 1.10+.
+All 17 extensions, three prompts, the Pi Intercom skill, and all shared skills for Pi 1.10+. [Desktop control](pi/README.md#desktop-control) asks for approval each run.
 
 ```sh
 pi install git:github.com/Mt1Gr/agents-native-slopware

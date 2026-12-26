@@ -33,7 +33,20 @@ async function verifyCLI(t, root, names) {
     pane().match(/\[Extensions\]\s+([\w-]+(?:,\s+[\w-]+)*)/)?.[1]);
   assert.deepEqual(loaded.split(/,\s+/).sort(), names);
   t.diagnostic(`Loaded: ${names.join(", ")}`);
-  agent.call("browser", { args: ["--version"] });
+  agent.call("desktop", { args: ["version"] });
+  await until("desktop consent", () => pane().includes("Allow desktop access?"));
+  tm("send-keys", "Enter");
+  const desktop = await pi.tool();
+  assert.equal(JSON.parse(desktop.input).data.os, process.platform);
+  desktop.call("desktop", { args: ["version", "--headed"] });
+  await until("physical input consent", () => pane().includes("Allow physical input?"));
+  tm("send-keys", "Down", "Enter");
+  const declined = await pi.tool();
+  assert.match(declined.input, /declined/);
+  declined.call("desktop", { args: ["version"] });
+  const blocked = await pi.tool();
+  assert.match(blocked.input, /declined/);
+  blocked.call("browser", { args: ["--version"] });
   const result = await pi.tool();
   const manifest = await import("../../skills/testing-with-playwright/scripts/package.json", { with: { type: "json" } });
   assert.equal(result.input, manifest.default.dependencies["@playwright/cli"]);
@@ -98,7 +111,7 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
   assert.deepEqual(errors, []);
   const names = extensions.map((e) => basename(dirname(e.path))).sort();
   assert.deepEqual(names, [
-    "auto-rename", "background", "browser", "claude-code", "duckdb", "intercom", "notify", "schedule", "side", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "ui-prompt", "ui-transcript", "web",
+    "auto-rename", "background", "browser", "claude-code", "desktop", "duckdb", "intercom", "notify", "schedule", "side", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "ui-prompt", "ui-transcript", "web",
   ]);
   await verifyCLI(t, installed, names);
   assert.ok(extensions.some((e) => e.commands.has("side")));
@@ -119,7 +132,7 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
   assert.equal(notifications.length, 1);
   assert.match(notifications[0][0], /Claude Code is not installed/);
   assert.equal(notifications[0][1], "error");
-  assert.deepEqual(loader.getPrompts().prompts.map((p) => p.name).sort(), ["fix-cr-findings", "proof"]);
+  assert.deepEqual(loader.getPrompts().prompts.map((p) => p.name).sort(), ["desktop", "fix-cr-findings", "proof"]);
   assert.deepEqual(loader.getSkills().skills.map((s) => s.name).sort(), ["commit", "github", "grilling", "mise", "pi-intercom", "reporting-issues", "restack", "review", "ship", "testing-with-playwright", "uv"]);
   const browser = extensions.find(e => e.tools.has("browser"));
   assert.ok(browser);

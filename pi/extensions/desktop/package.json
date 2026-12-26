@@ -1,0 +1,11 @@
+{
+  "name": "@agents-native-slopware/desktop",
+  "private": true,
+  "type": "module",
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "optionalDependencies": {
+    "agent-desktop": "1.4.1"
+  }
+}

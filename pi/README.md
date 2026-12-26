@@ -1,6 +1,6 @@
 # Pi extensions, prompts, and skills
 
-Install sixteen Pi extensions, two prompt templates, and nine skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
+Install seventeen Pi extensions, three prompt templates, and nine skills directly from GitHub, or [enable just one extension](#enable-just-one-extension). No manual clone or npm install is needed.
 
 Use `$reporting-issues` or `/skill:reporting-issues` in Pi to prepare a report and any relevant redacted logs. Review, attach, and send them yourself. If Pi won't start, describe what you tried, what happened, and what you expected. Leave out secrets and private code.
 
@@ -109,6 +109,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
 | [DuckDB](#duckdb) | Query local or remote data with SQL from Pi or Codemode. Reuse temporary tables across calls. |
 | [Browser](docs/browser/README.md) | Test and debug web apps in a fresh headless Chromium session. |
+| [Desktop](#desktop-control) | Work in existing desktop apps with your approval. |
 | UI Prompt | Reserves three typing rows in fullscreen Pi and Omarchy. Click the project or branch to toggle the working directory. Long paths wrap below the prompt. Shows task status when present. |
 | Skill Picker | Type `$` to browse skills and prompt templates. Keeps both out of `/` suggestions without changing Pi settings. |
 | Thinking Arrows | Change thinking effort with Shift+↑ or Shift+↓. Save the default with Ctrl+S. |
@@ -171,6 +172,19 @@ To control only the reply previews, use `PI_NOTIFY=always pi` to keep them along
 
 - Run [`/proof`](prompts/proof.md) after a change to ask for evidence that it works.
 - Run [`/fix-cr-findings`](prompts/fix-cr-findings.md) after a code review to fix and verify confirmed issues users can encounter.
+- Run [`/desktop`](prompts/desktop.md) with an app and task in your [desktop session](#desktop-control).
+
+### Desktop control
+
+Start Pi in a terminal on the desktop you want to control. The package installs [Vercel Labs’ agent-desktop](https://github.com/vercel-labs/agent-desktop) on Linux, macOS and Windows (x64 and arm64) unless you omit optional dependencies. No separate CLI or server is needed.
+
+Try `/desktop In the open text editor, type Hello into the empty untitled document. Leave it unsaved.`
+
+**Approval covers the whole desktop for one agent run.** App content and screenshots can go to your model. Pi asks again before using `--headed` for physical input. Focus Pi and press Esc to interrupt. An action already sent may finish. Tell Pi when to resume and approve the new run. These prompts govern the Desktop tool only, not shell commands.
+
+For a readiness check, ask `/desktop Run status only.` Linux needs a session bus and AT-SPI accessibility support. Wayland input and capture depend on the compositor. macOS may require Accessibility and Screen Recording permissions. Windows apps running at a higher privilege level may be inaccessible.
+
+On Hyprland, if `agent-desktop` cannot capture a single window, `screenshot --window-id ID` uses `hyprctl` and a version of `grim` that supports `-T`. Pi requires a unique match by process ID and window title. If two Chrome windows have the same title in the same process, change one tab and retry. Pi never substitutes a display capture or a screen crop for a window request.
 
 ## Skills
 

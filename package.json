@@ -2,7 +2,7 @@
   "name": "agents-native-slopware",
   "private": true,
   "license": "MIT",
-  "workspaces": ["pi", "pi/vendor/pi-intercom", "pi/extensions/web", "pi/extensions/schedule", "pi/extensions/background", "pi/extensions/duckdb", "skills/testing-with-playwright/scripts"],
+  "workspaces": ["pi", "pi/vendor/pi-intercom", "pi/extensions/web", "pi/extensions/schedule", "pi/extensions/background", "pi/extensions/duckdb", "pi/extensions/desktop", "skills/testing-with-playwright/scripts"],
   "overrides": {
     "@earendil-works/pi-coding-agent@1.11.0": { "semver": "7.8.6" },
     "linkedom": { "htmlparser2": "11.0.0" }

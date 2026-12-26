@@ -22,7 +22,13 @@ test("follow sidebar order, including pins once, and wrap past either edge", (t)
   assert.equal(neighbour(rail, 1), undefined);
   pin.setAttribute("aria-current", "page");
   assert.equal(neighbour(rail, -1), last);
+  // An unread session rises above the more recent idle session, below the pin.
+  const idle = neighbour(rail, 1);
+  idle.getBoundingClientRect = () => ({ top: 90 });
+  last.getBoundingClientRect = () => ({ top: 60 });
+  assert.equal(neighbour(rail, 1), last);
+  assert.equal(neighbour(rail, -1), idle);
   pin.removeAttribute("aria-current");
   last.setAttribute("aria-current", "page");
-  assert.equal(neighbour(rail, 1), pin);
+  assert.equal(neighbour(rail, 1), idle);
 });

@@ -13,6 +13,9 @@ export function neighbour(rail: Element, direction: -1 | 1) {
     if (link.getAttribute("aria-current") === "page") current = id;
   }
   if (!current || rows.size < 2) return;
-  const index = [...rows.keys()].indexOf(current);
-  return [...rows.values()][(index + direction + rows.size) % rows.size];
+  // Review first sorts Elanor's flex items without moving React's DOM nodes.
+  const links = Array.from(rows, ([id, link]) => ({ id, link, top: link.getBoundingClientRect().top }));
+  links.sort((a, b) => a.top - b.top);
+  const index = links.findIndex(row => row.id === current);
+  return links[(index + direction + links.length) % links.length]?.link;
 }

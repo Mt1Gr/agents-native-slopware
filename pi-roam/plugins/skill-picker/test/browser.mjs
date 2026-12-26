@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
-import { Things } from "@earendil-works/pi-roam/v1/server";
-import { openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { ids, openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 
 const page = await openPage(
   {
@@ -34,6 +35,10 @@ try {
   mkdirSync(prompts, { recursive: true });
   writeFileSync(join(prompts, "fix-cr-findings.md"), "---\ndescription: Fix review findings\n---\nReview $1");
   writeFileSync(join(prompts, "review.md"), "---\ndescription: Review changes\n---\nReview changes");
+  await server.host.root(async c => makeWorkspace(await c.get(Things, {}), Project, {
+    workspace, name: "Workshop", input: { folder: ids.folder(join(server.home, "workshop")) },
+    by: { kind: "person", person: page.as.person },
+  }, c), ctx);
   await page.open("/");
   await browser.wait(`document.body.innerText.includes("Coding")`);
   await browser.click("button:not([aria-label])");
@@ -94,14 +99,9 @@ try {
   await browser.wait(`document.body.innerText.includes('No matching skills')`);
   await browser.escape();
   await browser.click("[data-coding-start-places] button");
-  for (const label of ["Choose a folder", "Browse", "~/workshop"]) {
-    await browser.wait(
-      `Array.from(document.querySelectorAll('[role=option]')).some(row => row.innerText.includes('${label}'))`,
-    );
-    await browser.evaluate(
-      `Array.from(document.querySelectorAll('[role=option]')).find(row => row.innerText.includes('${label}')).click()`,
-    );
-  }
+  const workshop = `Array.from(document.querySelectorAll('[role=option]')).find(row => row.innerText.includes('Workshop'))`;
+  await browser.wait(`!!${workshop}`);
+  await browser.evaluate(`${workshop}.click()`);
   await browser.wait(`!!document.querySelector('[data-coding-start-reset]')`);
   await browser.type("[data-message]", " $project-only");
   await browser.wait(`${rows}[0] === 'project-only'`);

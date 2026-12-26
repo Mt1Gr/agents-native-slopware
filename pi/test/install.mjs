@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+import { createModels } from "@earendil-works/pi-ai";
 import { DefaultResourceLoader } from "@earendil-works/pi-coding-agent";
 import { sandbox, until } from "./subagents/support/pi.mjs";
 
@@ -101,12 +102,15 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
   ]);
   await verifyCLI(t, installed, names);
   assert.ok(extensions.some((e) => e.commands.has("side")));
-  assert.ok(runtime.pendingNativeProviderRegistrations.some(({ provider }) => provider.id === "claude-code"));
+  const models = createModels();
+  models.setProvider(runtime.pendingNativeProviderRegistrations.find(({ provider }) => provider.id === "claude-code").provider);
   const status = extensions.find((e) => e.commands.has("claude-code-status")).commands.get("claude-code-status");
   const notifications = [];
   const command = process.env.PI_CLAUDE_CODE_COMMAND;
   try {
     process.env.PI_CLAUDE_CODE_COMMAND = join(cwd, "missing-claude");
+    assert.deepEqual((await models.refresh()).errors, new Map());
+    assert.deepEqual(await models.getAvailable("claude-code"), []);
     await status.handler("", { ui: { notify: (...args) => notifications.push(args) } });
   } finally {
     if (command === undefined) delete process.env.PI_CLAUDE_CODE_COMMAND;

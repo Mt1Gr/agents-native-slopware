@@ -26,6 +26,7 @@ import { useAllInviteLinks, useAllPeople } from "@earendil-works/pi-roam/v1/web/
 import { Fragment, useCallback, useEffect } from "react";
 import { Mode, unchanged } from "./contract.ts";
 import { yolo } from "./plugin.ts";
+import styles from "./yolo.module.css";
 
 const failures = plugin(yolo.name).pageSlot<SessionId[]>("failed-checks", { initial: [] });
 const retries = plugin(yolo.name).pageSlot<Record<string, number>>("retries", { initial: {} });
@@ -143,6 +144,7 @@ function Panel({ held, pi, settings }: { held: Control; pi: WorkspaceId; setting
           <ButtonLink
             hierarchy="tertiary"
             semantic={needsReview ? "negative" : "neutral"}
+            className={needsReview ? undefined : styles.status}
             href={links.href({ kind: "workspace", workspace: pi }, { kind: "settings" })}
             title="Open YOLO settings"
             onClick={(event) => {
@@ -201,11 +203,12 @@ function Panel({ held, pi, settings }: { held: Control; pi: WorkspaceId; setting
         }
         onChange={(enabled) => (enabled ? void run((ctx) => plain.toggle({ enabled }, ctx)) : void stop())}
       />
-      {stopFailed && <ActionRow label="Retry stop" disabled={pending || !connected} onChoose={() => void stop()} />}
+      {stopFailed && <ActionRow plain label="Retry stop" disabled={pending || !connected} onChoose={() => void stop()} />}
       {error && <RowNote>{error}</RowNote>}
       {failed.map((session) => (
         <ActionRow
           key={session}
+          plain
           label={`Access check failed for ${label(session)}. Retry`}
           disabled={!connected}
           onChoose={() => retry((prev) => ({ ...prev, [session]: (prev[session] ?? 0) + 1 }))}
@@ -231,11 +234,13 @@ function Panel({ held, pi, settings }: { held: Control; pi: WorkspaceId; setting
                 session.
               </RowNote>
               <ActionRow
+                plain
                 label={enabled ? "Retry grant" : "Allow on next activation"}
                 disabled={pending || !connected || stopFailed || (enabled && !!reason)}
                 onChoose={() => void run((ctx) => plain.reconcile({ session, action: "retry" }, ctx))}
               />
               <ActionRow
+                plain
                 label="Skip this session"
                 disabled={pending || !connected}
                 onChoose={() => void run((ctx) => plain.reconcile({ session, action: "skip" }, ctx))}
@@ -246,6 +251,7 @@ function Panel({ held, pi, settings }: { held: Control; pi: WorkspaceId; setting
           return (
             <ActionRow
               key={session}
+              plain
               label={`Recheck access for ${title}`}
               disabled={pending || !connected}
               onChoose={() => void run((ctx) => plain.reconcile({ session, action: "check" }, ctx))}
@@ -255,19 +261,21 @@ function Panel({ held, pi, settings }: { held: Control; pi: WorkspaceId; setting
         return (
           <Fragment key={session}>
             <RowNote>
-              <a href={links.href({ kind: "workspace", workspace: session })}>{title}</a>:{" "}
+              <a className={styles.session} href={links.href({ kind: "workspace", workspace: session })}>{title}</a>:{" "}
               {canRemove
                 ? "Check Global sharing before removing Admin. Manual changes may look identical."
                 : "YOLO can’t safely remove this grant. Adjust access in Global sharing or keep it as manual."}
             </RowNote>
             {canRemove && (
               <ActionRow
+                plain
                 label="Remove YOLO access"
                 disabled={pending || !connected}
                 onChoose={() => void run((ctx) => plain.reconcile({ session, action: "remove" }, ctx))}
               />
             )}
             <ActionRow
+              plain
               label="Keep as manual"
               disabled={pending || !connected}
               onChoose={() => void run((ctx) => plain.reconcile({ session, action: "keep" }, ctx))}

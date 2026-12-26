@@ -1,0 +1,7 @@
+.status {
+  color: var(--semantic-color-text-primary);
+}
+
+.session {
+  color: var(--semantic-color-text-link);
+}

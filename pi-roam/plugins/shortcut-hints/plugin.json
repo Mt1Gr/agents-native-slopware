@@ -1,0 +1,7 @@
+{
+  "name": "mtgr.shortcut-hints",
+  "version": "0.1.0",
+  "title": "Shortcut hints",
+  "description": "Hold Control or Command to see shortcuts beside Coding controls. Choose a project from the new session composer.",
+  "requires": ["pi.coding", "pi.commands", "pi.transcript"]
+}

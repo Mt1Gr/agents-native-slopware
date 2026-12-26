@@ -14,6 +14,8 @@
 
 [Session navigation](session-nav/README.md) — switch sessions in Coding sidebar order with Ctrl+Alt+↑/↓.
 
+[Shortcut hints](shortcut-hints/README.md) shows active shortcuts while you hold Ctrl or ⌘ and adds Choose project to the new session composer.
+
 [Skill Picker](skill-picker/README.md) lists skills and prompt templates by frequency when you type `$` in the composer.
 
 [Slopware updater](slopware-updater/README.md) — an owner-only update button in the Coding sidebar.

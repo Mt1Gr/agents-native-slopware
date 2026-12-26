@@ -1,0 +1,7 @@
+{
+  "name": "mtgr.read-delay",
+  "version": "0.1.0",
+  "title": "Read delay",
+  "description": "Keep quick visits unread until you linger near the latest answer or send a reply.",
+  "requires": ["pi.transcript"]
+}

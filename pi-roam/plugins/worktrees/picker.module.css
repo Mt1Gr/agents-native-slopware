@@ -44,6 +44,7 @@
   min-inline-size: 0;
   flex: 1;
   justify-content: flex-start;
+  color: var(--semantic-color-text-primary);
 }
 
 .path {

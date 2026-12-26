@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import "@earendil-works/pi-roam/v1/testing/register";
+
+const {
+  BACKGROUND_CONTEXT: context,
+  NO_THING,
+  PI_WORKSPACE,
+  ShareList,
+  Workspace,
+} = await import("@earendil-works/pi-roam/v1");
+const { SessionWorkspace } = await import("@earendil-works/pi-roam/v1/sessions");
+const { owner, person, testServer, thingsStore } = await import("@earendil-works/pi-roam/v1/testing");
+const { Mode } = await import("../contract.ts");
+
+test("only personal private sessions receive Admin; cleanup preserves manual and unverified roles", async (t) => {
+  let server = await testServer({ plugins: [fileURLToPath(new URL("../", import.meta.url))] }, context);
+  t.after(() => server.close(context));
+  const me = await owner(server, context);
+  const visit = async (fn) =>
+    (await server.client(me, context)).root(async (ctx) => {
+      const root = await ctx.get(Workspace, { workspace: PI_WORKSPACE });
+      const pi = root.info.value.workspace;
+      const mode = await ctx.get(Mode, { pi });
+      const share = await ctx.get(ShareList, { workspace: pi, thing: NO_THING });
+      const role = async (session) => {
+        const list = await share.list.watch(ctx);
+        try {
+          return list.value.rows.find((r) => r.party.session === session)?.set;
+        } finally {
+          await list.stop();
+        }
+      };
+      const check = (session, action = "check") => mode.reconcile({ session, action }, ctx);
+      return fn({ root, ctx, mode, role, check });
+    }, context);
+
+  const saved = await visit(async ({ root, ctx, mode, role, check }) => {
+    assert.equal(mode.ledger.value.enabled, false);
+    const make = async (name, shared = false) =>
+      (await root.makeWorkspace({ kind: SessionWorkspace.name, name, input: { shared } }, ctx)).workspace;
+    const shared = await make("Shared", true);
+    const manual = await make("Manual");
+    const changed = await make("Downgraded");
+    const removed = await make("Removed");
+    const elevated = await make("Elevated");
+    const active = await make("Active");
+    const archived = await make("Archived");
+    const assign = (session, role) => root.setRole({ party: { kind: "agent", session }, role }, ctx);
+    await assign(manual, "admin");
+    const target = await ctx.get(Workspace, { workspace: shared });
+    const { invite } = await target.invite({ role: "viewer" }, ctx);
+    await assert.rejects(mode.toggle({ enabled: true }, ctx));
+    await target.revokeInvite({ invite, removePeople: false }, ctx);
+    // A stop must win even if the earlier activation is still checking invites.
+    const activation = mode.toggle({ enabled: true }, ctx);
+    const [, stop] = await Promise.allSettled([activation, mode.toggle({ enabled: false }, ctx)]);
+    assert.equal(stop.status, "fulfilled");
+    assert.equal(mode.ledger.value.enabled, false);
+    await mode.toggle({ enabled: true }, ctx);
+    await Promise.all([
+      ...[manual, shared, active, archived, changed, removed, elevated].map((s) => check(s)),
+      visit((other) => other.check(active)),
+    ]);
+    assert.equal(await role(shared), undefined);
+    assert.equal(await role(active), "admin");
+    assert.equal(await role(changed), "admin");
+    await assign(changed, "viewer");
+    await check(changed);
+    await check(changed);
+    assert.equal(await role(changed), "viewer");
+    await assign(removed, "none");
+    await check(removed);
+    const store = await thingsStore(server.host, context);
+    const temporary = await make("Temporary Admin");
+    const temporaryParty = { kind: "agent", session: temporary };
+    const party = { kind: "agent", session: elevated };
+    const workspace = root.info.value.workspace;
+    await store.elevate(
+      { workspace, party: temporaryParty, by: { kind: "plugin", plugin: "pi.testing" }, until: Date.now() + 60000 },
+      context,
+    );
+    await check(temporary);
+    await store.takeBack({ workspace, party: temporaryParty }, context);
+    assert.equal(await role(temporary), undefined);
+    await check(temporary);
+    assert.equal(await role(temporary), "admin");
+    await store.elevate(
+      { workspace, party, by: { kind: "plugin", plugin: "pi.testing" }, until: Date.now() + 60000 },
+      context,
+    );
+    await check(elevated);
+    await assert.rejects(check(elevated, "remove"));
+    assert.equal(await role(elevated), "admin");
+    await store.takeBack({ workspace, party }, context);
+    await check(elevated, "remove");
+    assert.equal(await role(elevated), undefined);
+    await root.archiveWorkspace({ workspace: archived, archived: true }, ctx);
+    await mode.toggle({ enabled: false }, ctx);
+    for (const session of [active, manual, archived, changed, temporary]) await check(session);
+    assert.equal(await role(temporary), undefined);
+    assert.equal(await role(active), undefined);
+    assert.equal(await role(manual), "admin");
+    assert.equal(await role(changed), "viewer");
+    await assert.rejects(mode.toggle({ enabled: true }, ctx));
+    await root.archiveWorkspace({ workspace: archived, archived: false }, ctx);
+    assert.equal(await role(archived), "admin");
+    await check(archived, "skip");
+    await assert.rejects(mode.toggle({ enabled: true }, ctx));
+    await check(archived, "remove");
+    assert.equal(await role(archived), undefined);
+    await mode.toggle({ enabled: true }, ctx);
+    await check(archived);
+    assert.equal(await role(archived), undefined);
+    await check(active);
+    assert.equal(await role(active), "admin");
+    await check(removed);
+    assert.equal((await store.rolesAt(workspace, context)).find((r) => r.party.session === removed)?.role, "none");
+    return active;
+  });
+
+  server = await server.restart(context);
+  await visit(async ({ mode, ctx, role, check }) => {
+    assert.equal(mode.ledger.value.enabled, true);
+    await mode.toggle({ enabled: false }, ctx);
+    await check(saved);
+    assert.equal(await role(saved), "admin");
+    await check(saved, "keep");
+    assert.equal(await role(saved), "admin");
+    const guest = await person(server, { name: "Guest" }, context);
+    await assert.rejects(mode.toggle({ enabled: true }, ctx));
+    const client = await server.client(guest, context);
+    const pi = (await ctx.get(Workspace, { workspace: PI_WORKSPACE })).info.value.workspace;
+    await assert.rejects(client.root((c) => c.get(Mode, { pi }), context));
+  });
+});

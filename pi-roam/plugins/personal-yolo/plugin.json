@@ -1,0 +1,7 @@
+{
+  "name": "mtgr.personal-yolo",
+  "version": "0.1.0",
+  "title": "Personal YOLO",
+  "description": "Let the sole owner grant Global Admin to private sessions. Turn off and verify cleanup before sharing or disabling the plugin.",
+  "requires": ["pi.chrome", "pi.sessions"]
+}

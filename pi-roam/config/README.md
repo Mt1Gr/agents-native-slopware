@@ -8,7 +8,9 @@ The `roam` and `all` bundles add these shortcuts for everyone on the default Pi.
 | --- | --- |
 | Enter | Steer Pi (unchanged) |
 | Ctrl+Enter | [Queue a follow-up](composer.md) |
-| Alt+Enter | [Send to people, or to Pi in chat mode](composer.md) in a shared session |
+| Alt+Enter | Open New session |
+| Alt+J | Choose a project in New session via [Shortcut hints](../plugins/shortcut-hints/README.md) |
+| Alt+Shift+Enter | [Send to people, or to Pi in chat mode](composer.md) in a shared session |
 | Ctrl+I | [Focus the message input](../plugins/focus-input/README.md) at the saved caret |
 | Ctrl+L | [Change the session model](change-model.md) |
 | Ctrl+O | Open or close the command menu |
@@ -25,7 +27,7 @@ For personal changes, use **Your settings → Keyboard shortcuts**. For either t
 
 ## Maintaining the bundle
 
-To add a Pi-wide default to `roam` and `all`, edit only [keybindings.json](keybindings.json). Use the exact command ID and Roam’s native `add` list. All commands with a `remove` list form one atomic swap: if a conflict or list limit blocks one, the installer skips the entire swap. For example, this **illustrative** manifest adds a second key for the picker and a two-step shortcut for the menu:
+To add a Pi-wide default to `roam` and `all`, edit only [keybindings.json](keybindings.json). Use the exact command ID and Roam’s native `add` list. Commands with a `remove` list and commands taking over those keys form one atomic swap: if a conflict or list limit blocks one, the installer skips the entire swap. For example, this **illustrative** manifest adds a second key for the picker and a two-step shortcut for the menu:
 
 ```json
 {

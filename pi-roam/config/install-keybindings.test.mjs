@@ -194,27 +194,40 @@ test("sync preserves local entries, changed arguments and opt-outs across releas
 
 const queue = "pi.transcript.queue";
 const other = "pi.transcript.send-other";
+const start = "pi.coding.new-session";
 const swap = {
 	[queue]: { add: ["ctrl+enter"], remove: ["alt+enter"] },
-	[other]: { add: ["alt+enter"], remove: ["mod+enter"] },
+	[other]: { add: ["alt+shift+enter"], remove: ["mod+enter"] },
+	[start]: { add: ["alt+enter"] },
 };
 
 test("ships the complete composer swap without changing Enter", () => {
 	assert.equal(defaults["pi.transcript.send"], undefined);
-	for (const id of [queue, other]) assert.deepEqual(defaults[id], swap[id]);
+	for (const id of [queue, other, start]) assert.deepEqual(defaults[id], swap[id]);
 });
 
-test("skips both halves on conflicts, opt-outs or full removal lists", () => {
+test("moves the previous bundle's Alt+Enter from Send other to New session", (t) => {
+	const { file, run, setDefaults } = fixture(t, {
+		[queue]: swap[queue], [other]: { add: ["alt+enter"], remove: ["mod+enter"] },
+	});
+	run();
+	setDefaults(swap);
+	run();
+	assert.deepEqual(JSON.parse(readFileSync(file)), swap);
+});
+
+test("skips the entire swap on conflicts, opt-outs or full removal lists", () => {
 	for (const current of [
 		{ custom: { add: ["mod+enter"] } },
 		{ custom: { add: ["alt+enter b"] } },
+		{ [start]: { remove: ["alt+enter"] } },
 		{ [queue]: { remove: ["ctrl+enter"] } },
 		{ [other]: { add: ["super+enter"] } },
 		{ [other]: { remove: Array(50).fill("ctrl+j") } },
 	]) {
 		const result = mergeKeybindings(current, swap);
 		assert.deepEqual(result.bindings, current);
-		assert.equal(result.skipped.length, 2);
+		assert.equal(result.skipped.length, 3);
 	}
 });
 

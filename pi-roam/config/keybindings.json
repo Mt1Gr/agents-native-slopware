@@ -10,7 +10,9 @@
   "pi.layout.previous-tab": { "add": ["ctrl+alt+left"] },
   "pi.layout.next-tab": { "add": ["ctrl+alt+right"] },
   "pi.transcript.queue": { "add": ["ctrl+enter"], "remove": ["alt+enter"] },
-  "pi.transcript.send-other": { "add": ["alt+enter"], "remove": ["mod+enter"] },
+  "pi.transcript.send-other": { "add": ["alt+shift+enter"], "remove": ["mod+enter"] },
+  "pi.coding.new-session": { "add": ["alt+enter"] },
+  "mtgr.shortcut-hints.choose-project": { "add": ["alt+j"] },
   "mtgr.focus-input.focus": { "add": ["ctrl+i"] },
   "mtgr.session-nav.previous": { "add": ["ctrl+alt+up"] },
   "mtgr.session-nav.next": { "add": ["ctrl+alt+down"] }

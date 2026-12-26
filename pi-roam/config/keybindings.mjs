@@ -122,7 +122,7 @@ function swapBlocked(swap, current, added, removed) {
 	for (const [id, change] of swap) {
 		const target = current[id] ?? {};
 		for (const field of ["add", "remove"]) {
-			const missing = change[field].filter((entry) => !has(current, id, field, entry));
+			const missing = (change[field] ?? []).filter((entry) => !has(current, id, field, entry));
 			if ((target[field]?.length ?? 0) + missing.length > 50) return true;
 		}
 		for (const entry of change.add) {
@@ -131,7 +131,7 @@ function swapBlocked(swap, current, added, removed) {
 			if (added.some((other) => overlaps(key, other) && (other.id !== id || !isDeepStrictEqual(other.entry, entry))))
 				return true;
 		}
-		for (const entry of change.remove) {
+		for (const entry of change.remove ?? []) {
 			const key = binding(id, entry);
 			if (added.some((other) => other.id === id && overlaps(key, other))) return true;
 		}
@@ -146,6 +146,10 @@ function has(map, id, field, entry) {
 export function mergeKeybindings(current, defaults) {
 	const { added: wanted, removed: replacements } = entries(defaults, true);
 	const swap = new Map(replacements.map(({ id }) => [id, defaults[id]]));
+	// New session can only take Alt+Enter if Queue gives it up in the same update.
+	for (const key of wanted) {
+		if (replacements.some((old) => overlaps(key, old))) swap.set(key.id, defaults[key.id]);
+	}
 	for (const [id, change] of swap) {
 		if (!change.add?.length) throw new Error(`Missing replacement for ${id}`);
 	}

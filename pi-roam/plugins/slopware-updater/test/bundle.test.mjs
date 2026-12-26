@@ -78,7 +78,7 @@ esac\n`, { mode: 0o755 });
     for (const mode of ["roam", "all"]) {
       const initial = run("sh", "pi-roam/prepare.sh", mode);
       for (const name of plugins) {
-        assert.equal(initial.includes(`plugins/${name} --yes`), version !== "1.10.0" || name !== "personal-yolo");
+        assert.equal(initial.includes(`plugins/${name} --yes`), version !== "1.10.0" || !["personal-yolo", "worktrees"].includes(name));
       }
       assert.ok(initial.includes(`${updater} --yes`));
       for (const file of globSync("*.module.css", { cwd: join(cwd, "pi-roam/plugins/slopware-updater") })) {
@@ -111,7 +111,7 @@ esac\n`, { mode: 0o755 });
   for (const dir of [...original, ...added]) linked(dir, "after");
   assert.equal(readFileSync(join(updater, "README.md"), "utf8"), "changed");
   env.ROAM_VERSION = "1.10.0";
-  assert.equal(update(), plan.replace("personal-yolo no\n", ""));
+  assert.equal(update(), plan.replace("personal-yolo no\n", "").replace("worktrees no\n", ""));
   env.ROAM_VERSION = "1.11.0";
   assert.equal(update(), plan);
   // A standalone picker predates web.tsx. Simulate Roam refusing the first replacement.

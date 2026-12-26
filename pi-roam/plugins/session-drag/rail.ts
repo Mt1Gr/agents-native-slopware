@@ -2,28 +2,39 @@ import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 
 const rowSelector = "[data-mtgr-global], div:has(> a[data-coding-row])";
 
-// Keep the browser's link and mention payload, but replace its URL ghost with the actual row.
-function carry(row: HTMLElement, event: DragEvent) {
+// Show only the session title in the floating preview.
+function carry(link: HTMLAnchorElement, event: DragEvent) {
+  const row = link.parentElement;
+  if (!row) return;
   const doc = row.ownerDocument;
-  const preview = row.cloneNode(true) as HTMLElement;
+  const preview = doc.createElement("div");
   preview.inert = true;
   preview.setAttribute("aria-hidden", "true");
   preview.dataset.mtgrPreview = "";
-  for (const el of preview.querySelectorAll("[id]")) el.removeAttribute("id");
-  preview.querySelector("[data-coding-row]")?.removeAttribute("data-coding-row");
-  const width = row.getBoundingClientRect().width;
+  const title = doc.createElement("span");
+  title.textContent = link.querySelector("[data-coding-row-name]")?.textContent ?? link.textContent;
+  Object.assign(title.style, {
+    display: "-webkit-box", webkitBoxOrient: "vertical", webkitLineClamp: "2",
+    overflow: "hidden", overflowWrap: "anywhere", textWrap: "balance",
+  });
+  preview.append(title);
   Object.assign(preview.style, {
-    position: "fixed", top: "0", left: "0", width: `${width}px`, pointerEvents: "none",
+    position: "fixed", top: "0", left: "0", width: `${row.getBoundingClientRect().width}px`, pointerEvents: "none",
+    font: "var(--semantic-typography-ui-label)", color: "var(--semantic-color-text-primary)",
+    paddingBlock: "var(--semantic-dimension-space-control-padding-block-small)", borderRadius: "var(--semantic-dimension-radius-small)",
     zIndex: "var(--semantic-number-layer-overlay)", paddingInline: "var(--semantic-dimension-space-control-padding-inline-small)",
     background: "var(--semantic-color-background-surface)", boxShadow: "var(--semantic-shadow-popup)",
     outline: "1px solid var(--semantic-color-border-primary)",
   });
   doc.body.append(preview);
-  const height = preview.getBoundingClientRect().height;
+  const { width, height } = preview.getBoundingClientRect();
   const opacity = row.style.opacity;
   row.style.opacity = "0.35";
+  // Chromium falls back to its title-and-URL badge for a detached canvas.
   const blank = doc.createElement("canvas");
   blank.width = blank.height = 1;
+  Object.assign(blank.style, { position: "fixed", top: "0", left: "0", pointerEvents: "none" });
+  doc.body.append(blank);
   event.dataTransfer?.setDragImage(blank, 0, 0);
   function follow(e: DragEvent) {
     const x = e.clientX + 12 + width <= doc.documentElement.clientWidth ? e.clientX + 12 : e.clientX - width - 12;
@@ -48,6 +59,7 @@ function carry(row: HTMLElement, event: DragEvent) {
     doc.removeEventListener("dragenter", follow, true);
     doc.removeEventListener("dragover", follow, true);
     doc.removeEventListener("dragleave", leave, true);
+    blank.remove();
     preview.remove();
     row.style.opacity = opacity;
   };
@@ -89,8 +101,10 @@ export function listen(rail: HTMLElement, dragging: (link?: HTMLAnchorElement) =
       !rail.contains(event.target) || !event.dataTransfer) return;
     const link = event.target.closest<HTMLAnchorElement>("a[data-coding-row]");
     if (!link?.closest('[data-coding-item-of="session"], [data-coding-pinned-item]')) return;
+    // Chrome opens Split View at the window edge for link drags. Keep Roam's mention and plain-text URL.
+    event.dataTransfer.clearData("text/uri-list");
     source = link;
-    if (link.parentElement) release = carry(link.parentElement, event);
+    release = carry(link, event);
     removed.observe(rail, { childList: true, subtree: true });
     dragging(link);
     event.dataTransfer.effectAllowed = "copyMove";

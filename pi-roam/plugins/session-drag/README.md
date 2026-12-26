@@ -1,6 +1,6 @@
 # Drag sessions to projects
 
-In the desktop Coding sidebar, drag a session title (including a pinned one) onto a project name. The original row dims and a copy follows the pointer. Release when the project highlights. The project can be collapsed. A pinned session stays in Pinned. Press Escape before releasing to cancel.
+In the desktop Coding sidebar, drag a session title (including a pinned one) onto a project name. The original row dims and the title follows the pointer, wrapping to two lines if needed. Release when the project highlights. The project can be collapsed. A pinned session stays in Pinned. Press Escape before releasing to cancel.
 
 To move a project session back to Global, drag it onto **Move to Global**. This replaces Search only during the drag, even if Global has no sessions. Drop or cancel to restore Search.
 

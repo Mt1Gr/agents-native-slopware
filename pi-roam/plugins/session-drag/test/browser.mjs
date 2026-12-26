@@ -26,10 +26,11 @@ try {
   await b.click("button:not([aria-label])");
   const box = '[contenteditable="true"]';
   await b.wait(`!!document.querySelector('${box}')`);
-  await b.type(box, "Keyboard shortcuts");
+  const title = "Override composer shortcuts — queue and recipient";
+  await b.type(box, title);
   await b.enter();
   const active = `document.querySelector('a[data-coding-row][aria-current="page"]')`;
-  await b.wait(`${active}?.textContent === 'Keyboard shortcuts' && document.body.innerText.includes('ok')`);
+  await b.wait(`${active}?.textContent === '${title}' && document.body.innerText.includes('ok')`);
   const session = await b.evaluate(`${active}.dataset.codingRow`);
   const center = id => b.evaluate(`(() => {
     const r = document.querySelector('a[data-coding-row="${id}"]').getBoundingClientRect();
@@ -52,11 +53,23 @@ try {
   await b.wait(`!!document.querySelector('[data-coding-level="${project}"]')`);
   const to = await center(project);
   to.y = Math.ceil(await b.evaluate(`document.querySelector('a[data-coding-row="${project}"]').getBoundingClientRect().top`)) + 1;
+  // Headless screenshots can't see Chrome's Split View. Check what the browser receives instead.
+  await b.evaluate(`window.addEventListener('dragstart', e => { window.dragTypes = [...e.dataTransfer.types]; }, { once: true })`);
   await dragTo(to);
   const line = `document.querySelector('a[data-coding-row="${project}"]').parentElement`;
   await b.wait(`getComputedStyle(${line}).boxShadow !== 'none'`);
+  const types = await b.evaluate('window.dragTypes');
+  assert.ok(!types.includes("text/uri-list"));
+  assert.ok(types.includes("text/plain") && types.includes("application/x-pi-mentions+json"));
   assert.ok(await b.evaluate(`${preview}.getBoundingClientRect().top > ${line}.getBoundingClientRect().bottom`));
-  assert.equal(await b.evaluate(`${preview}.innerText.includes('Keyboard shortcuts') && getComputedStyle(${active}.parentElement).opacity < 1`), true);
+  assert.equal(await b.evaluate(`${preview}.innerText`), title);
+  assert.ok(await b.evaluate(`(() => {
+    const range = document.createRange();
+    range.selectNodeContents(${preview});
+    const bounds = ${preview}.getBoundingClientRect();
+    return [...range.getClientRects()].every(r => r.right <= bounds.right && r.bottom <= bounds.bottom);
+  })()`));
+  assert.ok(await b.evaluate(`getComputedStyle(${active}.parentElement).opacity < 1`));
   assert.equal(await b.evaluate(`${search}.checkVisibility() && !${zone}`), true);
   await mouse("mouseReleased", to, 0);
   await b.wait(`getComputedStyle(${line}).boxShadow === 'none' && document.querySelector('a[data-coding-row="${session}"]')?.closest('[data-coding-level]')?.dataset.codingLevel !== '${workspace}'`);

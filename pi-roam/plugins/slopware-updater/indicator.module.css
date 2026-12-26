@@ -1,0 +1,34 @@
+.glyph {
+  position: relative;
+  display: inline-flex;
+}
+
+.glyph:not([data-phase="idle"]) {
+  color: var(--semantic-color-text-positive);
+}
+
+.glyph[data-phase="retry"] {
+  color: var(--semantic-color-text-warning);
+}
+
+.glyph[data-phase="available"]::after {
+  content: "";
+  position: absolute;
+  inset-block-start: var(--semantic-dimension-border-width-small);
+  inset-inline-end: var(--semantic-dimension-border-width-small);
+  inline-size: var(--semantic-dimension-space-padding-small);
+  block-size: var(--semantic-dimension-space-padding-small);
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-background-canvas);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .glyph:is([data-phase="checking"], [data-phase="updating"]) {
+    animation: spin 0.85s linear infinite;
+  }
+}
+
+@keyframes spin {
+  to { transform: rotate(1turn); }
+}

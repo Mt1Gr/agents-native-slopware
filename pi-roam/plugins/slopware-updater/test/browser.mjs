@@ -57,7 +57,8 @@ try {
   git("add", ".");
   git("commit", "-qm", "update");
   const target = git("rev-parse", "HEAD");
-  git("update-ref", "refs/remotes/origin/main", target);
+  // Keep the initial hover stable even if the automatic check runs during startup.
+  git("update-ref", "refs/remotes/origin/main", "HEAD^");
   git("reset", "--hard", "HEAD^");
   writeFileSync(join(home, "git"), '#!/bin/sh\nif [ "$2" = fetch ]; then exit 0; fi\nexec /usr/bin/git "$@"\n', {
     mode: 0o755,
@@ -86,6 +87,11 @@ try {
     await b.click("button:not([aria-label])");
     const check = '[aria-label="Check for updates"]';
     await b.wait(`!!document.querySelector('${check}')`);
+    const box = await b.box(check);
+    await b.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    await b.wait(`document.body.innerText.includes('Check for updates')`);
+    assert.equal(await b.evaluate(`document.querySelector('${check}').title`), "");
+    git("update-ref", "refs/remotes/origin/main", target);
     await b.click(check);
     await b.wait(`!!document.querySelector('${offer}')`);
     assert.notEqual(git("rev-parse", "HEAD"), target);

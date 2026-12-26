@@ -58,7 +58,7 @@ if [ "$mode" != skills ]; then
   bundle=$(mktemp -d "$HOME/.local/share/.slopware-updater.XXXXXXXX")
   trap 'rm -rf "$bundle"' EXIT
   mkdir "$bundle/new"
-  cp "$updater"/*.ts "$updater"/*.tsx "$updater/plugin.json" "$updater/package.json" "$updater/README.md" "$bundle/new/"
+  cp "$updater"/*.ts "$updater"/*.tsx "$updater"/*.module.css "$updater/plugin.json" "$updater/package.json" "$updater/README.md" "$bundle/new/"
   if [ -e "$plugin" ] || [ -L "$plugin" ]; then
     [ -d "$plugin" ] && [ ! -L "$plugin" ] || fail "Refusing to replace $plugin"
     if ! diff -qr --no-dereference "$bundle/new" "$plugin" >/dev/null; then

@@ -1,8 +1,9 @@
-import { IconButton } from "@earendil-works/elanor-react";
+import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { defineFacet, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { ArchiveIcon, createPortal, useAction, useMessageText, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { ArchiveIcon, createPortal, useAction, useMessageText, useRegistry, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections, type RailModel } from "@earendil-works/pi-roam/v1/web/coding";
+import { CommandMenu } from "@earendil-works/pi-roam/v1/web/kit";
 import { useEffect, useRef, useState } from "react";
 import { archive } from "./plugin.ts";
 import { archiveItem, hoveredRow } from "./rail.ts";
@@ -48,6 +49,7 @@ function SessionButton({ id, more, model }: { id: WorkspaceId; more: HTMLButtonE
   const sessions = model.source.useLevel(above, above ? [above] : []);
   const item = above && archiveItem(model, id, { own, parent, sessions });
   const action = useAction();
+  const menu = useRegistry(CommandMenu);
   const text = useMessageText();
   const [slot] = useState(() => document.createElement("span"));
   const visible = !!item;
@@ -60,11 +62,18 @@ function SessionButton({ id, more, model }: { id: WorkspaceId; more: HTMLButtonE
   if (!item || !info) return null;
   const label = text(item.title);
   return createPortal(
-    <IconButton density="compact" hierarchy="tertiary" title={label} aria-label={`${label}: ${info.name}`}
-      disabled={action.pending} onClick={async () => {
-        const result = await action.run(item.run);
-        if (result.kind === "failed") window.alert(result.error);
-      }}>
-      <ArchiveIcon />
-    </IconButton>, slot);
+    <Tooltip.Root>
+      <Tooltip.Trigger render={
+        <IconButton density="compact" hierarchy="tertiary" aria-label={`${label}: ${info.name}`}
+          disabled={action.pending} onClick={async () => {
+            const result = await action.run(item.run);
+            if (result.kind === "failed") menu?.failed(label, result.error);
+          }} />
+      }>
+        <ArchiveIcon />
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Positioner side="top"><Tooltip.Popup>{label}</Tooltip.Popup></Tooltip.Positioner>
+      </Tooltip.Portal>
+    </Tooltip.Root>, slot);
 }

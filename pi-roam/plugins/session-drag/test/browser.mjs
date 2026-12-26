@@ -19,6 +19,8 @@ try {
   const { workspace: project } = await server.host.root(async c => makeWorkspace(await c.get(Things, {}), Project, {
     workspace, name: "Website", input: { folder: ids.folder(server.dataDir) }, by: { kind: "person", person: page.as.person },
   }, c), ctx);
+  // Moving back to Global loses this project-only provider and must require confirmation.
+  await testModelProvider(server, { workspace: project, by: page.as, script: ["other"] }, ctx);
   await page.open("/");
   await b.wait(`document.body.innerText.includes('Coding')`);
   await b.click("button:not([aria-label])");
@@ -70,7 +72,8 @@ try {
   const original = await center(session);
   const bounds = await b.evaluate(`${search}.getBoundingClientRect().toJSON()`);
   // Exercise both edges beyond the original Search row.
-  for (const cancel of [true, false]) {
+  for (const outcome of ["escape", "cancel", "confirm"]) {
+    const cancel = outcome === "escape";
     const global = { x: bounds.x + bounds.width / 2, y: cancel ? bounds.bottom + 2 : bounds.top - 2 };
     await dragTo(global);
     await b.wait(`${zone}?.textContent === 'Move to Global' && !${search}.checkVisibility()`);
@@ -90,7 +93,13 @@ try {
     await mouse("mouseReleased", global, 0);
     await b.wait(`!${zone} && ${search}.checkVisibility()`);
     assert.equal(await b.evaluate(`!${preview}`), true);
-    if (cancel) assert.equal(await parent(), project);
+    if (!cancel) {
+      await b.wait(`!!document.querySelector('[data-things-confirm-go]')`);
+      assert.equal(await parent(), project);
+      await b.click(outcome === "cancel" ? "[data-things-confirm-cancel]" : "[data-things-confirm-go]");
+      await b.wait(`!document.querySelector('[data-things-confirm-go]')`);
+    }
+    if (outcome !== "confirm") assert.equal(await parent(), project);
   }
   await b.wait(`${active}?.closest('[data-coding-level]')?.dataset.codingLevel === '${workspace}'`);
   assert.equal(await parent(), workspace);

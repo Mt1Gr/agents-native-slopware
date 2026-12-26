@@ -2,9 +2,9 @@ import { Button } from "@earendil-works/elanor-react";
 import { defineFacet, Pi, PI_WORKSPACE, Translations, Workspace, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { ArrowUpwardIcon, useAction, useHost, useMessages, useNames, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { ArrowUpwardIcon, ConfirmSheet, useAction, useHost, useMessages, useNames, useRegistry, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
-import { useMove, useMoveRead } from "@earendil-works/pi-roam/v1/web/kit";
+import { CommandMenu, useMove, useMoveRead } from "@earendil-works/pi-roam/v1/web/kit";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { drag } from "./plugin.ts";
 import { listen } from "./rail.ts";
@@ -34,26 +34,33 @@ function SessionMove({ drop, finish }: { drop: Drop; finish: () => void }) {
   const mover = useMove(drop);
   const read = useMoveRead(drop, drop.to);
   const action = useAction(mover.owner);
+  const menu = useRegistry(CommandMenu);
+  const [confirm, setConfirm] = useState<() => Promise<void>>();
   const started = useRef(false);
   useEffect(() => {
     if (started.current || read.kind === "loading") return;
     started.current = true;
     if (read.kind !== "ready") {
-      window.alert(read.kind === "failed" ? read.error : read.why ?? "You don't have permission to move this session.");
+      menu?.failed("Move", read.kind === "failed" ? read.error : read.why ?? "You don't have permission to move this session.");
       return finish();
     }
-    if (!read.takesNothing && !window.confirm(`Moving “${drop.name}” to “${drop.destination}” will remove inherited access or resources. Move anyway? Cancel and use ⋯ → Move for details.`)) return finish();
-    let moved = false;
-    void action.run(async ctx => {
-      await mover.move(drop.to, ctx);
-      moved = true;
-      for (const offer of read.offers) if (offer.byDefault) await offer.run(ctx);
-    }).then(result => {
-      if (result.kind === "failed") window.alert(moved ? `Session moved, but a move option failed: ${result.error}` : result.error);
-      finish();
-    });
-  }, [action, drop, finish, mover, read]);
-  return null;
+    const move = async () => {
+      let moved = false;
+      const result = await action.run(async ctx => {
+        await mover.move(drop.to, ctx);
+        moved = true;
+        for (const offer of read.offers) if (offer.byDefault) await offer.run(ctx);
+      });
+      if (result.kind === "failed") menu?.failed("Move", moved ? `Session moved, but a move option failed: ${result.error}` : result.error);
+    };
+    if (read.takesNothing) void move().then(finish);
+    else setConfirm(() => move);
+  }, [action, drop, finish, menu, mover, read]);
+  return confirm ? <ConfirmSheet
+    title={`Move “${drop.name}” to “${drop.destination}”?`}
+    text="This will remove inherited access or resources. Cancel and use ⋯ → Move for details."
+    act="Move anyway" onConfirm={confirm} onClose={finish}
+  /> : null;
 }
 
 function SessionDrag() {
@@ -86,12 +93,13 @@ function SessionDrag() {
   }, [search]);
   const host = useHost();
   const action = useAction();
+  const menu = useRegistry(CommandMenu);
   const [moves, setMoves] = useState<Drop[]>([]);
   const pending = useRef(new Set<WorkspaceId>());
   const move = useEffectEvent(async (workspace: WorkspaceId, to: WorkspaceId) => {
     // A folder change runs after the parent changes. Don't race it with another move of this session.
     if (pending.current.has(workspace)) {
-      window.alert("This session is still moving. Try again when it finishes.");
+      menu?.failed("Move", "This session is still moving. Try again when it finishes.");
       return;
     }
     pending.current.add(workspace);
@@ -115,7 +123,7 @@ function SessionDrag() {
       return;
     }
     pending.current.delete(workspace);
-    if (result.kind === "failed") window.alert(result.error);
+    if (result.kind === "failed") menu?.failed("Move", result.error);
   });
   useEffect(() => {
     const rail = anchor.current?.closest<HTMLElement>("[data-coding-rail]");

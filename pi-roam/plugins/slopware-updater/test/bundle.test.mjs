@@ -69,6 +69,9 @@ test("bundle install, changed and new plugins, skill links and pristine updater 
   for (const mode of ["roam", "all"]) {
     const initial = run("sh", "pi-roam/prepare.sh", mode);
     for (const name of plugins) assert.ok(initial.includes(`plugins/${name} --yes`));
+    for (const file of globSync("*.module.css", { cwd: join(cwd, "pi-roam/plugins/slopware-updater") })) {
+      assert.ok(existsSync(join(updater, file)), `Missing updater stylesheet: ${file}`);
+    }
   }
   write("pi-roam/plugins/skill-picker/web.tsx", "new");
   write("pi-roam/plugins/slopware-updater/README.md", "changed");

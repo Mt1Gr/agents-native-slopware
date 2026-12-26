@@ -9,6 +9,7 @@ import { Things } from "@earendil-works/pi-roam/v1/server";
 import { openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 
 import defaults from "../../../config/keybindings.json" with { type: "json" };
+import { reportFailure } from "../../../test/failure.mjs";
 const page = await openPage({
   plugins: [fileURLToPath(new URL("../", import.meta.url)), TEST_MODEL_PROVIDER],
   as: owner,
@@ -79,6 +80,8 @@ try {
   await release();
   assert.deepEqual(b.errors, []);
   assert.deepEqual(server.errors, []);
+} catch (error) {
+  await reportFailure(page, error);
 } finally {
   await page.close(ctx);
 }

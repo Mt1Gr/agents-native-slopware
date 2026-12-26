@@ -1,37 +1,69 @@
 // From pi-roam: CHROMIUM_BIN=/path/to/chrome node --import @earendil-works/pi-roam/v1/testing/register plugins/session-drag/test/browser.mjs
 import assert from "node:assert/strict";
+import { reportFailure } from "../../../test/failure.mjs";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx, idOf, ThingsList, until, Workspace } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
-import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
-import { ids, openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+import { AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { ids, openPage, owner, person, TEST_MODEL_PROVIDER, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 
-const page = await openPage({
-  plugins: [fileURLToPath(new URL("../", import.meta.url)), TEST_MODEL_PROVIDER],
-  as: owner,
-  viewport: { width: 1280, height: 840, phone: false },
-}, ctx);
-const { browser: b, server } = page;
-try {
-  const workspace = await server.host.root(async c => (await c.get(Things, {})).pi({}, c), ctx);
-  await testModelProvider(server, { workspace, by: page.as, script: ["ok"] }, ctx);
+const globalWorkspace = server => server.host.root(async c => (await c.get(Things, {})).pi({}, c), ctx);
+const viewer = async server => person(server, { name: "Viewer", in: [await globalWorkspace(server)], role: "viewer" }, ctx);
+for (const as of [viewer, owner]) {
+  const page = await openPage({
+    plugins: [fileURLToPath(new URL("../", import.meta.url)), TEST_MODEL_PROVIDER],
+    as,
+    viewport: { width: 1280, height: 840, phone: false },
+  }, ctx);
+  try {
+    await checkMove(page, as === viewer);
+    assert.deepEqual(page.browser.errors, []);
+    assert.deepEqual(page.server.errors, []);
+  } catch (error) {
+    await reportFailure(page, error);
+  } finally {
+    await page.close(ctx);
+  }
+}
+
+async function checkMove(page, restricted) {
+  const { browser: b, server } = page;
+  const workspace = await globalWorkspace(server);
+  const by = await owner(server, ctx);
+  await testModelProvider(server, { workspace, by, script: ["ok"] }, ctx);
   const { workspace: project } = await server.host.root(async c => makeWorkspace(await c.get(Things, {}), Project, {
-    workspace, name: "Website", input: { folder: ids.folder(server.dataDir) }, by: { kind: "person", person: page.as.person },
+    workspace, name: "Website", input: { folder: ids.folder(server.dataDir) }, by: { kind: "person", person: by.person },
   }, c), ctx);
   // Moving back to Global loses this project-only provider and must require confirmation.
-  await testModelProvider(server, { workspace: project, by: page.as, script: ["other"] }, ctx);
+  await testModelProvider(server, { workspace: project, by, script: ["other"] }, ctx);
+  let session;
+  if (restricted) {
+    const client = await server.client(by, ctx);
+    session = await client.root(async c => {
+      const root = await c.get(Workspace, { workspace });
+      const shared = await root.makeWorkspace({
+        kind: SessionWorkspace.name, name: "Shared notes", input: { shared: true },
+      }, c);
+      return shared.workspace;
+    }, ctx);
+  }
   await page.open("/");
   await b.wait(`document.body.innerText.includes('Coding')`);
   await b.click("button:not([aria-label])");
-  const box = '[contenteditable="true"]';
-  await b.wait(`!!document.querySelector('${box}')`);
   const title = "Override composer shortcuts — queue and recipient";
-  await b.type(box, title);
-  await b.enter();
   const active = `document.querySelector('a[data-coding-row][aria-current="page"]')`;
-  await b.wait(`${active}?.textContent === '${title}' && document.body.innerText.includes('ok')`);
-  const session = await b.evaluate(`${active}.dataset.codingRow`);
+  if (!restricted) {
+    const box = '[contenteditable="true"]';
+    await b.wait(`!!document.querySelector('${box}')`);
+    await b.type(box, title);
+    await b.enter();
+    await b.wait(`${active}?.textContent === '${title}' && document.body.innerText.includes('ok')`);
+    session = await b.evaluate(`${active}.dataset.codingRow`);
+  } else {
+    await b.wait(`!!document.querySelector('a[data-coding-row="${session}"]')`);
+  }
+  const parent = () => server.host.root(async c => (await c.get(Workspace, { workspace: session })).info.value.parent, ctx);
   const center = id => b.evaluate(`(() => {
     const r = document.querySelector('a[data-coding-row="${id}"]').getBoundingClientRect();
     return {x:r.x + 60, y:r.y + r.height/2};
@@ -58,6 +90,14 @@ try {
   await dragTo(to);
   const line = `document.querySelector('a[data-coding-row="${project}"]').parentElement`;
   await b.wait(`getComputedStyle(${line}).boxShadow !== 'none'`);
+  if (restricted) {
+    await mouse("mouseReleased", to, 0);
+    await b.wait(`document.body.innerText.includes("Move didn't work: You have no access")`);
+    assert.ok(await b.evaluate(`!!document.querySelector('[data-coding-level="${workspace}"] a[data-coding-row="${session}"]')`));
+    assert.equal(await parent(), workspace);
+    console.log("PASS: viewer cannot move a shared session");
+    return;
+  }
   const types = await b.evaluate('window.dragTypes');
   assert.ok(!types.includes("text/uri-list"));
   assert.ok(types.includes("text/plain") && types.includes("application/x-pi-mentions+json"));
@@ -74,7 +114,6 @@ try {
   await mouse("mouseReleased", to, 0);
   await b.wait(`getComputedStyle(${line}).boxShadow === 'none' && document.querySelector('a[data-coding-row="${session}"]')?.closest('[data-coding-level]')?.dataset.codingLevel !== '${workspace}'`);
   await b.wait(`!!document.querySelector('[data-coding-level="${project}"] a[data-coding-row="${session}"]')`);
-  const parent = () => server.host.root(async c => (await c.get(Workspace, { workspace: session })).info.value.parent, ctx);
   assert.equal(await parent(), project);
   await server.host.root(async c => {
     const things = await c.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
@@ -116,8 +155,5 @@ try {
   }
   await b.wait(`${active}?.closest('[data-coding-level]')?.dataset.codingLevel === '${workspace}'`);
   assert.equal(await parent(), workspace);
-  assert.deepEqual(b.errors, []);
-  assert.deepEqual(server.errors, []);
-} finally {
-  await page.close(ctx);
+  console.log("PASS: owner moves a session to a project and back");
 }

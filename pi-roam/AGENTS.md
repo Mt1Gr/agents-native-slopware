@@ -28,6 +28,7 @@ Choose the simplest way to share what you found. For example, if a built-in sett
 
 ## Before submitting
 
+- For Roam upgrades, follow [Before a Roam upgrade](README.md#before-a-roam-upgrade). Require the Chromium scenarios and review permission differences before shipping. Never restore a restriction by changing a user's settings automatically.
 - Ship every plugin and shortcut ready to use after either copy-paste install (`roam` or `all`) or a sidebar update. Register plugins in `bundle.json` (except the updater, installed by `prepare.sh`) and shortcuts in `config/keybindings.json`. Verify all three paths without manual setup and respect existing overrides.
 - Work in the checkout. Never commit credentials or live data. Don’t change a running Pi or shared defaults without permission.
 - Update `README.md` and `AGENTS.md` when the change affects them. Test the change and flag anything unverified.

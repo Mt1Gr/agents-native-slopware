@@ -1,5 +1,6 @@
 // From pi-roam: CHROMIUM_BIN=/usr/bin/chromium node --import @earendil-works/pi-roam/v1/testing/register plugins/selection-actions/test/browser.mjs
 import assert from "node:assert/strict";
+import { reportFailure } from "../../../test/failure.mjs";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
@@ -60,6 +61,8 @@ try {
   await checkToolbar();
   assert.deepEqual(b.errors, []);
   assert.deepEqual(server.errors, []);
+} catch (error) {
+  await reportFailure(page, error);
 } finally {
   await page.close(ctx);
 }

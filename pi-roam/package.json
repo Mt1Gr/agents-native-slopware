@@ -3,8 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc -p . && biome lint plugins config && for plugin in plugins/*/plugin.json; do pi-roam plugin check \"${plugin%/*}\" || exit 1; done",
-    "test": "node --test 'plugins/*/test/*.test.mjs' 'config/*.test.mjs'"
+    "check": "tsc -p . && biome lint plugins config test && for plugin in plugins/*/plugin.json; do pi-roam plugin check \"${plugin%/*}\" || exit 1; done",
+    "test:upgrade": "npm run check && npm test && npm run test:browser",
+    "test": "node --test 'plugins/*/test/*.test.mjs' 'config/*.test.mjs'",
+    "test:browser": "node --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 test/browser.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.3.5",

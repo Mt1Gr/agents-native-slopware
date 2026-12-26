@@ -1,5 +1,6 @@
 // CHROMIUM_BIN=/usr/bin/chromium node --import @earendil-works/pi-roam/v1/testing/register plugins/skill-picker/test/browser.mjs
 import assert from "node:assert/strict";
+import { reportFailure } from "../../../test/failure.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
@@ -101,7 +102,13 @@ try {
   await browser.click("[data-coding-start-places] button");
   const workshop = `Array.from(document.querySelectorAll('[role=option]')).find(row => row.innerText.includes('Workshop'))`;
   await browser.wait(`!!${workshop}`);
-  await browser.evaluate(`${workshop}.click()`);
+  const { x, y } = await browser.evaluate(`(() => {
+    const r = ${workshop}.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await browser.call("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  }
   await browser.wait(`!!document.querySelector('[data-coding-start-reset]')`);
   await browser.type("[data-message]", " $project-only");
   await browser.wait(`${rows}[0] === 'project-only'`);
@@ -117,6 +124,8 @@ try {
   assert.equal(tops["Run check-1"], tops["check-1"], "Short description stays on the same line");
   assert.deepEqual(browser.errors, []);
   assert.deepEqual(server.errors, []);
+} catch (error) {
+  await reportFailure(page, error);
 } finally {
   await page.close(ctx);
 }

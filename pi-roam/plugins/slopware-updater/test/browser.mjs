@@ -1,5 +1,6 @@
 // Opt-in: CHROMIUM_BIN=/usr/bin/chromium node --import @earendil-works/pi-roam/v1/testing/register plugins/slopware-updater/test/browser.mjs
 import assert from "node:assert/strict";
+import { reportFailure } from "../../../test/failure.mjs";
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
@@ -16,9 +17,11 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
-import { openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+import { openPage, owner, person, TEST_MODEL_PROVIDER, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+import { Updates } from "../contract.ts";
 
 const home = mkdtempSync(join(tmpdir(), "slopware-page-"));
+const { HOME, PATH } = process.env;
 process.env.HOME = home;
 const cwd = join(home, ".local/share/agents-native-slopware");
 const plugin = join(home, ".local/share/mtgr.slopware-updater");
@@ -29,6 +32,50 @@ const git = (...args) =>
     encoding: "utf8",
   }).trim();
 const offer = '[aria-label="Update available"]';
+const options = {
+  plugins: [plugin, TEST_MODEL_PROVIDER],
+  viewport: { width: 1280, height: 840, phone: false },
+  colorScheme: "dark",
+};
+const globalWorkspace = (server) => server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
+
+async function checkNonOwner(target) {
+  const as = async (server) => person(server, { name: "Admin", in: [await globalWorkspace(server)], role: "admin" }, ctx);
+  const page = await openPage({ ...options, as }, ctx);
+  const { browser: b, server } = page;
+  try {
+    const base = git("rev-parse", "HEAD");
+    const by = await owner(server, ctx);
+    await testModelProvider(server, { workspace: await globalWorkspace(server), by, script: ["ok"] }, ctx);
+    const admin = await server.client(page.as, ctx);
+    const machineOwner = await server.client(by, ctx);
+    await machineOwner.root(async (c) => {
+      const updates = await c.get(Updates, {});
+      await updates.check({ manual: true }, c);
+      assert.deepEqual(updates.status.value, { phase: "available", target });
+      await page.open("/");
+      await b.wait(`document.body.innerText.includes("Coding")`);
+      await b.click("button:not([aria-label])");
+      await b.wait(`!!document.querySelector('[data-coding-rail-foot] [data-coding-inbox-entry]')`);
+      await b.click("[data-coding-pi-settings]");
+      await b.wait(`!!document.querySelector('[data-things-workspace-settings]')`);
+      assert.equal(await b.evaluate(`!!document.querySelector('[data-coding-rail-foot] [data-phase]')`), false);
+      await assert.rejects(admin.root(async (a) => (await a.get(Updates, {})).apply({ target }, a), ctx), /owner's only/i);
+      assert.deepEqual(updates.status.value, { phase: "available", target });
+    }, ctx);
+    assert.equal(git("rev-parse", "HEAD"), base);
+    assert.ok(!existsSync(join(home, "attempt")));
+    assert.ok(!existsSync(join(cwd, ".git/slopware-pending")));
+    assert.deepEqual(b.errors, []);
+    assert.deepEqual(server.errors, []);
+    console.log("PASS: non-owner cannot install updates");
+  } catch (error) {
+    await reportFailure(page, error);
+  } finally {
+    await page.close(ctx);
+  }
+}
+
 try {
   const { plugins } = JSON.parse(readFileSync(new URL("bundle.json", source)));
   for (const file of [
@@ -58,8 +105,7 @@ try {
   git("add", ".");
   git("commit", "-qm", "update");
   const target = git("rev-parse", "HEAD");
-  // Keep the initial hover stable even if the automatic check runs during startup.
-  git("update-ref", "refs/remotes/origin/main", "HEAD^");
+  git("update-ref", "refs/remotes/origin/main", target);
   git("reset", "--hard", "HEAD^");
   writeFileSync(join(home, "git"), '#!/bin/sh\nif [ "$2" = fetch ]; then exit 0; fi\nexec /usr/bin/git "$@"\n', {
     mode: 0o755,
@@ -72,18 +118,13 @@ try {
     { mode: 0o755 },
   );
   process.env.PATH = `${home}:${process.env.PATH}`;
-  const page = await openPage(
-    {
-      plugins: [plugin, TEST_MODEL_PROVIDER],
-      as: owner,
-      viewport: { width: 1280, height: 840, phone: false },
-      colorScheme: "dark",
-    },
-    ctx,
-  );
+  await checkNonOwner(target);
+  // Keep the initial hover stable even if the automatic check runs during startup.
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  const page = await openPage({ ...options, as: owner }, ctx);
   const { browser: b, server } = page;
   try {
-    const workspace = await server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
+    const workspace = await globalWorkspace(server);
     await testModelProvider(server, { workspace, by: page.as, script: ["ok"] }, ctx);
     await page.open("/");
     await b.wait(`document.body.innerText.includes("Coding")`);
@@ -135,9 +176,13 @@ try {
     assert.deepEqual(b.errors, []);
     assert.deepEqual(server.errors, []);
     console.log("PASS: owner sidebar update");
+  } catch (error) {
+    await reportFailure(page, error);
   } finally {
     await page.close(ctx);
   }
 } finally {
+  process.env.HOME = HOME;
+  process.env.PATH = PATH;
   rmSync(home, { recursive: true, force: true });
 }

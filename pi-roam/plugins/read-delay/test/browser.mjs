@@ -6,6 +6,7 @@ import { BACKGROUND_CONTEXT as ctx, until, Workspace } from "@earendil-works/pi-
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { ReadAt, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+import { reportFailure } from "../../../test/failure.mjs";
 
 const page = await openPage({
   plugins: [fileURLToPath(new URL("../", import.meta.url)), fileURLToPath(new URL("../../review-first/", import.meta.url)), TEST_MODEL_PROVIDER],
@@ -121,6 +122,8 @@ try {
   assert.equal(await mark(), beforeUpload);
   assert.deepEqual(b.errors, []);
   assert.deepEqual(server.errors, []);
+} catch (error) {
+  await reportFailure(page, error);
 } finally {
   await page.close(ctx);
 }

@@ -60,6 +60,14 @@ From the repository root, run `mise run check:roam` for TypeScript, Biome lint a
 
 `pi-roam plugin check` checks each plugin as a standalone package. Its warnings about a missing SDK dev dependency and `tsconfig.json` refer to the plugin directory. We share both at the `pi-roam/` level so they stay out of the files users copy into Pi.
 
+### Before a Roam upgrade
+
+Set `CHROMIUM_BIN` to the absolute path of Chrome or Chromium. From the repository root, run `mise exec -- npm --prefix pi-roam run test:upgrade` in separate stable and candidate checkouts with the same browser and plugin tests. This runs the checks above and every `plugins/*/test/browser.mjs` scenario. `test:browser` runs just the Chromium part. The regular CI job stays browser-free.
+
+The browser tests use disposable Roam servers, a scripted model and desktop or emulated phone viewports. They print the Roam version, build fingerprint and browser version. Set `PI_ROAM_SHOTS` to a private directory for failure screenshots. Keep the first failure and compare the same action on both builds. A missing browser, skipped scenario or timeout blocks the upgrade.
+
+For a source preview, build Roam and its workspace dependencies from the same revision, including Chord. Never replace the published pins with that preview. For the Bash inheritance comparison, set `ROAM_TEST_RECIPES` in both runs to the same absolute `docs/recipes` directory from the candidate SDK. Compare the native Admin and YOLO diagnostics: if a denied command starts running, pause the upgrade for review even if both roles agree. Repeat with the published package before shipping.
+
 ## Install the shared and Roam skills
 
 To install just the skills or add daily fetching to an existing install, run the following from the repository root. You need Git, Node.js 22.19+, npm, and a running systemd user manager for the optional timer:

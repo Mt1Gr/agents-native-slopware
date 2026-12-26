@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { BACKGROUND_CONTEXT as context, PI_WORKSPACE, Workspace } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
@@ -78,7 +79,7 @@ test("a plain folder contributes neither Worktrees instructions nor Code Mode to
   } finally { await worker.close(context); }
 });
 
-test("the first prompt names the primary worktree and Code Mode adds a sibling to the shared inventory", async t => {
+test("Code Mode discovers worktrees, adds a sibling and retries failed setup in the same checkout", async t => {
   const { server, store, machine } = await fixture(t);
   let worker;
   try {
@@ -88,6 +89,20 @@ test("the first prompt names the primary worktree and Code Mode adds a sibling t
     git("-C", "api", "add", ".");
     git("-C", "api", "-c", "commit.gpgsign=false", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "initial");
     git("clone", "-q", "api", "client");
+    writeFileSync(join(server.home, "client", "t3.json"), JSON.stringify({ scripts: [{ runOnWorktreeCreate: true,
+      command: "echo attempt >> setup-attempts; if [ ! -f setup-failed-once ]; then touch setup-failed-once; echo intentional-setup-failure >&2; exit 1; fi; echo ready > setup-result",
+    }] }));
+    git("-C", "client", "add", "t3.json");
+    git("-C", "client", "-c", "commit.gpgsign=false", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fail setup once");
+    // Add provisions from origin's default branch, so give this disposable repository its own origin.
+    git("clone", "-q", "--bare", "client", "client-origin.git");
+    git("-C", "client", "remote", "set-url", "origin", join(server.home, "client-origin.git"));
+    const originals = ["api", "client"].map(name => ({
+      name,
+      branch: git("-C", name, "branch", "--show-current").toString(),
+      head: git("-C", name, "rev-parse", "HEAD").toString(),
+      status: git("-C", name, "status", "--porcelain").toString(),
+    }));
     const person = await server.client(await owner(server, context), context);
     const location = await person.root(async ctx => {
       const remote = await ctx.get(Worktrees, { workspace: store.pi, machine });
@@ -95,12 +110,7 @@ test("the first prompt names the primary worktree and Code Mode adds a sibling t
       return { machine, folder: JSON.parse(json).folder };
     }, context);
     worker = await testHarness(server, { plugins: [plugin, builtInPlugin("environments")], location }, context);
-    const code = `
-      const w = tools.mtgr.worktrees.worktrees;
-      const primary = (await w.list({})).repositories[0];
-      await Promise.all([w.add({ paths: ["client"] }), w.add({ paths: ["client"] })]);
-      const { repositories } = await w.inspect({});
-      return [primary.folder, primary.branch, repositories.length, repositories[1].branch];`;
+    const code = 'return { discovery: await api("mtgr__worktrees__worktrees") };';
     const prompt = "Customers have to scroll through every purchase. Let them find an order by number.";
     let naming;
     worker.respond([request => {
@@ -111,9 +121,87 @@ test("the first prompt names the primary worktree and Code Mode adds a sibling t
     assert.deepEqual(naming.messages.map(message => message.role), ["system", "user"]);
     assert.equal(naming.messages[1].content, prompt);
     assert.equal(naming.tools?.length ?? 0, 0);
-    const [result] = worker.results();
-    assert.equal(result.isError, false, result.text);
-    assert.ok(result.text.includes(JSON.stringify([location.folder, "order-lookup", 2, "order-lookup"])), result.text);
+    const resultValue = () => {
+      const result = worker.results().at(-1);
+      assert.equal(result.tool, "codemode");
+      assert.equal(result.isError, false, result.text);
+      assert.match(result.text, /^Script completed\n[\s\S]*?\nOutput:\n/);
+      return JSON.parse(result.text.slice(result.text.indexOf("Output:\n") + "Output:\n".length));
+    };
+    const { discovery } = resultValue();
+    for (const action of ["list", "add", "inspect", "retry"]) {
+      assert.ok(discovery.includes(`mtgr__worktrees__worktrees__${action}`), discovery);
+    }
+    assert.match(worker.sections().get("codemode"), /mtgr__worktrees__worktrees/);
+    const runCode = async code => {
+      worker.respond([fauxAssistantMessage(fauxToolCall("codemode", { code }), { stopReason: "toolUse" }), fauxAssistantMessage("ok")]);
+      await worker.ask("Continue the worktree check", context);
+      return resultValue();
+    };
+    const initial = await runCode("return await tools.mtgr.worktrees.worktrees.list({});");
+    assert.deepEqual(initial.errors, []);
+    assert.equal(initial.repositories.length, 1);
+    assert.equal(initial.repositories[0].folder, location.folder);
+    assert.equal(initial.repositories[0].branch, "order-lookup");
+    const added = await runCode(`return await Promise.all([
+      tools.mtgr.worktrees.worktrees.add({ paths: ["client"] }),
+      tools.mtgr.worktrees.worktrees.add({ paths: ["client"] })
+    ]);`);
+    for (const inventory of added) {
+      assert.deepEqual(inventory.errors, []);
+      assert.equal(inventory.repositories.length, 2);
+    }
+    // Setup is asynchronous. Poll through the model-facing tool, not private state or a fixed sleep.
+    const settled = async () => {
+      const deadline = Date.now() + 15000;
+      let inventory;
+      do {
+        inventory = await runCode("return await tools.mtgr.worktrees.worktrees.list({});");
+        assert.deepEqual(inventory.errors, []);
+        if (inventory.repositories.every(row => row.setup !== "running")) return inventory;
+        await delay(25);
+      } while (Date.now() < deadline);
+      assert.fail(`Setup did not settle: ${JSON.stringify(inventory)}`);
+    };
+    const failed = await settled();
+    assert.equal(failed.repositories.length, 2);
+    const primary = failed.repositories.find(row => row.folder === location.folder);
+    const sibling = failed.repositories.find(row => row.repository === join(server.home, "client"));
+    assert.equal(primary.setup, "succeeded");
+    assert.equal(sibling.branch, "order-lookup");
+    assert.equal(sibling.setup, "failed");
+    assert.notEqual(sibling.folder, join(server.home, "client"));
+    assert.equal(readFileSync(join(sibling.folder, "setup-attempts"), "utf8"), "attempt\n");
+    assert.equal(existsSync(join(sibling.folder, "setup-result")), false);
+    writeFileSync(join(sibling.folder, "local-edit"), "keep this edit\n");
+    const inspected = await runCode("return await tools.mtgr.worktrees.worktrees.inspect({});");
+    assert.deepEqual(inspected.errors, []);
+    assert.equal(inspected.repositories.length, 2);
+    const dirty = inspected.repositories.find(row => row.folder === sibling.folder);
+    assert.equal(dirty.setup, "failed");
+    assert.equal(dirty.branch, sibling.branch);
+    assert.match(dirty.status, /\?\? local-edit/);
+    assert.equal(typeof dirty.commits, "string");
+    assert.equal(dirty.error, undefined);
+    const retried = await runCode(`return await tools.mtgr.worktrees.worktrees.retry({ path: ${JSON.stringify(sibling.root)} });`);
+    assert.deepEqual(retried.errors, []);
+    assert.equal(retried.repositories.length, 2);
+    const repaired = await settled();
+    assert.equal(repaired.repositories.length, 2);
+    assert.deepEqual(repaired.repositories.map(row => [row.root, row.folder, row.branch, row.commit]),
+      failed.repositories.map(row => [row.root, row.folder, row.branch, row.commit]));
+    assert.deepEqual(repaired.repositories.map(row => row.setup), ["succeeded", "succeeded"]);
+    assert.equal(readFileSync(join(sibling.folder, "setup-attempts"), "utf8"), "attempt\nattempt\n");
+    assert.equal(readFileSync(join(sibling.folder, "setup-result"), "utf8"), "ready\n");
+    assert.equal(readFileSync(join(sibling.folder, "local-edit"), "utf8"), "keep this edit\n");
+    for (const { name, branch, head, status } of originals) {
+      assert.equal(git("-C", name, "branch", "--show-current").toString(), branch);
+      assert.equal(git("-C", name, "rev-parse", "HEAD").toString(), head);
+      assert.equal(git("-C", name, "status", "--porcelain").toString(), status);
+      assert.equal(git("-C", name, "worktree", "list", "--porcelain").toString().match(/^worktree /gm).length, 2);
+      assert.equal(existsSync(join(server.home, name, "setup-result")), false);
+      assert.equal(existsSync(join(server.home, name, "setup-attempts")), false);
+    }
     assert.equal(readFileSync(join(location.folder, "setup-result"), "utf8"), "ready\n");
     assert.equal(worker.sections().get("worktrees").match(/"setup":/g).length, 2);
     assert.deepEqual(worker.errors, []);

@@ -8,10 +8,11 @@ const {
   NO_THING,
   PI_WORKSPACE,
   ShareList,
+  until,
   Workspace,
 } = await import("@earendil-works/pi-roam/v1");
 const { SessionWorkspace } = await import("@earendil-works/pi-roam/v1/sessions");
-const { owner, person, testServer, thingsStore } = await import("@earendil-works/pi-roam/v1/testing");
+const { owner, person, testServer, thingsStore, within } = await import("@earendil-works/pi-roam/v1/testing");
 const { Mode } = await import("../contract.ts");
 
 test("only personal private sessions receive Admin; cleanup preserves manual and unverified roles", async (t) => {
@@ -117,21 +118,56 @@ test("only personal private sessions receive Admin; cleanup preserves manual and
     assert.equal(await role(active), "admin");
     await check(removed);
     assert.equal((await store.rolesAt(workspace, context)).find((r) => r.party.session === removed)?.role, "none");
-    return active;
+    return { active, manual, shared };
   });
 
   server = await server.restart(context);
-  await visit(async ({ mode, ctx, role, check }) => {
+  const { active, manual, shared } = saved;
+  const revoked = await visit(async ({ root, mode, ctx, role, check }) => {
     assert.equal(mode.ledger.value.enabled, true);
+    const phase = (session) => mode.ledger.value.entries.find((entry) => entry.session === session)?.phase;
+    assert.equal(phase(active), "active");
+    assert.equal(phase(manual), "excluded");
+    assert.equal(phase(shared), undefined);
+    assert.equal(await role(active), "admin");
     await mode.toggle({ enabled: false }, ctx);
-    await check(saved);
-    assert.equal(await role(saved), "admin");
-    await check(saved, "keep");
-    assert.equal(await role(saved), "admin");
+    await check(active);
+    assert.equal(phase(active), "review");
+    assert.equal(await role(active), "admin");
+    await check(active, "keep");
+    assert.equal(await role(active), "admin");
+    await mode.toggle({ enabled: true }, ctx);
+    const { workspace: session } = await root.makeWorkspace(
+      { kind: SessionWorkspace.name, name: "Share later", input: { shared: false } }, ctx,
+    );
+    await check(session);
+    assert.equal(await role(session), "admin");
+    const target = await ctx.get(Workspace, { workspace: session });
+    // Roam refuses to open a session with an external role. Sharing the Pi stops YOLO first.
+    await assert.rejects(target.setPrivate({ private: false }, ctx), { code: "invalid", message: /stays Private/ });
     const guest = await person(server, { name: "Guest" }, context);
+    await until(mode.ledger, (ledger) => !ledger.enabled, within("second person stops YOLO", ctx));
+    for (const id of [session, active, manual, shared]) await check(id);
+    assert.equal(await role(session), undefined);
+    assert.equal(phase(session), undefined);
+    await target.setPrivate({ private: false }, ctx);
+    await check(session);
+    assert.equal(await role(session), undefined);
     await assert.rejects(mode.toggle({ enabled: true }, ctx));
     const client = await server.client(guest, context);
     const pi = (await ctx.get(Workspace, { workspace: PI_WORKSPACE })).info.value.workspace;
     await assert.rejects(client.root((c) => c.get(Mode, { pi }), context));
+    return session;
+  });
+
+  server = await server.restart(context);
+  await visit(async ({ mode, role, ctx }) => {
+    assert.equal(mode.ledger.value.enabled, false);
+    assert.equal(mode.ledger.value.entries.some((entry) => entry.session === revoked), false);
+    assert.equal((await ctx.get(Workspace, { workspace: revoked })).info.value.private, false);
+    assert.equal(await role(revoked), undefined);
+    assert.equal(await role(shared), undefined);
+    assert.equal(await role(manual), "admin");
+    assert.equal(await role(active), "admin");
   });
 });

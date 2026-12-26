@@ -1,5 +1,6 @@
 // From pi-roam: CHROMIUM_BIN=/usr/bin/chromium node --import @earendil-works/pi-roam/v1/testing/register plugins/double-at/test/browser.mjs
 import assert from "node:assert/strict";
+import { reportFailure } from "../../../test/failure.mjs";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
@@ -54,6 +55,8 @@ try {
   assert.match(await b.evaluate("document.activeElement.textContent"), /^Review X .*@first session.* later$/);
   assert.deepEqual(b.errors, []);
   assert.deepEqual(server.errors, []);
+} catch (error) {
+  await reportFailure(page, error);
 } finally {
   await page.close(ctx);
 }

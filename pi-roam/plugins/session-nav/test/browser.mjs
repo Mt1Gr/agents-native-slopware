@@ -1,5 +1,6 @@
 // From pi-roam: CHROMIUM_BIN=/usr/bin/chromium node --import @earendil-works/pi-roam/v1/testing/register plugins/session-nav/test/browser.mjs
 import assert from "node:assert/strict";
+import { reportFailure } from "../../../test/failure.mjs";
 import { copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -137,6 +138,8 @@ try {
   assert.deepEqual(b.errors, []);
   assert.deepEqual(server.errors, []);
   console.log("PASS: session and tab shortcuts");
+} catch (error) {
+  await reportFailure(page, error);
 } finally {
   await page.close(ctx);
 }

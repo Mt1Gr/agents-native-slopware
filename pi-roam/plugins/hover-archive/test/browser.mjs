@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { copyFileSync } from "node:fs";
+import { join } from "node:path";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { DESKTOP, ids, openPage, owner, PHONE, TEST_MODEL_PROVIDER, testModelProvider, thingsStore } from "@earendil-works/pi-roam/v1/testing";
+import bundle from "../../../bundle.json" with { type: "json" };
+import { reportFailure } from "../../../test/failure.mjs";
+
+// Drag, navigation, Review First and Archive all act on the same sidebar rows.
+const page = await openPage({
+  plugins: [...bundle.plugins.map(name => join(import.meta.dirname, "../..", name)), TEST_MODEL_PROVIDER],
+  as: owner, viewport: DESKTOP,
+}, ctx);
+const { browser: b, server } = page;
+const row = id => `a[data-coding-row="${id}"]`;
+const box = '[contenteditable="true"]';
+const active = `document.querySelector('a[data-coding-row][aria-current="page"]')`;
+async function start(title) {
+  await b.type(box, title);
+  await b.enter();
+  await b.wait(`${active}?.textContent === '${title}' && !!document.querySelector('[data-transcript-answer] time')`);
+  return b.evaluate(`${active}.dataset.codingRow`);
+}
+async function hover(id) {
+  const { x, y, height } = await b.box(row(id));
+  await b.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + 30, y: y + height / 2 });
+}
+try {
+  copyFileSync(new URL("../../../config/keybindings.json", import.meta.url), join(server.dataDir, "keybindings.json"));
+  const workspace = await server.host.root(async c => (await c.get(Things, {})).pi({}, c), ctx);
+  await testModelProvider(server, { workspace, by: page.as, script: ["ok"] }, ctx);
+  const { workspace: project } = await server.host.root(async c => makeWorkspace(await c.get(Things, {}), Project, {
+    workspace, name: "Website", input: { folder: ids.folder(server.dataDir) }, by: { kind: "person", person: page.as.person },
+  }, c), ctx);
+  await page.open("/");
+  await b.wait(`document.body.innerText.includes('Coding')`);
+  await b.click("button:not([aria-label])");
+  const target = await start("Publish");
+  await b.click("[data-coding-new]");
+  await b.wait(`!document.querySelector('[data-coding-session]')`);
+  const neighbor = await start("Notes");
+  await b.type(box, "keep this draft");
+  const fold = `[data-coding-fold="${project}"][aria-expanded="false"]`;
+  if (await b.evaluate(`!!document.querySelector('${fold}')`)) await b.click(fold);
+  await b.wait(`!!document.querySelector('[data-coding-level="${project}"]')`);
+  const to = await b.box(row(project));
+  await b.drag(row(target), to.x + 40, to.y + to.height / 2);
+  await b.wait(`!!document.querySelector('[data-coding-level="${project}"] ${row(target)}')`);
+  const store = await thingsStore(server.host, ctx);
+  assert.equal((await store.workspace(target, ctx)).parent, project);
+  await b.click(row(target));
+  await b.wait(`${active}?.dataset.codingRow === '${target}'`);
+  await b.click(row(neighbor));
+  const draft = `${active}?.dataset.codingRow === '${neighbor}' && document.querySelector('${box}')?.innerText.includes('keep this draft')`;
+  await b.wait(draft);
+  await hover(neighbor);
+  await b.wait(`!!document.querySelector('[aria-label="Archive: Notes"]')`);
+  await b.size(PHONE);
+  await b.click("[data-coding-rail-open]");
+  await b.wait(`!!document.querySelector('${row(neighbor)}')`);
+  await hover(neighbor);
+  await b.wait(`!document.querySelector('[aria-label="Archive: Notes"]')`);
+  await b.size(DESKTOP);
+  await b.wait(`!!document.querySelector('${row(target)}')`);
+  await hover(target);
+  await b.wait(`!!document.querySelector('[aria-label="Archive: Publish"]')`);
+  assert.equal(await b.evaluate(`!!document.querySelector('[aria-label="Archive: Notes"]')`), false);
+  assert.deepEqual(server.errors, []);
+  await b.click('[aria-label="Archive: Publish"]');
+  await b.wait(`!document.querySelector('${row(target)}')`);
+  assert.ok(await b.evaluate(draft));
+  await b.reload();
+  await b.wait(draft);
+  assert.ok((await store.workspace(target, ctx)).archivedAt > 0);
+  assert.equal((await store.workspace(neighbor, ctx)).archivedAt, 0);
+  assert.equal(await b.evaluate(`!!document.querySelector('${row(target)}')`), false);
+  assert.deepEqual(b.errors, []);
+  // Native Move followed by Archive also cancels the old move preview's read on 1.12.
+  // Only that read can end here, after the move and archive have both persisted.
+  if (server.errors.length) {
+    assert.equal(server.errors.length, 1);
+    const [{ kind, error }] = server.errors;
+    assert.equal(kind, "host");
+    assert.equal(error.kind, "transaction_cancelled");
+    assert.equal(error.object, "pi.things.store");
+    assert.equal(error.error.code, "released");
+    assert.equal(error.error.message, `pi.things.move-reported(${workspace}|${target}|${project}|person:${page.as.person}): ended`);
+    console.warn("Roam released the archived session's previous move preview");
+  }
+} catch (error) {
+  await reportFailure(page, error);
+} finally {
+  await page.close(ctx);
+}

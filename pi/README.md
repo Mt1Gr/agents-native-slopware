@@ -104,7 +104,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | [Background](docs/schedule/README.md#delegate-independent-work) | Run independent Pi Durable agents with `/background setup`. Supervise from any Pi session with `/background`. |
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
 | [DuckDB](#duckdb) | Query local or remote data with SQL from Pi or Codemode. Reuse temporary tables across calls. |
-| [Browser](docs/browser/README.md) | Interact with a site in headless Chromium. Say “show me” to take over or “let me watch you work” to follow along. |
+| [Browser](docs/browser/README.md) | Test and debug web apps in a fresh headless Chromium session. |
 | UI Prompt | Reserves three typing rows in fullscreen Pi and Omarchy. Click the project or branch to toggle the working directory. Long paths wrap below the prompt. Shows task status when present. |
 | Skill Picker | Type `$` to browse skills and prompt templates. Keeps both out of `/` suggestions without changing Pi settings. |
 | Thinking Arrows | Change thinking effort with Shift+↑ or Shift+↓. Save the default with Ctrl+S. |
@@ -208,7 +208,7 @@ To reproduce the Bun Pi suite from the repository root, put the extracted direct
 
 Run `npm run test:install` to test the GitHub install command against the local Git HEAD in a temporary Pi profile. This may need npm registry access. Uncommitted edits are excluded.
 
-Run `BROWSER_LIVE=1 npm run test:install` to also download Chromium, exercise the dashboard handoff from Pi and the standalone skill, and check profile isolation and dummy credential fills.
+Run `BROWSER_LIVE=1 npm run test:install` to test Pi against a local form in Chromium, verify isolation from saved logins, and exercise the standalone CLI’s dashboard and dummy credential fills.
 
 ### Amp orbs
 

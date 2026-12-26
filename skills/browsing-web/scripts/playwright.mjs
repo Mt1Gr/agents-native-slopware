@@ -5,7 +5,6 @@ import { createRequire } from 'node:module';
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
@@ -75,71 +74,6 @@ export function playwright(cwd, sockets) {
     env.PLAYWRIGHT_MCP_EXECUTABLE_PATH = path;
   }
 
-  async function guide(options, methods) {
-    // The pinned CLI and its viewer share Playwright's server-side page ID.
-    const { result } = await run(['run-code', 'page => page._guid'], options.signal);
-    const child = spawn(await nodePath(), [fileURLToPath(new URL('./guide.mjs', import.meta.url)), JSON.parse(result)], {
-      cwd, env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true,
-    });
-    const lines = createInterface({ input: child.stdout });
-    const stopped = new Promise(resolve => child.once('close', () => {
-      viewer.closed = true;
-      options.observe({ discard: true, mode: '' });
-      resolve();
-    }));
-    const viewer = {
-      connected: false, url: undefined,
-      revoke() {
-        viewer.methods = undefined;
-        options.observe({ discard: true });
-        child.stdin.write('private\n');
-      },
-      async authorize(next, requested) {
-        if (viewer.methods === requested) return;
-        if (viewer.url) viewer.revoke();
-        const choice = await next.consent(viewer.origin, requested);
-        if (!choice) throw new Error('Guidance cancelled.');
-        options = next;
-        viewer.methods = requested;
-        child.stdin.write(choice + '\n');
-      },
-      pause() { child.stdin.write('pause\n'); },
-      async stop() {
-        child.stdin.end();
-        const timeout = setTimeout(() => child.kill(), 3000);
-        await stopped;
-        clearTimeout(timeout);
-      },
-    };
-    child.stdin.on('error', () => child.kill());
-    try {
-      await new Promise((resolve, reject) => {
-        child.once('error', reject);
-        child.once('close', () => reject(new Error('Cannot share this tab. Use preview for manual takeover.')));
-        lines.on('line', async line => {
-          const event = JSON.parse(line);
-          if (event.origin) {
-            viewer.origin = event.origin;
-            try { await viewer.authorize(options, methods); }
-            catch (error) { reject(error); }
-          } else if (event.url) {
-            viewer.url = event.url;
-            resolve();
-          } else {
-            if (event.connected) clearTimeout(viewer.fallback);
-            if ('connected' in event) viewer.connected = event.connected;
-            options.observe(event);
-          }
-        });
-      });
-      options.signal?.throwIfAborted();
-      return viewer;
-    } catch (error) {
-      await viewer.stop();
-      throw error;
-    }
-  }
-
   async function preview(state) {
     const log = join(cwd, 'dashboard.log');
     if (state.url) {
@@ -174,5 +108,5 @@ export function playwright(cwd, sockets) {
     if (!existing) await execute(opener, [state.url], { timeout: 5000 }).catch(() => {});
     return `Open ${state.url} in your browser.`;
   }
-  return { run, setup, preview, guide };
+  return { run, setup, preview };
 }

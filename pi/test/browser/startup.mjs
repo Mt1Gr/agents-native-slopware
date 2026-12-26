@@ -45,6 +45,11 @@ test("Pi and subagents can discover and unload Browser without its runtime insta
     assert.deepEqual(errors, []);
     const browser = extensions.find(e => e.tools.has("browser"));
     assert.equal(browser.tools.get("browser").definition.parameters.properties.args.type, "array");
+    for (const args of [["guide"], ["preview"], ["manual"], ["show"], ["profiles"], ["attach"],
+      ["list", "--all"], ["list", "--raw", "--all=true"],
+      ["open", "--profile=work"], ["open", "--account=work"], ["open", "--credential=login"], ["open", "--headed"]]) {
+      await assert.rejects(browser.tools.get("browser").definition.execute("test", { args }), /headless development/);
+    }
     for (const handler of browser.handlers.get("session_start") ?? []) await handler({}, {});
     for (const handler of browser.handlers.get("session_shutdown")) await handler({}, {});
     assert.ok(!(await readdir(cwd)).includes("agents-browser"));

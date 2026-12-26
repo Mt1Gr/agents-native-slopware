@@ -42,7 +42,7 @@ In [Pi TUI](pi/README.md), run `/reload` in open sessions. Use `pi config` to di
 
 These skills work across coding harnesses that support `SKILL.md` and shell commands. None requires Pi. **Review and grilling also require a subagent that starts with fresh context.** See [skill authors and sources](ACKNOWLEDGEMENTS.md#shared-skills) for which skills we wrote, adapted, or imported unchanged.
 
-- [browsing-web](skills/browsing-web/SKILL.md) drives headless Chromium with Playwright CLI, including saved logins and live takeover. Keep its `scripts` directory with the skill. Outside Pi, use Node.js 22.19+ and run `npm install --prefix ~/.agents/skills/browsing-web/scripts --ignore-scripts` after copying it there.
+- [browsing-web](skills/browsing-web/SKILL.md) tests web apps in headless Chromium with Playwright CLI. Pi uses fresh sessions. Keep the `scripts` directory with the skill. Outside Pi, use Node.js 22.19+ and run `npm install --prefix ~/.agents/skills/browsing-web/scripts --ignore-scripts` after copying it there.
 - [commit](skills/commit/SKILL.md) creates scoped Git commits while preserving unrelated staged changes.
 - [github](skills/github/SKILL.md) uses `gh` for issues, pull requests, reviews, and CI failures.
 - [grilling](skills/grilling/SKILL.md) by Matt Pocock stress-tests a plan or idea in rounds of questions, each with a recommended answer.

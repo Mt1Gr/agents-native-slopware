@@ -56,19 +56,12 @@ export function createSession(id = randomUUID()) {
   const file = join(dir, 'session.json');
   const catalog = join(root, 'profiles.json');
   const profileDir = profile => join(root, 'profiles', name(profile));
-  let viewer;
-
-  async function stopViewer() {
-    await viewer?.stop();
-    viewer = undefined;
-  }
 
   async function close(shutdown = true) {
     if (!existsSync(dir)) return;
     await exclusive(dir, async () => {
       const state = await read(file);
       if (!shutdown && state.paused && alive(state.pid)) throw new Error('Paused for human control. Wait for handback before closing.');
-      await stopViewer();
       if (state.sockets) {
         const pw = playwright(dir, state.sockets);
         if (state.url) await pw.run(['show', '--kill']);
@@ -139,51 +132,13 @@ export function createSession(id = randomUUID()) {
         });
       }
       if (state.pid && !alive(state.pid)) throw new Error('Browser session lost. Unsaved state is gone. Close this session and verify the last outcome before retrying.');
-      if (viewer?.closed) viewer = undefined;
-      if (command === 'guide') {
-        if (!state.pid) throw new Error('Open a permitted HTTP(S) page first.');
-        if (options.isolated || !options.consent) throw new Error('Guidance requires interactive Pi. Use preview for manual takeover.');
-        const methods = target ?? viewer?.methods ?? 'private';
-        if (!['private','labels','screenshots','both'].includes(methods)) throw new Error('Use guide private, labels, screenshots or both.');
-        if (viewer) {
-          await viewer.authorize(options, methods);
-          await pw.run(['tab-list'], options.signal);
-          if (!viewer.connected) options.link(viewer.url);
-          return 'Use the existing guide. Browser actions remain paused.';
-        }
-        if (state.url) throw new Error('Dashboard already open. Close the viewer with show --kill before switching to guidance.');
-        viewer = await pw.guide(options, methods);
-        state.paused = state.guided = true;
-        await save(file, state);
-        let launched = false, setup = '';
-        try { launched = await launchPane(viewer.url, dir); }
-        catch (error) { setup = error.message.startsWith('Offer to ') ? error.message : 'Could not open the split.'; }
-        if (!launched) options.link(viewer.url);
-        else if (!viewer.connected) {
-          const current = viewer;
-          viewer.fallback = setTimeout(() => {
-            if (viewer === current && !current.closed && !current.connected) options.link(current.url);
-          }, 8000).unref();
-        }
-        return `${launched ? 'Viewer pane requested.' : 'Private link shown to the user.'} Human controls this tab. Help with the next steps now. Wait for explicit handback. Headless sessions expire after one hour by default. ${setup}`.trim();
-      }
-      if (command === 'private' && viewer) {
-        viewer.pause();
-        return 'Observation paused. Only the user can resume in the viewer.';
-      }
       if (command === 'continue') {
-        if (state.guided) {
-          if (!await options.confirm?.('Hand this tab back to Pi? Pi will read the page and can act again.')) throw new Error('Still paused for human control.');
-          await stopViewer();
-          delete state.guided;
-        }
         const snapshot = await pw.run(['snapshot'], options.signal);
         state.paused = false;
         await save(file, state);
         return output(snapshot, dir);
       }
       if (command === 'show' && args.includes('--kill') && !help) {
-        await stopViewer();
         if (state.url) await pw.run(['show', '--kill']);
         delete state.url;
         await save(file, state);
@@ -191,7 +146,6 @@ export function createSession(id = randomUUID()) {
       }
       if (command === 'preview' || (command === 'show' && !help && !args.includes('--annotate'))) {
         if (!state.pid) throw new Error('Open a page before requesting the viewer.');
-        if (viewer) return 'Use the existing guided viewer. Browser actions remain paused.';
         // Dashboard input doesn't reset the headless daemon's idle timer.
         if (target !== 'watch') await pw.run(['tab-list'], options.signal);
         const url = await pw.preview(state);
@@ -209,7 +163,7 @@ export function createSession(id = randomUUID()) {
         const requested = args.find(arg => arg.startsWith('--account='))?.slice(10);
         const alias = args.find(arg => arg.startsWith('--credential='))?.slice(13);
         const launch = args.filter(arg => !/^--(account|credential)=/.test(arg) && arg !== '--raw');
-        const profiles = await read(catalog);
+        const profiles = options.isolated && !requested ? {} : await read(catalog);
         const matches = Object.keys(profiles).filter(key => profiles[key].origins.includes(origin));
         if (!requested && !options.isolated && matches.length > 1) throw new Error(`Ask which account to use: ${matches.join(', ')}.`);
         const profile = requested ?? (options.isolated ? undefined : matches[0]);
@@ -253,5 +207,5 @@ export function createSession(id = randomUUID()) {
       return output(await pw.run(args, options.signal), dir);
     });
   }
-  return { run, close, revoke() { viewer?.revoke(); } };
+  return { run, close };
 }

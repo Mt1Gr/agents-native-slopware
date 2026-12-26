@@ -47,14 +47,21 @@ for shared in "$repo"/skills/*; do
 done
 roam_skills check
 if [ "$mode" != skills ]; then
+  # The running server checks plugin peers and may be older than the CLI.
+  version=$(pi-roam status | awk '$1 == "version" { print $2; exit }')
   names=$(node --input-type=commonjs -e '
     const { plugins } = require("./pi-roam/bundle.json");
+    const supportsYolo = Number(/^v?1\.(\d+)\./.exec(process.argv[1])?.[1]) >= 11;
     for (const name of plugins) {
       if (!/^[a-z][a-z0-9-]*$/.test(name) || name === "slopware-updater" ||
           require("./pi-roam/plugins/" + name + "/plugin.json").name !== "mtgr." + name)
         throw Error("Invalid bundled plugin");
+      if (name === "personal-yolo" && !supportsYolo) {
+        console.error("Skipping Personal YOLO: requires Pi Roam 1.11+.");
+        continue;
+      }
       console.log(name);
-    }')
+    }' "$version")
   bundle=$(mktemp -d "$HOME/.local/share/.slopware-updater.XXXXXXXX")
   trap 'rm -rf "$bundle"' EXIT
   mkdir "$bundle/new"
@@ -117,7 +124,7 @@ if [ -d "$bundle/old" ]; then
 elif [ ! -d "$plugin" ]; then
   mv "$bundle/new" "$plugin"
 fi
-node pi-roam/config/install-plugins.mjs "$mode" "$PPID"
+node pi-roam/config/install-plugins.mjs "$mode" "$PPID" $names
 if [ "$mode" = update ]; then
   for name in $names slopware-updater; do
     changed=no

@@ -3,9 +3,9 @@ import { cpSync, existsSync, lstatSync, mkdtempSync, readdirSync, realpathSync, 
 import { homedir } from "node:os";
 import { join, relative as relativePath } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import bundle from "../bundle.json" with { type: "json" };
 
-const { plugins } = bundle;
+// prepare.sh validates the manifest and selects plugins supported by this server.
+const plugins = process.argv.slice(4);
 const share = join(homedir(), ".local/share");
 const sidebar = process.argv[2] === "update";
 const legacy = (name) => [join(share, `mtgr.${name}`), join(share, "mtgr", name)];

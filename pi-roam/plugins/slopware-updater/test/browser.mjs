@@ -64,6 +64,8 @@ try {
   writeFileSync(join(home, "git"), '#!/bin/sh\nif [ "$2" = fetch ]; then exit 0; fi\nexec /usr/bin/git "$@"\n', {
     mode: 0o755,
   });
+  // openPage runs a disposable Pi, not the CLI's default server.
+  writeFileSync(join(home, "pi-roam"), '#!/bin/sh\n[ "$1" = status ] && echo "  version  1.11.0"\n', { mode: 0o755 });
   writeFileSync(
     join(home, "npm"),
     '#!/bin/sh\nsleep 1\nif [ ! -e "$HOME/attempt" ]; then touch "$HOME/attempt"; exit 1; fi\n',
@@ -109,6 +111,9 @@ try {
     }
     assert.ok(existsSync(join(home, "reloaded")));
     assert.ok(!existsSync(join(cwd, ".git/slopware-pending")));
+    await b.click("[data-coding-pi-settings]");
+    await b.wait(`document.querySelector('[data-personal-yolo-switch]')?.getAttribute('aria-checked') === 'false'`);
+    await b.click("[data-coding-pi-settings]");
     // The checkout advanced outside Roam. The next sidebar update changes no plugin files.
     appendFileSync(join(cwd, "pi-roam/plugins/hover-archive/web.tsx"), '\ndocument.documentElement.dataset.archiveLoaded = "yes";\n');
     git("commit", "-qam", "pending Archive edit");

@@ -1,0 +1,7 @@
+{
+  "name": "mtgr.session-drag",
+  "version": "0.1.0",
+  "title": "Drag sessions to projects",
+  "description": "Drag sessions between projects and Global in the Coding sidebar.",
+  "requires": ["pi.coding", "pi.sessions"]
+}

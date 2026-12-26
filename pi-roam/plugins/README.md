@@ -8,6 +8,8 @@
 
 [Selection actions](selection-actions/README.md) lets you reply to a passage or copy it as plain text or Markdown.
 
+[Drag sessions to projects](session-drag/README.md) lets you move a session by dropping it on a project in the desktop Coding sidebar.
+
 [Session navigation](session-nav/README.md) — switch sessions in Coding sidebar order with Ctrl+Alt+↑/↓.
 
 [Skill Picker](skill-picker/README.md) lists skills and prompt templates by frequency when you type `$` in the composer.

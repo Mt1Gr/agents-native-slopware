@@ -1,0 +1,101 @@
+// From pi-roam: CHROMIUM_BIN=/path/to/chrome node --import @earendil-works/pi-roam/v1/testing/register plugins/session-drag/test/browser.mjs
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as ctx, idOf, ThingsList, until, Workspace } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
+import { ids, openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+
+const page = await openPage({
+  plugins: [fileURLToPath(new URL("../", import.meta.url)), TEST_MODEL_PROVIDER],
+  as: owner,
+  viewport: { width: 1280, height: 840, phone: false },
+}, ctx);
+const { browser: b, server } = page;
+try {
+  const workspace = await server.host.root(async c => (await c.get(Things, {})).pi({}, c), ctx);
+  await testModelProvider(server, { workspace, by: page.as, script: ["ok"] }, ctx);
+  const { workspace: project } = await server.host.root(async c => makeWorkspace(await c.get(Things, {}), Project, {
+    workspace, name: "Website", input: { folder: ids.folder(server.dataDir) }, by: { kind: "person", person: page.as.person },
+  }, c), ctx);
+  await page.open("/");
+  await b.wait(`document.body.innerText.includes('Coding')`);
+  await b.click("button:not([aria-label])");
+  const box = '[contenteditable="true"]';
+  await b.wait(`!!document.querySelector('${box}')`);
+  await b.type(box, "Keyboard shortcuts");
+  await b.enter();
+  const active = `document.querySelector('a[data-coding-row][aria-current="page"]')`;
+  await b.wait(`${active}?.textContent === 'Keyboard shortcuts' && document.body.innerText.includes('ok')`);
+  const session = await b.evaluate(`${active}.dataset.codingRow`);
+  const center = id => b.evaluate(`(() => {
+    const r = document.querySelector('a[data-coding-row="${id}"]').getBoundingClientRect();
+    return {x:r.x + 60, y:r.y + r.height/2};
+  })()`);
+  const mouse = (type, point, buttons) => b.call("Input.dispatchMouseEvent", { type, ...point, button: "left", buttons });
+  async function dragTo(to) {
+    const from = await center(session);
+    await mouse("mouseMoved", from, 0);
+    await mouse("mousePressed", from, 1);
+    await mouse("mouseMoved", { x: from.x + 16, y: from.y }, 1);
+    // A fast release can arrive immediately after dragenter, without dragover.
+    await mouse("mouseMoved", to, 1);
+  }
+  const search = `document.querySelector('[data-coding-rail-actions] [data-command-menu-button]')`;
+  const zone = `document.querySelector('[data-mtgr-global]')`;
+  const preview = `document.querySelector('[data-mtgr-preview]')`;
+  // Expand before moving: Roam can open the active session's project during the move.
+  await b.evaluate(`document.querySelector('[data-coding-fold="${project}"][aria-expanded="false"]')?.click()`);
+  await b.wait(`!!document.querySelector('[data-coding-level="${project}"]')`);
+  const to = await center(project);
+  to.y = Math.ceil(await b.evaluate(`document.querySelector('a[data-coding-row="${project}"]').getBoundingClientRect().top`)) + 1;
+  await dragTo(to);
+  const line = `document.querySelector('a[data-coding-row="${project}"]').parentElement`;
+  await b.wait(`getComputedStyle(${line}).boxShadow !== 'none'`);
+  assert.ok(await b.evaluate(`${preview}.getBoundingClientRect().top > ${line}.getBoundingClientRect().bottom`));
+  assert.equal(await b.evaluate(`${preview}.innerText.includes('Keyboard shortcuts') && getComputedStyle(${active}.parentElement).opacity < 1`), true);
+  assert.equal(await b.evaluate(`${search}.checkVisibility() && !${zone}`), true);
+  await mouse("mouseReleased", to, 0);
+  await b.wait(`getComputedStyle(${line}).boxShadow === 'none' && document.querySelector('a[data-coding-row="${session}"]')?.closest('[data-coding-level]')?.dataset.codingLevel !== '${workspace}'`);
+  await b.wait(`!!document.querySelector('[data-coding-level="${project}"] a[data-coding-row="${session}"]')`);
+  const parent = () => server.host.root(async c => (await c.get(Workspace, { workspace: session })).info.value.parent, ctx);
+  assert.equal(await parent(), project);
+  await server.host.root(async c => {
+    const things = await c.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
+    const [row] = (await until(things.list, list => list.rows.length > 0, c)).rows;
+    const agent = await c.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row) });
+    await until(agent.location, location => location?.folder === server.dataDir, c);
+  }, ctx);
+  const original = await center(session);
+  const bounds = await b.evaluate(`${search}.getBoundingClientRect().toJSON()`);
+  // Exercise both edges beyond the original Search row.
+  for (const cancel of [true, false]) {
+    const global = { x: bounds.x + bounds.width / 2, y: cancel ? bounds.bottom + 2 : bounds.top - 2 };
+    await dragTo(global);
+    await b.wait(`${zone}?.textContent === 'Move to Global' && !${search}.checkVisibility()`);
+    assert.deepEqual(await center(session), original);
+    if (cancel) {
+      const x = await b.evaluate(`${preview}.getBoundingClientRect().left`);
+      await mouse("mouseMoved", { ...global, x: global.x + 50 }, 1);
+      assert.equal(await b.evaluate(`${preview}.getBoundingClientRect().left`), x + 50);
+    }
+    const target = await b.evaluate(`${zone}.getBoundingClientRect().toJSON()`);
+    assert.ok(await b.evaluate(`${preview}.getBoundingClientRect().top`) > target.bottom);
+    const newRow = await b.evaluate(`document.querySelector('[data-coding-new]').getBoundingClientRect().toJSON()`);
+    assert.ok(newRow.top >= 0 && newRow.bottom <= target.top);
+    assert.ok(target.top < global.y && target.bottom > global.y);
+    assert.ok(target.bottom <= await b.evaluate(`document.querySelector('a[data-coding-row="${project}"]').parentElement.getBoundingClientRect().top`));
+    if (cancel) await b.call("Input.cancelDragging");
+    await mouse("mouseReleased", global, 0);
+    await b.wait(`!${zone} && ${search}.checkVisibility()`);
+    assert.equal(await b.evaluate(`!${preview}`), true);
+    if (cancel) assert.equal(await parent(), project);
+  }
+  await b.wait(`${active}?.closest('[data-coding-level]')?.dataset.codingLevel === '${workspace}'`);
+  assert.equal(await parent(), workspace);
+  assert.deepEqual(b.errors, []);
+  assert.deepEqual(server.errors, []);
+} finally {
+  await page.close(ctx);
+}

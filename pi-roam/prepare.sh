@@ -79,8 +79,15 @@ fi
 if [ "$mode" = all ]; then
   link_skills check "$HOME/.agents/skills" "$tui"/skills/*
 fi
-# Use the repository lockfile without installing the Pi TUI extension workspaces.
-(cd "$repo" && npm ci --workspace skills/testing-with-playwright/scripts --omit=dev --ignore-scripts --no-audit --no-fund)
+# A skills refresh must not remove Desktop from an existing bundle.
+set -- --workspace skills/testing-with-playwright/scripts
+if [ "$mode" != skills ] || [ -x node_modules/.bin/agent-desktop ]; then
+  set -- "$@" --workspace pi/extensions/desktop --include=optional
+fi
+npm ci "$@" --omit=dev --ignore-scripts --no-audit --no-fund
+if [ "$mode" != skills ] && [ ! -x node_modules/.bin/agent-desktop ]; then
+  echo 'Desktop unavailable: check npm optional dependencies and platform support.' >&2
+fi
 mkdir -p "$skills"
 roam_skills install
 if [ "$mode" = all ]; then
@@ -96,12 +103,13 @@ elif [ "$mode" != skills ]; then
   fi
 fi
 [ "$mode" != skills ] || exit 0
-prompt=$repo/pi/prompts/fix-cr-findings.md
-link=$HOME/.config/pi/prompts/fix-cr-findings.md
-if [ -f "$prompt" ] && [ ! -e "$link" ] && [ ! -L "$link" ]; then
-  mkdir -p "$HOME/.config/pi/prompts"
-  ln -s "$prompt" "$link"
-fi
+for prompt in "$repo/pi/prompts/fix-cr-findings.md" "$repo/pi-roam/prompts/desktop.md"; do
+  link=$HOME/.config/pi/prompts/${prompt##*/}
+  if [ -f "$prompt" ] && [ ! -e "$link" ] && [ ! -L "$link" ]; then
+    mkdir -p "$HOME/.config/pi/prompts"
+    ln -s "$prompt" "$link"
+  fi
+done
 if [ -d "$bundle/old" ]; then
   mv "$plugin" "$bundle/previous"
   mv "$bundle/new" "$plugin" || { mv "$bundle/previous" "$plugin"; exit 1; }

@@ -26,7 +26,7 @@ Already using the older sidebar updater? [Rerun the Roam command once](pi-roam/R
 curl -fsSL https://raw.githubusercontent.com/Mt1Gr/agents-native-slopware/main/pi-roam/install.sh | sh -s roam
 ```
 
-Enable **Home folder skills** in Roam if disabled. Type `$lplan` or `$grilling` in the composer to verify both. No Pi TUI installation is required.
+Enable **Home folder skills** in Roam if disabled. Type `$lplan` or `$grilling` in the composer to verify both. Both bundles include [Roam `/desktop`](pi-roam/README.md#desktop-control) for existing apps on the conversation’s machine. No Pi TUI installation is required.
 
 ### Everything
 

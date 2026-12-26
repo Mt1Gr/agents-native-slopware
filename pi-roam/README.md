@@ -28,6 +28,14 @@ The [Everything command](../README.md#everything) also installs Pi TUI and links
 
 To remove the updater, run `pi-roam plugin remove ~/.local/share/mtgr.slopware-updater`. This leaves the copied folder and the skills in place.
 
+## Desktop control
+
+Try `/desktop In the open Chrome tab on example.com, follow Learn more, tell me what IANA says and go back.` The agent operates Chrome on the machine running the conversation’s shell, even when you send the request from your phone. For development in a separate headless Chromium session, use `$testing-with-playwright` with Playwright.
+
+Both bundles and the sidebar updater install Vercel’s `agent-desktop` and link the [Roam template](prompts/desktop.md). Enable **Home folder templates** if needed. The shell needs the bundle and access to a logged-in [desktop session](../pi/README.md#desktop-control) on that machine. Installing on a server doesn't install anything on a separate worker. The Pi TUI Hyprland screenshot fallback is specific to its extension.
+
+**Use a trusted session.** Roam uses existing shell permissions. The template asks the agent to get permission before physical input, but unlike Pi TUI there is no enforced approval dialog. App contents can reach the model. Stop the run to interrupt it. Removing the `~/.config/pi/prompts/desktop.md` link hides the shortcut until the next bundle update; it doesn't revoke shell access.
+
 ## Rename a session in chat
 
 Roam agents with Rename permission can rename the current session using `pi__things__workspace__rename` with just `name`. Check the session title itself: some models confirm a rename without calling the tool. If that happens, give the agent the exact call, replacing the example title:

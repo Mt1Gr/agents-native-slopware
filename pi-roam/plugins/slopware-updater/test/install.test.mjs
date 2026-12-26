@@ -33,6 +33,7 @@ test("Roam copy-paste install delivers lplan and grilling without Pi TUI", (t) =
   for (const file of [
     "skills/grilling",
     "pi/prompts",
+    "pi-roam/prompts",
     "pi-roam/skills",
     "pi-roam/install.sh",
     "pi-roam/config",
@@ -74,6 +75,10 @@ esac\n`, { mode: 0o755 });
       env: { ...env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.${remote}.insteadOf`, GIT_CONFIG_VALUE_0: url },
     });
   install();
+  const desktop = join(home, ".config/pi/prompts/desktop.md");
+  const desktopTemplate = readFileSync(new URL("pi-roam/prompts/desktop.md", root), "utf8");
+  assert.equal(readFileSync(desktop, "utf8"), desktopTemplate);
+  rmSync(desktop);
   const prompt = join(home, ".config/pi/prompts/fix-cr-findings.md");
   const template = readFileSync(new URL("pi/prompts/fix-cr-findings.md", root), "utf8");
   assert.equal(readFileSync(prompt, "utf8"), template);
@@ -98,6 +103,7 @@ esac\n`, { mode: 0o755 });
   assert.match(plan, /^(?:[a-z-]+ no\n)+$/);
   assert.equal(readlinkSync(join(shared, "testing-with-playwright")), renamed);
   assert.throws(() => readlinkSync(join(shared, "browsing-web")), { code: "ENOENT" });
+  assert.equal(readFileSync(desktop, "utf8"), desktopTemplate);
   assert.equal(readFileSync(prompt, "utf8"), template);
   const skills = join(home, ".config/pi/skills");
   for (const [name, dir] of [

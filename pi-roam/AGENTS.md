@@ -8,6 +8,11 @@ This repository collects optional additions that work with Pi Roam. Keep each on
 
 Check the closest built-in feature and matching docs. Try settings first, then public plugin APIs. Explain any workaround before building it.
 
+## Web plugin UI
+
+- Integrate through public `@earendil-works/pi-roam/v1` APIs and their web subpaths. Use `@earendil-works/elanor-react` for controls, as in [Skill Picker](plugins/skill-picker/web.tsx).
+- Inherit Roam’s theme and leave global styles to Roam. Scope plugin styles to a [CSS module](plugins/skill-picker/picker.module.css) and use semantic variables such as `var(--semantic-color-background-surface)`.
+
 ## Where to put your contribution
 
 Choose the simplest way to share what you found. For example, if a built-in setting solves the problem, document it in `config/` instead of writing a plugin.

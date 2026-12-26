@@ -1,4 +1,4 @@
-import { Button, Composer, CopyButton, Separator, Tooltip } from "@earendil-works/elanor-react";
+import { Composer, CopyButton, IconButton, Separator, Tooltip } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CodeIcon, Popover, ReplyIcon, useMessages, useNarrowViewport, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -118,15 +118,15 @@ function SelectionActions({ where, focus }: ComposerButtonProps) {
           render={(props, { anchorHidden }) => anchorHidden ? <Dismiss onOpenChange={onOpenChange} /> : <div {...props} />}>
           <Popover.Popup ref={bar} aria-label={t("label")} data-selection-actions=""
             initialFocus={false} finalFocus={false} onMouseDown={event => event.preventDefault()}
-            style={{ flexDirection: "row", alignItems: "center", padding: 4, gap: 2, userSelect: "none" }}>
-            <Button density="compact" hierarchy="tertiary" iconStart={<ReplyIcon />} onClick={reply}
-              style={{ color: "var(--semantic-color-icon-primary)" }}>
-              {t("reply")}
-            </Button>
-            <Separator orientation="vertical" style={{ height: 16, marginInline: 4 }} />
-            {(["copy", "markdown"] as const).map(action => (
+            style={{
+              flexDirection: "row", alignItems: "center", userSelect: "none",
+              padding: "var(--semantic-dimension-space-padding-x-small)", gap: "var(--semantic-dimension-space-gap-xx-small)",
+            }}>
+            {(["reply", "copy", "markdown"] as const).map(action => (
               <Tooltip.Root key={action} disabled={narrow}>
-                <Tooltip.Trigger render={
+                <Tooltip.Trigger render={action === "reply" ? (
+                  <IconButton aria-label={t(action)} density="default" onClick={reply}><ReplyIcon /></IconButton>
+                ) : (
                   <CopyButton aria-label={t(action)} title="" copiedLabel={t("copied")} errorLabel={t("failed")}
                     density="default" icon={action === "markdown" ? <CodeIcon /> : undefined}
                     value={() => {
@@ -134,10 +134,13 @@ function SelectionActions({ where, focus }: ComposerButtonProps) {
                       if (!value) throw new Error("Selection no longer available");
                       return action === "markdown" ? value.markdown : value.text;
                     }} />
-                } />
+                )} />
                 <Tooltip.Portal>
                   <Tooltip.Positioner side="top"><Tooltip.Popup>{t(action)}</Tooltip.Popup></Tooltip.Positioner>
                 </Tooltip.Portal>
+                {action === "reply" && (
+                  <Separator orientation="vertical" style={{ height: "var(--semantic-dimension-size-icon)", marginInline: "var(--semantic-dimension-space-gap-x-small)" }} />
+                )}
               </Tooltip.Root>
             ))}
           </Popover.Popup>

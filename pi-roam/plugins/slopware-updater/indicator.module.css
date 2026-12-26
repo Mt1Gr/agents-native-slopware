@@ -4,11 +4,11 @@
 }
 
 .glyph:not([data-phase="idle"]) {
-  color: var(--semantic-color-text-positive);
+  color: var(--semantic-color-icon-positive);
 }
 
 .glyph[data-phase="retry"] {
-  color: var(--semantic-color-text-warning);
+  color: var(--semantic-color-icon-warning);
 }
 
 .glyph[data-phase="available"]::after {

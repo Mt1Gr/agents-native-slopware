@@ -142,7 +142,7 @@ function SessionDrag() {
         marginBlockEnd: "calc(-1 * var(--semantic-dimension-space-gap-small))",
         background: "var(--semantic-color-background-fill-secondary-information)",
         color: "var(--semantic-color-text-on-secondary-fill-information)",
-        outline: "1px dashed var(--semantic-color-border-information)", outlineOffset: -1,
+        outline: "var(--semantic-dimension-border-width-small) dashed var(--semantic-color-border-information)", outlineOffset: "calc(-1 * var(--semantic-dimension-border-width-small))",
       }}>
       {t("moveTo", names.place(global.kind, global.name))}
     </Button>}

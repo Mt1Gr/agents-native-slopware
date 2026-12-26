@@ -19,6 +19,7 @@ try {
   const workspace = await server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
   await testModelProvider(server, { workspace, by: page.as, script: ["ok"] }, ctx);
   const batch = Array.from({ length: 20 }, (_, i) => `check-${i}`);
+  const longHint = "Check focus order and keyboard shortcuts";
   for (const name of [...batch, "write-tests", "project-only"]) {
     const dir = join(
       server.home,
@@ -26,7 +27,8 @@ try {
       name,
     );
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: Run ${name}\n---\nTest.`);
+    const description = name === "check-0" ? longHint : `Run ${name}`;
+    writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: ${description}\n---\nTest.`);
   }
   const prompts = join(server.home, ".config/pi/prompts");
   mkdirSync(prompts, { recursive: true });
@@ -105,6 +107,14 @@ try {
   await browser.wait(`${rows}[0] === 'project-only'`);
   await browser.click("[data-composer-send]");
   await browser.wait(`document.body.innerText.includes('@project-only')`);
+  await browser.wait(`!!document.querySelector('[data-transcript-answer] time')`);
+  await browser.size({ width: 390, height: 844, phone: true });
+  await browser.type("[data-message]", "$check");
+  await browser.wait(`${rows}.includes('check-0') && ${rows}.includes('check-1')`);
+  const tops = await browser.evaluate(`Object.fromEntries(Array.from(document.querySelectorAll('[role=option] span'),
+    span => [span.textContent, span.getBoundingClientRect().top]))`);
+  assert.ok(tops[longHint] > tops["check-0"], "Long description moves below its skill name");
+  assert.equal(tops["Run check-1"], tops["check-1"], "Short description stays on the same line");
   assert.deepEqual(browser.errors, []);
   assert.deepEqual(server.errors, []);
 } finally {

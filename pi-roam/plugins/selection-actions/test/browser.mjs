@@ -13,6 +13,12 @@ const page = await openPage({
 const { browser: b, server } = page;
 const box = '[contenteditable="true"]';
 const toolbar = "[data-selection-actions]";
+const labels = ["Reply", "Copy", "Copy as Markdown"];
+async function checkToolbar() {
+  await b.settled(toolbar);
+  assert.deepEqual(await b.evaluate(`Array.from(document.querySelectorAll('${toolbar} button'), button => button.ariaLabel)`), labels);
+  assert.equal(await b.evaluate(`document.querySelector('${toolbar}').innerText.trim()`), "");
+}
 try {
   const workspace = await server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
   await testModelProvider(server, { workspace, by: page.as, script: ["Choose a short phrase within this answer."] }, ctx);
@@ -39,9 +45,19 @@ try {
   await b.wait(`!!document.querySelector('${toolbar}')`);
   await b.evaluate(`document.querySelector('${box}').dispatchEvent(new Event('scroll'))`);
   await b.evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`);
-  await b.click(`${toolbar} button`);
+  await checkToolbar();
+  for (const label of labels) {
+    const rect = await b.box(`${toolbar} [aria-label="${label}"]`);
+    await b.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+    await b.wait(`document.body.innerText.split('\\n').includes('${label}')`);
+  }
+  await b.click(`${toolbar} [aria-label="Reply"]`);
   await b.wait(`document.activeElement.matches('${box}') && document.activeElement.innerText.includes('> short phrase')`);
   assert.equal(await b.evaluate("document.activeElement.innerText.trim()"), "draft\n> short phrase");
+  await b.size({ width: 390, height: 844, phone: true });
+  await b.wait(`!document.querySelector('${toolbar}')`);
+  await b.evaluate(`getSelection().selectAllChildren(document.querySelector('[data-transcript-markdown] p'))`);
+  await checkToolbar();
   assert.deepEqual(b.errors, []);
   assert.deepEqual(server.errors, []);
 } finally {

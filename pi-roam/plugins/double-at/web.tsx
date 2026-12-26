@@ -100,17 +100,20 @@ function Sessions({
   const label = t("search");
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing) return;
-    if (event.key === "Escape" || (event.key === "Backspace" && !query)) {
+    const tab = event.key === "Tab" && !event.shiftKey;
+    const dismiss = event.key === "Escape" || (tab && !groups.length && held.kind === "ready");
+    if (dismiss || (event.key === "Backspace" && !query)) {
       event.preventDefault();
       event.stopPropagation();
-      if (actions.getValue() === draft) actions.insert(event.key === "Escape" ? "" : "@", { at: range });
+      if (actions.getValue() === draft) actions.insert(dismiss ? "" : "@", { at: range });
       popup.onOpenChange(false);
       actions.focus({ at: "caret" });
-    } else if (event.key === "Tab" && !event.shiftKey) {
+    } else if (tab) {
       const id = event.currentTarget.getAttribute("aria-activedescendant");
-      if (id) {
+      const option = id ? event.currentTarget.ownerDocument.getElementById(id) : null;
+      if (option?.matches("[role=option]:not([aria-disabled=true]):not(:disabled)")) {
         event.preventDefault();
-        event.currentTarget.ownerDocument.getElementById(id)?.click();
+        option.click();
       }
     }
   }
@@ -160,6 +163,7 @@ function Sessions({
             >
               <SearchDialog.Input
                 aria-label={label}
+                {...(!groups.length && { "aria-activedescendant": undefined })}
                 placeholder={label}
                 ref={input}
                 onKeyDownCapture={onKeyDown}

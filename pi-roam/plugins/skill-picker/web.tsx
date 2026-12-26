@@ -215,8 +215,10 @@ function Matches({ where, scope, query, account, match, entry, close }: TextSour
                           onClick={() => pick(item)}
                         >
                           {"insert" in item ? <span>/</span> : <Icon />}
-                          <span className={styles.label}>{item.label}</span>
-                          <span className={styles.hint}>{item.hint}</span>
+                          <span className={styles.details}>
+                            <span className={styles.label}>{item.label}</span>
+                            <span className={styles.hint}>{item.hint}</span>
+                          </span>
                         </button>
                       );
                     })}
@@ -224,7 +226,7 @@ function Matches({ where, scope, query, account, match, entry, close }: TextSour
                 ))}
               </div>
               {!results?.length && (
-                <output style={{ display: "block", padding: 8 }}>
+                <output style={{ display: "block", padding: "var(--semantic-dimension-space-padding-medium)" }}>
                   {results ? (skills.error ?? prompts.error ?? t(Template ? "none" : "empty")) : t("searching")}
                 </output>
               )}

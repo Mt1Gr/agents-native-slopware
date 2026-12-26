@@ -24,7 +24,7 @@ function carry(link: HTMLAnchorElement, event: DragEvent) {
     paddingBlock: "var(--semantic-dimension-space-control-padding-block-small)", borderRadius: "var(--semantic-dimension-radius-small)",
     zIndex: "var(--semantic-number-layer-overlay)", paddingInline: "var(--semantic-dimension-space-control-padding-inline-small)",
     background: "var(--semantic-color-background-surface)", boxShadow: "var(--semantic-shadow-popup)",
-    outline: "1px solid var(--semantic-color-border-primary)",
+    outline: "var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary)",
   });
   doc.body.append(preview);
   const { width, height } = preview.getBoundingClientRect();
@@ -80,7 +80,7 @@ export function listen(rail: HTMLElement, dragging: (link?: HTMLAnchorElement) =
     marked = row;
     if (row) {
       shadow = row.style.boxShadow;
-      row.style.boxShadow = "inset 0 0 0 2px var(--semantic-color-focus-halo, Highlight)";
+      row.style.boxShadow = "inset 0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-focus-halo, Highlight)";
     }
   }
   // A row removed by another tab no longer bubbles dragend to the document.

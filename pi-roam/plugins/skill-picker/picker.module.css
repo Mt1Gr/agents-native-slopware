@@ -79,3 +79,19 @@
   padding-inline-start: var(--semantic-dimension-space-gap-small);
   color: var(--semantic-color-text-secondary);
 }
+
+.details { display: contents; }
+@media (width < 48rem) {
+  .item { align-items: start; }
+  .item > :first-child { margin-block-start: calc((1lh - var(--semantic-dimension-size-icon)) / 2); }
+  .details {
+    display: flex;
+    flex: 1;
+    min-inline-size: 0;
+    flex-wrap: wrap;
+    column-gap: calc(var(--semantic-dimension-space-gap-small) + var(--semantic-dimension-space-control-gap-small));
+    text-align: start;
+  }
+  .label { max-inline-size: 100%; }
+  .hint { padding: 0; flex: 1 1 auto; text-align: end; }
+}

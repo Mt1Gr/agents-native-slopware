@@ -4,6 +4,8 @@
 
 [Double-at session picker](double-at/README.md) — type `@@` to search across projects, see working sessions and insert a native mention.
 
+[Focus message input](focus-input/README.md) — return to the conversation draft at the caret with a personal shortcut.
+
 [Selection actions](selection-actions/README.md) lets you reply to a passage or copy it as plain text or Markdown.
 
 [Session navigation](session-nav/README.md) — switch sessions in Coding sidebar order with Ctrl+Alt+↑/↓.

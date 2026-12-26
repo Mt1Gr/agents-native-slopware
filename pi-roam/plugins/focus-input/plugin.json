@@ -1,0 +1,7 @@
+{
+  "name": "mtgr.focus-input",
+  "version": "0.1.0",
+  "title": "Focus message input",
+  "description": "Return to the active conversation’s composer at the caret.",
+  "requires": ["pi.coding", "pi.commands", "pi.transcript"]
+}

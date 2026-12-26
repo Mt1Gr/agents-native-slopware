@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import { type ApplyRecord, type Context, contribute, defineFacet, switchedOff } from "@earendil-works/pi-roam/v1";
+import { type ApplyRecord, type Context, contribute, defineFacet, type PluginMarks, switchedOff } from "@earendil-works/pi-roam/v1";
 import { admitOwner, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { checkout } from "./checkout.ts";
 import { Updates } from "./contract.ts";
@@ -31,6 +31,7 @@ async function reconcile(
   previous: string,
   retry: boolean,
   plugins: ServerRuntime["plugins"],
+  marks: () => PluginMarks,
   lastApply: () => ApplyRecord | null,
   ctx: Context,
 ) {
@@ -47,7 +48,9 @@ async function reconcile(
     const row = plugins.rows().all.find((row) => row.manifest?.name === id);
     if (row) {
       if (row.verdict.kind !== "chosen" || switchedOff(row.switch) || row.dir !== (await realpath(folder))) continue;
-      if (changed !== "yes" && (!retry || name === "slopware-updater")) continue;
+      // A previous fast-forward can leave the running web facet behind the checkout.
+      const recheckBundle = name !== "slopware-updater" && (retry || marks().dirty.includes(row.plugin));
+      if (changed !== "yes" && !recheckBundle) continue;
       const result = await plugins.recheck({ root: row.root, plugin: row.plugin }, ctx);
       const record = lastApply();
       if (result.kind !== "applied" || record?.seq !== result.seq || !delivered(record, row.plugin)) throw Error(id);
@@ -86,6 +89,7 @@ export default defineFacet((host) => {
     Updates,
     (_params, _principal, _admitted, self) => {
       const runtime = self.registry(ServerRuntime);
+      const marks = self.follow((observer, ctx) => runtime.value.plugins.marks(observer, ctx));
       const lastApply = self.follow((observer, ctx) => runtime.value.plugins.lastApply(observer, ctx));
       return {
         status: self.follow<Status>(async (observer, ctx) => {
@@ -100,7 +104,7 @@ export default defineFacet((host) => {
         },
         apply: async ({ target }, ctx) => {
           await service.apply(target, async (previous, retry) => {
-            await reconcile(root, previous, retry, runtime.value.plugins, () => lastApply.value, ctx);
+            await reconcile(root, previous, retry, runtime.value.plugins, () => marks.value, () => lastApply.value, ctx);
           });
           return {};
         },

@@ -108,6 +108,20 @@ try {
     }
     assert.ok(existsSync(join(home, "reloaded")));
     assert.ok(!existsSync(join(cwd, ".git/slopware-pending")));
+    // The checkout advanced outside Roam. The next sidebar update changes no plugin files.
+    appendFileSync(join(cwd, "pi-roam/plugins/hover-archive/web.tsx"), '\ndocument.documentElement.dataset.archiveLoaded = "yes";\n');
+    git("commit", "-qam", "pending Archive edit");
+    git("commit", "--allow-empty", "-qm", "next update");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("reset", "--hard", "HEAD^");
+    const loaded = "document.documentElement.dataset.archiveLoaded === 'yes'";
+    await b.wait(`!!document.querySelector('${check}')`);
+    await b.click(check);
+    await b.wait(`!!document.querySelector('${offer}')`);
+    assert.equal(await b.evaluate(loaded), false);
+    await b.click(offer);
+    await b.wait(`!!document.querySelector('[aria-label="Updated"]')`);
+    assert.equal(await b.evaluate(loaded), true);
     await b.wait(`!!document.querySelector('${check}')`);
     await b.click(check);
     await b.wait(`!!document.querySelector('[aria-label="No update available"]')`);

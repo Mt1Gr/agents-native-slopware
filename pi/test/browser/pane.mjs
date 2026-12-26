@@ -3,8 +3,8 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { launchPane } from '../../../skills/browsing-web/scripts/pane.mjs';
-import { createSession } from '../../../skills/browsing-web/scripts/runtime.mjs';
+import { launchPane } from '../../../skills/testing-with-playwright/scripts/pane.mjs';
+import { createSession } from '../../../skills/testing-with-playwright/scripts/runtime.mjs';
 
 const host = `#!/usr/bin/env node
 const fs = require('node:fs');

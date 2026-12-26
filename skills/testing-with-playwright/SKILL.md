@@ -1,5 +1,5 @@
 ---
-name: browsing-web
+name: testing-with-playwright
 description: Tests and debugs web apps in headless Chromium. Use for UI development, reproducing bugs, screenshots and browser tests, not personal errands or desktop control.
 ---
 

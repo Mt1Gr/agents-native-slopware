@@ -24,7 +24,11 @@ pi install git:github.com/Mt1Gr/agents-native-slopware
 
 All extensions, prompts, and skills start enabled. Run `pi config` to disable any you don't want, then run `/reload` in an open Pi session.
 
-**Upgrading:** If your settings include or exclude specific paths, replace `pi/extensions/project-path/index.ts` with `pi/extensions/ui-prompt/index.ts` and `pi/extensions/tool-preview/index.ts` with `pi/extensions/ui-transcript/index.ts`. Preserve any exclusion prefixes. Old exclusions no longer match. Full installs need no changes.
+**Upgrading:** If your settings include or exclude specific paths, update these filters and preserve any exclusion prefixes. Old exclusions no longer match. Full Pi TUI installs need no changes.
+
+- `skills/browsing-web/SKILL.md` → `skills/testing-with-playwright/SKILL.md`
+- `pi/extensions/project-path/index.ts` → `pi/extensions/ui-prompt/index.ts`
+- `pi/extensions/tool-preview/index.ts` → `pi/extensions/ui-transcript/index.ts`
 
 Disable `ui-prompt` and `ui-transcript` independently to keep Pi’s native editor or transcript. Side and Subagents work with either or both disabled. See the [opt-in UI benchmark](bench/README.md) for Node and standalone Pi measurements.
 
@@ -53,7 +57,7 @@ To load only Pi Web from the first launch, add this entry to the `packages` arra
 
 Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `background`, `claude-code`, `intercom`, `notify`, `ui-prompt`, `schedule`, `side`, `skill-picker`, `subagents`, `thinking-arrows`, `thread-picker`, or `ui-transcript`.
 
-For Browser with its companion skill, replace `web` with `browser` and set `"skills": ["skills/browsing-web/SKILL.md"]`.
+For Browser with its companion skill, replace `web` with `browser` and set `"skills": ["skills/testing-with-playwright/SKILL.md"]`.
 
 For Intercom with its companion skill, replace `web` with `intercom` and set `"skills": ["node_modules/pi-intercom/skills/pi-intercom/SKILL.md"]`.
 
@@ -180,7 +184,7 @@ In Pi’s interactive editor, type `$gh` and press Tab or Enter to insert `$gith
 
 Pi still chooses skills from ordinary requests. You can also type `/skill:github` in full, even with Skill Picker disabled.
 
-Pi includes the [shared skills](../README.md#shared-skills): `$browsing-web`, `$commit`, `$github`, `$grilling`, `$mise`, `$reporting-issues`, `$restack`, `$review`, `$ship`, and `$uv`.
+Pi includes the [shared skills](../README.md#shared-skills): `$commit`, `$github`, `$grilling`, `$mise`, `$reporting-issues`, `$restack`, `$review`, `$ship`, `$testing-with-playwright`, and `$uv`.
 
 In Pi, [`$review`](../skills/review/SKILL.md) uses [Subagents](docs/subagents/README.md) to start one reviewer by default. If the parent splits the review by domain, each reviewer starts with fresh context. Enable the extension and use a persistent Pi session with tmux available. Try `$review uncommitted`, `$review branch main`, `$review commit HEAD`, `$review pr 123`, or `$review folder pi/extensions`. With Skill Picker disabled, use `/skill:review`.
 

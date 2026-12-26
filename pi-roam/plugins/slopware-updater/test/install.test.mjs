@@ -81,6 +81,14 @@ esac\n`, { mode: 0o755 });
   const defaults = JSON.parse(readFileSync(join(remote, "pi-roam/config/keybindings.json")));
   const file = join(home, "server/keybindings.json");
   assert.deepEqual(JSON.parse(readFileSync(file)), defaults);
+  // pi update renamed the skill in the Everything checkout, leaving the old link dangling.
+  const shared = join(home, ".agents/skills");
+  const source = join(home, ".pi/agent/git/github.com/Mt1Gr/agents-native-slopware/skills");
+  const renamed = join(source, "testing-with-playwright");
+  mkdirSync(renamed, { recursive: true });
+  writeFileSync(join(renamed, "SKILL.md"), "playwright");
+  mkdirSync(shared, { recursive: true });
+  symlinkSync(join(source, "browsing-web"), join(shared, "browsing-web"));
   // Existing installs may only have Ctrl+L. The sidebar consumes stdout as a plugin plan.
   writeFileSync(file, JSON.stringify({ "pi.providers.change-model": { add: ["ctrl+l"] } }));
   const plan = execFileSync("sh", ["pi-roam/prepare.sh", "update", "HEAD"], {
@@ -88,6 +96,8 @@ esac\n`, { mode: 0o755 });
   });
   assert.deepEqual(JSON.parse(readFileSync(file)), defaults);
   assert.match(plan, /^(?:[a-z-]+ no\n)+$/);
+  assert.equal(readlinkSync(join(shared, "testing-with-playwright")), renamed);
+  assert.throws(() => readlinkSync(join(shared, "browsing-web")), { code: "ENOENT" });
   assert.equal(readFileSync(prompt, "utf8"), template);
   const skills = join(home, ".config/pi/skills");
   for (const [name, dir] of [

@@ -24,7 +24,7 @@ test("packaged Pi runs the pinned Playwright CLI with Node", async t => {
   try {
     const tool = browser.tools.get("browser").definition;
     const result = await tool.execute("test", { args: ["--version"] }, undefined, undefined, {});
-    const manifest = await import("../../../skills/browsing-web/scripts/package.json", { with: { type: "json" } });
+    const manifest = await import("../../../skills/testing-with-playwright/scripts/package.json", { with: { type: "json" } });
     assert.equal(result.content[0].text, manifest.default.dependencies["@playwright/cli"]);
   } finally {
     for (const handler of browser.handlers.get("session_shutdown")) await handler({}, {});

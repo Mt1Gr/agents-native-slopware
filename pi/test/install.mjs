@@ -35,7 +35,7 @@ async function verifyCLI(t, root, names) {
   t.diagnostic(`Loaded: ${names.join(", ")}`);
   agent.call("browser", { args: ["--version"] });
   const result = await pi.tool();
-  const manifest = await import("../../skills/browsing-web/scripts/package.json", { with: { type: "json" } });
+  const manifest = await import("../../skills/testing-with-playwright/scripts/package.json", { with: { type: "json" } });
   assert.equal(result.input, manifest.default.dependencies["@playwright/cli"]);
   await writeFile(join(pi.dir, "events.jsonl.gz"), gzipSync('{"service":"api","status":500}\n{"service":"api","status":499}\n'));
   await writeFile(join(pi.dir, "owners.csv"), "service,team\napi,core\n");
@@ -120,7 +120,7 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
   assert.match(notifications[0][0], /Claude Code is not installed/);
   assert.equal(notifications[0][1], "error");
   assert.deepEqual(loader.getPrompts().prompts.map((p) => p.name).sort(), ["fix-cr-findings", "proof"]);
-  assert.deepEqual(loader.getSkills().skills.map((s) => s.name).sort(), ["browsing-web", "commit", "github", "grilling", "mise", "pi-intercom", "reporting-issues", "restack", "review", "ship", "uv"]);
+  assert.deepEqual(loader.getSkills().skills.map((s) => s.name).sort(), ["commit", "github", "grilling", "mise", "pi-intercom", "reporting-issues", "restack", "review", "ship", "testing-with-playwright", "uv"]);
   const browser = extensions.find(e => e.tools.has("browser"));
   assert.ok(browser);
   if (process.env.BROWSER_LIVE === "1") {

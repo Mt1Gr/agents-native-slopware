@@ -2,7 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 export default function browser(pi: ExtensionAPI) {
-  let session: Promise<ReturnType<typeof import("../../../skills/browsing-web/scripts/runtime.mjs").createSession>> | undefined;
+  let session: Promise<ReturnType<typeof import("../../../skills/testing-with-playwright/scripts/runtime.mjs").createSession>> | undefined;
 
   pi.registerTool({
     name: "browser",
@@ -18,7 +18,7 @@ export default function browser(pi: ExtensionAPI) {
           args.some(arg => /^--(account|credential|profile|persistent|config|headed|browser)(=|$)/.test(arg))) {
         throw new Error("Browser only supports fresh headless development sessions. Use open URL without profile or desktop options.");
       }
-      session ??= import("../../../skills/browsing-web/scripts/runtime.mjs").then(m => m.createSession());
+      session ??= import("../../../skills/testing-with-playwright/scripts/runtime.mjs").then(m => m.createSession());
       const text = await (await session).run(args, {
         signal,
         isolated: true,

@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 export async function verifyBrowser(extension, cwd) {
-  const scripts = resolve(dirname(extension.path), "../../../skills/browsing-web/scripts");
+  const scripts = resolve(dirname(extension.path), "../../../skills/testing-with-playwright/scripts");
   const cli = join(scripts, "browser.mjs");
   const root = join(cwd, "agents-browser");
   process.env.XDG_DATA_HOME = cwd;

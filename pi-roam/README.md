@@ -24,7 +24,7 @@ For later updates, click the green arrow beside Inbox. **No confirmation:** it r
 
 Disable individual plugins to keep them off. Removing a source allows the next bundle install or update to add it again.
 
-The [Everything command](../README.md#everything) also installs Pi TUI and links its shared skills into `~/.agents/skills/`. Those links follow `pi update`. Remove them before removing the Pi TUI package.
+The [Everything command](../README.md#everything) also installs Pi TUI and links its shared skills into `~/.agents/skills/`. Those links follow `pi update`. To migrate `$browsing-web` to `$testing-with-playwright`, run `pi update` before updating Roam, or rerun Everything. Remove the links before removing the Pi TUI package.
 
 To remove the updater, run `pi-roam plugin remove ~/.local/share/mtgr.slopware-updater`. This leaves the copied folder and the skills in place.
 

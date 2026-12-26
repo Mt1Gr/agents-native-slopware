@@ -22,19 +22,19 @@ async function picker(t, ...extensions) {
 test("bare $ ranks accepted picks across sessions without changing fuzzy order", async t => {
   const { pi, pane, keys } = await picker(t);
   keys("$");
-  await until("alphabetical menu", () => pane().includes("→ $browsing-web"));
+  await until("alphabetical menu", () => pane().includes("→ $commit"));
   keys("Down");
-  await until("browse commit", () => pane().includes("→ $commit"));
+  await until("browse github", () => pane().includes("→ $github"));
   keys("Escape");
   await until("cancel", () => !pane().includes("$commit"));
   keys("gr");
   await until("filtered pick", () => pane().includes("→ $grilling"));
   keys("Tab", "C-u", "$");
-  await until("only the accepted pick moved", () => /→ \$grilling.*\$browsing-web.*\$commit/s.test(pane()));
+  await until("only the accepted pick moved", () => /→ \$grilling.*\$commit.*\$github/s.test(pane()));
   keys("g");
   await until("native fuzzy order", () => /→ \$github.*\$grilling/s.test(pane()));
   keys("Enter", "C-u", "$");
-  await until("alphabetical tie", () => /→ \$github.*\$grilling.*\$browsing-web/s.test(pane()));
+  await until("alphabetical tie", () => /→ \$github.*\$grilling.*\$commit/s.test(pane()));
   keys("Down");
   await until("second grilling pick", () => pane().includes("→ $grilling"));
   keys("Enter");
@@ -43,7 +43,7 @@ test("bare $ ranks accepted picks across sessions without changing fuzzy order",
   pi.tm("parent", "new-window", "-c", pi.dir, "pi", "--no-session", "--model", "fixture/fake");
   await until("new Pi process", () => pane().includes("fixture") || pane().includes("fake"));
   keys("$");
-  await until("saved frequency order", () => /→ \$grilling.*\$github.*\$browsing-web.*\$commit/s.test(pane()));
+  await until("saved frequency order", () => /→ \$grilling.*\$github.*\$commit.*\$mise/s.test(pane()));
 });
 
 test("templates rank separately from same-named skills and expand with arguments", async t => {
@@ -59,7 +59,7 @@ test("templates rank separately from same-named skills and expand with arguments
   keys("C-u", "$gh");
   await until("both kinds", () => /→ \/github.*\$github/s.test(pane()));
   keys("Tab", "C-u", "$");
-  await until("only the template moved", () => /→ \/github.*\$browsing-web.*\$commit.*\$github/s.test(pane()));
+  await until("only the template moved", () => /→ \/github.*\$commit.*\$github.*\$grilling/s.test(pane()));
   keys("Enter", "v2 Friday", "Enter");
   const picked = await request();
   assert.equal(picked.input, "Release v2 on Friday");
@@ -122,7 +122,7 @@ test("fenced examples stay literal even when a comment contains backticks", asyn
 test("the picker submits the same instructions as Pi's native skill command", async t => {
   const { pi, pane, keys, request } = await picker(t);
   keys("$");
-  await until("first page of skills", () => /\$browsing-web.*\$commit.*\$github.*\$mise/s.test(pane()));
+  await until("first page of skills", () => /\$commit.*\$github.*\$grilling.*\$mise/s.test(pane()));
   keys("Up");
   await until("last skill", () => pane().includes("$uv"));
   keys("gh");

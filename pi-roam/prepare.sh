@@ -19,16 +19,21 @@ link_skills() {
     [ -f "$skill/SKILL.md" ] || continue
     if [ -e "$link" ] || [ -L "$link" ]; then
       target=$(readlink "$link" || :)
-      [ "$target" != "$skill" ] || continue
-      # An existing Roam link to the same skill in Pi TUI stays user-managed.
-      if [ "$dest" = "$skills" ] && [ "$target" = "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/skills/${skill##*/}" ] && [ -f "$link/SKILL.md" ]; then
-        echo "Keeping $link linked to $target"
-        continue
+      if [ "$target" != "$skill" ]; then
+        # An existing Roam link to the same skill in Pi TUI stays user-managed.
+        if [ "$dest" = "$skills" ] && [ "$target" = "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/skills/${skill##*/}" ] && [ -f "$link/SKILL.md" ]; then
+          echo "Keeping $link linked to $target"
+          continue
+        fi
+        fail "Refusing to replace $link"
       fi
-      fail "Refusing to replace $link"
     elif [ "$action" = install ]; then
       ln -s "$skill" "$link"
       echo "Linked $link to $skill"
+    fi
+    if [ "$action" = install ] && [ "${skill##*/}" = testing-with-playwright ] &&
+       [ "$(readlink "$dest/browsing-web" || :)" = "${skill%/*}/browsing-web" ]; then
+      unlink "$dest/browsing-web"
     fi
   done
 }
@@ -75,12 +80,20 @@ if [ "$mode" = all ]; then
   link_skills check "$HOME/.agents/skills" "$tui"/skills/*
 fi
 # Use the repository lockfile without installing the Pi TUI extension workspaces.
-(cd "$repo" && npm ci --workspace skills/browsing-web/scripts --omit=dev --ignore-scripts --no-audit --no-fund)
+(cd "$repo" && npm ci --workspace skills/testing-with-playwright/scripts --omit=dev --ignore-scripts --no-audit --no-fund)
 mkdir -p "$skills"
 roam_skills install
 if [ "$mode" = all ]; then
   mkdir -p "$HOME/.agents/skills"
   link_skills install "$HOME/.agents/skills" "$tui"/skills/*
+elif [ "$mode" != skills ]; then
+  # Only repair an earlier Everything install after Pi has updated its checkout.
+  shared=$HOME/.agents/skills
+  source=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/git/github.com/Mt1Gr/agents-native-slopware/skills
+  if [ "$(readlink "$shared/browsing-web" || :)" = "$source/browsing-web" ] &&
+     [ ! -e "$shared/testing-with-playwright" ] && [ ! -L "$shared/testing-with-playwright" ]; then
+    link_skills install "$shared" "$source/testing-with-playwright"
+  fi
 fi
 [ "$mode" != skills ] || exit 0
 prompt=$repo/pi/prompts/fix-cr-findings.md

@@ -13,7 +13,7 @@ The [Pi bundle](pi/README.md#extensions) includes code from these projects.
 
 | Origin | Skills | Authors and sources |
 | --- | --- | --- |
-| Written here | `browsing-web`, `mise`, `reporting-issues`, `restack`, `ship` | Project contributors. `mise` follows the [official mise documentation](https://mise.jdx.dev/). `restack` and `ship` follow [Amp’s Restack and Ship workflows](https://ampcode.com/docs/orbs/shipping#restack-changes). |
+| Written here | `testing-with-playwright`, `mise`, `reporting-issues`, `restack`, `ship` | Project contributors. `mise` follows the [official mise documentation](https://mise.jdx.dev/). `restack` and `ship` follow [Amp’s Restack and Ship workflows](https://ampcode.com/docs/orbs/shipping#restack-changes). |
 | Adapted | `commit`, `github`, `uv` | [Armin Ronacher’s agent-stuff](https://github.com/mitsuhiko/agent-stuff) (`mitsupi`). |
 | Adapted | `review` | [OpenAI’s Codex review rubric](https://github.com/openai/codex/blob/main/codex-rs/prompts/templates/review/rubric.md) and [Earendil’s pi-review](https://github.com/earendil-works/pi-review). |
 | Imported unchanged | `grilling` | [Matt Pocock’s grilling skill](https://github.com/mattpocock/skills/tree/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills/productivity/grilling) ([MIT](skills/grilling/LICENSE)). |

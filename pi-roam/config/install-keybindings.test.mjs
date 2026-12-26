@@ -87,7 +87,7 @@ test("all shipped defaults parse with the pinned Roam SDK and install once", (t)
 	let count = 0;
 	for (const [id, change] of Object.entries(defaults)) {
 		if (id === "$schema") continue;
-		for (const entry of change.add) {
+		for (const entry of [...change.add, ...(change.remove ?? [])]) {
 			const key = entry.key ?? entry;
 			assert.equal(parseKey(key).kind, "key", `${id}: ${key}`);
 			count++;
@@ -190,4 +190,44 @@ test("sync preserves local entries, changed arguments and opt-outs across releas
 	assert.deepEqual(JSON.parse(readFileSync(file)), {
 		first: { add: ["ctrl+a", { key: "ctrl+c", args: 2 }, "ctrl+e"], remove: ["ctrl+d"] },
 	});
+});
+
+const queue = "pi.transcript.queue";
+const other = "pi.transcript.send-other";
+const swap = {
+	[queue]: { add: ["ctrl+enter"], remove: ["alt+enter"] },
+	[other]: { add: ["alt+enter"], remove: ["mod+enter"] },
+};
+
+test("ships the complete composer swap without changing Enter", () => {
+	assert.equal(defaults["pi.transcript.send"], undefined);
+	for (const id of [queue, other]) assert.deepEqual(defaults[id], swap[id]);
+});
+
+test("skips both halves on conflicts, opt-outs or full removal lists", () => {
+	for (const current of [
+		{ custom: { add: ["mod+enter"] } },
+		{ custom: { add: ["alt+enter b"] } },
+		{ [queue]: { remove: ["ctrl+enter"] } },
+		{ [other]: { add: ["super+enter"] } },
+		{ [other]: { remove: Array(50).fill("ctrl+j") } },
+	]) {
+		const result = mergeKeybindings(current, swap);
+		assert.deepEqual(result.bindings, current);
+		assert.equal(result.skipped.length, 2);
+	}
+});
+
+test("updates retire only owned parts of a swap when a local conflict appears", (t) => {
+	const { file, run } = fixture(t, swap);
+	const local = { [queue]: { add: ["ctrl+j"], remove: ["alt+enter"] } };
+	writeFileSync(file, JSON.stringify(local));
+	run();
+	const installed = JSON.parse(readFileSync(file));
+	assert.deepEqual(installed[other], swap[other]);
+	installed.custom = { add: ["alt+enter"] };
+	writeFileSync(file, JSON.stringify(installed));
+	run();
+	run();
+	assert.deepEqual(JSON.parse(readFileSync(file)), { ...local, custom: installed.custom });
 });

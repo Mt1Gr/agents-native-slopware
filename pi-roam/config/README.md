@@ -6,6 +6,9 @@ The `roam` and `all` bundles add these shortcuts for everyone on the default Pi.
 
 | Shortcut | Action in the desktop Coding app |
 | --- | --- |
+| Enter | Steer Pi (unchanged) |
+| Ctrl+Enter | [Queue a follow-up](composer.md) |
+| Alt+Enter | [Send to people, or to Pi in chat mode](composer.md) in a shared session |
 | Ctrl+I | [Focus the message input](../plugins/focus-input/README.md) at the saved caret |
 | Ctrl+L | [Change the session model](change-model.md) |
 | Ctrl+O | Open or close the command menu |
@@ -22,7 +25,7 @@ For personal changes, use **Your settings → Keyboard shortcuts**. For either t
 
 ## Maintaining the bundle
 
-To add a Pi-wide default to `roam` and `all`, edit only [keybindings.json](keybindings.json). Use the exact command ID and Roam's native `add` list. For example, this **illustrative** manifest adds a second key for the picker and a two-step shortcut for the menu:
+To add a Pi-wide default to `roam` and `all`, edit only [keybindings.json](keybindings.json). Use the exact command ID and Roam’s native `add` list. All commands with a `remove` list form one atomic swap: if a conflict or list limit blocks one, the installer skips the entire swap. For example, this **illustrative** manifest adds a second key for the picker and a two-step shortcut for the menu:
 
 ```json
 {
@@ -33,9 +36,9 @@ To add a Pi-wide default to `roam` and `all`, edit only [keybindings.json](keybi
 
 Entries can also be `{ "key": "…", "args": … }` for commands that accept arguments. Run `mise run test:roam` to check the shipped keys against the pinned SDK and test merging. The SDK checks syntax, not whether a plugin provides a command. Verify the command and any plugin or personal conflicts in **Your settings → Keyboard shortcuts**.
 
-- The installer syncs bundled keys. It skips conflicts in the Pi file, explicit removals for the same command, and full `add` lists. It checks both meanings of `mod` and treats a single key as conflicting with a sequence starting with it. Conflicting defaults invalidate the whole manifest.
+- The installer syncs bundled keys. It skips conflicts in the Pi file, explicit removals for the same command, and full lists. It checks both meanings of `mod` and treats a single key as conflicting with a sequence starting with it. Conflicting defaults invalidate the whole manifest.
 - Other keys and arguments stay intact. Personal overrides still win. The installer skips device-managed files, symlinks, invalid JSON, and JSON with comments or trailing commas. It checks changed files with `pi-roam config check`.
-- Click the sidebar update arrow or rerun either bundle command to sync additions, changes and removals. Fetching alone does not apply shortcuts. `slopware-keybindings.json` beside the Pi file tracks exact entries installed by the bundle. On first sync, a file matching the current or previous manifest in full is treated as stock. In mixed files, pre-existing entries stay local. Editing a tracked key or its arguments releases ownership. To opt out, remove the key from the command's `add` list and put it in `remove` in the Pi file.
+- Click the sidebar update arrow or rerun either bundle command to sync additions, changes and removals. Fetching alone does not apply shortcuts. `slopware-keybindings.json` beside the Pi file tracks exact `add` and `remove` entries installed by the bundle. On first sync, a file matching the current or previous manifest in full is treated as stock. In mixed files, pre-existing entries stay local. Editing a tracked key or its arguments releases ownership. To opt out, remove the key from the command's `add` list and put it in `remove` in the Pi file.
 
 ## Writing a recipe
 

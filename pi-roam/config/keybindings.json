@@ -9,6 +9,8 @@
   "pi.coding.unpin-session": { "add": ["ctrl+g i"] },
   "pi.layout.previous-tab": { "add": ["ctrl+alt+left"] },
   "pi.layout.next-tab": { "add": ["ctrl+alt+right"] },
+  "pi.transcript.queue": { "add": ["ctrl+enter"], "remove": ["alt+enter"] },
+  "pi.transcript.send-other": { "add": ["alt+enter"], "remove": ["mod+enter"] },
   "mtgr.focus-input.focus": { "add": ["ctrl+i"] },
   "mtgr.session-nav.previous": { "add": ["ctrl+alt+up"] },
   "mtgr.session-nav.next": { "add": ["ctrl+alt+down"] }

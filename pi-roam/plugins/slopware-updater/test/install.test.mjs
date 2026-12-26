@@ -16,7 +16,7 @@ import { test } from "node:test";
 
 // Exercise the documented stdin entrypoint, not just prepare.sh. Redirect GitHub to
 // a clean local remote; never call the user's Pi server or install dependencies here.
-test("Roam copy-paste install delivers lplan and grilling without Pi TUI", (t) => {
+test("Roam and Everything installs and sidebar updates deliver the bundled shortcuts and skills", (t) => {
   const root = new URL("../../../../", import.meta.url);
   const url = "https://github.com/Mt1Gr/agents-native-slopware.git";
   const command =
@@ -67,8 +67,8 @@ case "$*" in
   'paths --json') printf '{"config":"%s/server"}' "$HOME" ;;
   'config --json') echo '{"files":[{"name":"keybindings.json","layers":[{"layer":"admin","state":"absent"}],"problems":[]}]}' ;;
 esac\n`, { mode: 0o755 });
-  const install = () =>
-    execFileSync("sh", ["-s", "roam"], {
+  const install = (mode = "roam") =>
+    execFileSync("sh", ["-s", mode], {
       cwd: home,
       input: readFileSync(join(remote, "pi-roam/install.sh")),
       stdio: "pipe",
@@ -127,4 +127,13 @@ esac\n`, { mode: 0o755 });
   assert.equal(readlinkSync(join(skills, "lplan")), local);
   assert.equal(readFileSync(join(skills, "lplan/SKILL.md"), "utf8"), "personal");
   assert.match(readFileSync(join(skills, "grilling/SKILL.md"), "utf8"), /name: grilling/);
+
+  // Everything must also deliver the shortcuts without a prior Roam install.
+  rmSync(home, { recursive: true });
+  mkdirSync(home);
+  writeFileSync(join(temp, "pi"), `#!/bin/sh
+mkdir -p "$HOME/.pi/agent/git/github.com/Mt1Gr/agents-native-slopware/skills/grilling"
+`, { mode: 0o755 });
+  install("all");
+  assert.deepEqual(JSON.parse(readFileSync(file)), defaults);
 });

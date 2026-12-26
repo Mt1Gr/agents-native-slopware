@@ -97,7 +97,7 @@ function entries(map, defaults) {
 			!value ||
 			typeof value !== "object" ||
 			Array.isArray(value) ||
-			Object.keys(value).some((k) => k !== "add" && (defaults || k !== "remove"))
+			Object.keys(value).some((k) => k !== "add" && k !== "remove")
 		)
 			throw new Error(`Invalid change for ${id}`);
 		const { add = [], remove = [] } = value;
@@ -107,7 +107,7 @@ function entries(map, defaults) {
 			add.length > 50 ||
 			remove.length > 50 ||
 			remove.some((k) => typeof k !== "string") ||
-			(defaults && !add.length)
+			(defaults && !add.length && !remove.length)
 		)
 			throw new Error(`Invalid lists for ${id}`);
 		for (const entry of add) added.push(binding(id, entry));
@@ -116,22 +116,53 @@ function entries(map, defaults) {
 	return { added, removed };
 }
 
-// Additive only: never replace an existing argument, reclaim a removed key,
-// or let manifest ordering decide which of two conflicting defaults wins.
+// All commands replacing stock keys form one swap. Never apply just half:
+// Queue takes priority over Send other when both match the same key.
+function swapBlocked(swap, current, added, removed) {
+	for (const [id, change] of swap) {
+		const target = current[id] ?? {};
+		for (const field of ["add", "remove"]) {
+			const missing = change[field].filter((entry) => !has(current, id, field, entry));
+			if ((target[field]?.length ?? 0) + missing.length > 50) return true;
+		}
+		for (const entry of change.add) {
+			const key = binding(id, entry);
+			if (removed.some((other) => other.id === id && overlaps(key, other))) return true;
+			if (added.some((other) => overlaps(key, other) && (other.id !== id || !isDeepStrictEqual(other.entry, entry))))
+				return true;
+		}
+		for (const entry of change.remove) {
+			const key = binding(id, entry);
+			if (added.some((other) => other.id === id && overlaps(key, other))) return true;
+		}
+	}
+	return false;
+}
+
+function has(map, id, field, entry) {
+	return Object.hasOwn(map, id) && map[id][field]?.some((key) => isDeepStrictEqual(key, entry));
+}
+
 export function mergeKeybindings(current, defaults) {
-	const wanted = entries(defaults, true).added;
+	const { added: wanted, removed: replacements } = entries(defaults, true);
+	const swap = new Map(replacements.map(({ id }) => [id, defaults[id]]));
+	for (const [id, change] of swap) {
+		if (!change.add?.length) throw new Error(`Missing replacement for ${id}`);
+	}
 	for (const [i, item] of wanted.entries()) {
 		const conflict = wanted.slice(0, i).find((other) => overlaps(item, other));
 		if (conflict) throw new Error(`Conflicting defaults: ${conflict.id} ${conflict.key} and ${item.id} ${item.key}`);
 	}
 	const { added, removed } = entries(current, false);
+	const blocked = swapBlocked(swap, current, added, removed);
 	const bindings = new Map(Object.entries(structuredClone(current)));
 	const result = { added: 0, unchanged: 0, skipped: [] };
 	for (const candidate of wanted) {
 		const { id, key, entry } = candidate;
 		const existing = added.find((other) => overlaps(candidate, other));
 		const target = bindings.get(id) ?? {};
-		if (removed.some((other) => id === other.id && overlaps(candidate, other)))
+		if (blocked && swap.has(id)) result.skipped.push(`${id} ${key}: shortcut swap conflicts with local settings`);
+		else if (removed.some((other) => id === other.id && overlaps(candidate, other)))
 			result.skipped.push(`${id} ${key}: explicitly removed`);
 		else if (existing) {
 			if (existing.id === id && existing.key === key && isDeepStrictEqual(existing.entry.args, entry.args))
@@ -145,7 +176,18 @@ export function mergeKeybindings(current, defaults) {
 			result.added++;
 		}
 	}
-	return { ...result, bindings: Object.fromEntries(bindings) };
+	if (!blocked) {
+		for (const { id, key } of replacements) {
+			if (has(current, id, "remove", key)) result.unchanged++;
+			else {
+				const target = bindings.get(id);
+				target.remove ??= [];
+				target.remove.push(key);
+				result.added++;
+			}
+		}
+	}
+	return { ...result, bindings: Object.fromEntries(bindings), blockedSwap: blocked ? [...swap.keys()] : [] };
 }
 
 // Track only exact entries we installed. A local change to arguments or spelling
@@ -154,22 +196,32 @@ export function syncKeybindings(current, defaults, managed) {
 	entries(current, false);
 	entries(managed, true);
 	const local = structuredClone(current);
-	const has = (map, id, entry) => Object.hasOwn(map, id) && map[id].add?.some((key) => isDeepStrictEqual(key, entry));
 	let retired = 0;
-	for (const [id, change] of Object.entries(local)) {
-		if (!change.add) continue;
-		const keep = change.add.filter((entry) => !has(managed, id, entry) || has(defaults, id, entry));
-		if (keep.length === change.add.length) continue;
-		retired += change.add.length - keep.length;
-		if (keep.length) change.add = keep;
-		else if (change.remove) delete change.add;
-		else delete local[id];
+	function retire(map, id, keepDefaults) {
+		const change = map[id];
+		if (!change) return;
+		for (const field of ["add", "remove"]) {
+			if (!change[field]) continue;
+			const keep = change[field].filter((entry) => !has(managed, id, field, entry) || has(keepDefaults, id, field, entry));
+			if (keep.length === change[field].length) continue;
+			retired += change[field].length - keep.length;
+			if (keep.length) change[field] = keep;
+			else delete change[field];
+			if (!change.add && !change.remove) delete map[id];
+		}
 	}
+	for (const id of Object.keys(local)) retire(local, id, defaults);
 	const result = mergeKeybindings(local, defaults);
+	// A new local conflict also retires the rest of a previously installed swap.
+	for (const id of result.blockedSwap) retire(result.bindings, id, {});
 	const next = new Map();
 	for (const [id, change] of Object.entries(result.bindings)) {
-		const add = change.add?.filter((entry) => has(managed, id, entry) || !has(local, id, entry));
-		if (add?.length) next.set(id, { add });
+		const owned = {};
+		for (const field of ["add", "remove"]) {
+			const keys = change[field]?.filter((entry) => has(managed, id, field, entry) || !has(local, id, field, entry));
+			if (keys?.length) owned[field] = keys;
+		}
+		if (owned.add || owned.remove) next.set(id, owned);
 	}
 	return { ...result, retired, managed: Object.fromEntries(next) };
 }

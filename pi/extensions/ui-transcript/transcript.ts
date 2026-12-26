@@ -1,5 +1,5 @@
 import { AssistantMessageComponent, CustomMessageComponent, ToolExecutionComponent, type ExtensionUIContext, type Theme } from "@earendil-works/pi-coding-agent";
-import { Container, Markdown, ScrollView, Spacer, Text, type Component, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { Container, ScrollView, Spacer, Text, type Component, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 
 import { branchLines, messageBranch, type MessageBranch } from "../../tui/branch.ts";
 import { line } from "../../tui/text.ts";
@@ -150,7 +150,7 @@ function groupRows(children: Component[], selfFramed: Set<string>, tui: TUI, ui:
   let blocks: Block[] = [];
   let joined = false;
   function finish() {
-    if (run.length > 1) {
+    if (run.length > 1 || (run[0]?.failure && run[0].actions?.length)) {
       const open = run.some(row => row.open);
       for (const row of run) {
         row.group = run;
@@ -166,10 +166,6 @@ function groupRows(children: Component[], selfFramed: Set<string>, tui: TUI, ui:
         child.setHiddenThinkingLabel("");
       }
       if (child.children.every(c => c instanceof Container && !c.children.length)) continue;
-      const body = child.children[0];
-      if (body instanceof Container && body.children[0] instanceof Spacer && body.children[1] instanceof Markdown) {
-        body.children[0].setLines(joined ? 0 : 1);
-      }
     }
     const block = passiveBlock(child,selfFramed,ui.theme);
     if (blocks.length && (block?.kind !== blocks[0].kind || block?.name !== blocks[0].name)) {
@@ -197,10 +193,10 @@ function groupRows(children: Component[], selfFramed: Set<string>, tui: TUI, ui:
       attach(child, row);
       row.group = undefined;
       row.branch = undefined;
-      if (row.actions || row.tasks || row.standalone) {
+      if (row.actions || row.tasks || row.failure || row.standalone) {
         row.branch = joined ? "joined" : "first";
         joined = true;
-        if (row.actions || row.tasks) run.push(row);
+        if (row.actions || row.tasks || row.failure) run.push(row);
         else finish();
         continue;
       }

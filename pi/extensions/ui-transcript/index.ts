@@ -211,15 +211,18 @@ function directPreview(name: string, result: Result, theme: Theme, ctx: Context,
     const exit = error.match(/Command exited with code (\d+)\s*$/);
     const timeout = error.match(/Command timed out after ([\d.]+) seconds(?:\. The shell exited .*until the timeout\.)?\s*$/);
     if (ctx.isError && !exit && !timeout) return;
-    const status = timeout ? theme.fg("error", `✗ timeout ${timeout[1]}s `) : exit ? theme.fg("error", `✗ exit ${exit[1]} `) : "";
+    const status = timeout ? theme.fg("error", `✗ timeout ${timeout[1]}s`) : exit ? theme.fg("error", `✗ exit ${exit[1]}`) : "";
     // Pi throws on timeout, so only the footer before the status survives, not details.
     const footer = timeout && error.slice(0,timeout.index).match(/\[Showing (?:lines|last) [^\n]+\. (Full output|Could not save the full output): [^\n]+\]\n\n$/);
     if (footer) {
       row.standalone = true;
       const notice = footer[1] === "Full output" ? theme.fg("muted", "output saved") : theme.fg("error", "output save failed");
-      return wrappedTitle(mark, status + theme.fg("dim", "· ") + notice);
+      return wrappedTitle(mark, status + theme.fg("dim", " · ") + notice);
     }
-    if (ctx.isError) return wrappedTitle(mark, status + theme.fg("dim", "· ") + theme.fg("muted", "1 command"));
+    if (ctx.isError) {
+      row.failure = status;
+      return wrappedTitle(mark, status + theme.fg("dim", " · ") + theme.fg("muted", "1 command"));
+    }
     const {command} = ctx.args as {command:string};
     const first = safeTarget("bash", {command:command.split("\n",1)[0]});
     const label = first ? `${name === "bash" ? "$" : "PS>"} ${first}${first === command ? "" : " …"}` : "1 command";
@@ -227,6 +230,7 @@ function directPreview(name: string, result: Result, theme: Theme, ctx: Context,
   }
   if (custom || mcpName.test(name)) {
     const status = ctx.isError ? theme.fg("error", "✗ ") : "";
+    if (ctx.isError) row.failure = theme.fg("error", `✗ ${toolLabel(name)} failed`);
     return wrappedTitle(mark, status + theme.fg("toolTitle", custom ? customLabel(name, ctx.args) : toolLabel(name)));
   }
   if (ctx.isError) return;
@@ -284,7 +288,7 @@ function groupView(row: Row, view: Component, theme: Theme, pad: number, tui: TU
       const saved = members.some(r => r.saved) ? theme.fg("muted", " · output saved") : "";
       const labels = groupLabels(members, theme);
       const room = width - 2*pad - 2;
-      const label = labels.find(text => visibleWidth(text + saved) <= room) ?? labels[0];
+      const label = labels.find(text => visibleWidth(text + saved) <= room) ?? labels.at(-1)!;
       const header = branchLines(label + saved, theme, pad, width, row.open);
       const titleWidth = Math.max(1,room);
       list.addChild(new MouseRegion({render: () => header, invalidate() {}}, event => {
@@ -441,6 +445,7 @@ export default function uiTranscript(pi: ExtensionAPI) {
         }
         row.detail = undefined;
         row.actions = undefined;
+        row.failure = undefined;
         row.tasks = undefined;
         row.standalone = false;
         row.wait = undefined;
@@ -469,14 +474,28 @@ export default function uiTranscript(pi: ExtensionAPI) {
               if (lines.length === 1 && visibleWidth(combined) <= width) return [combined];
               return [...lines, ...wrapTextWithAnsi(warning, width)];
             };
-          } else if (success && !images && calls.every(groupable)) {
-            row.actions = calls.length ? calls.map(c => groupAction(c.name, ctx.cwd,
-              c.name === "edit" || c.name === "write" ? target(c) : undefined)) : [{name:"script"}];
-            const prefix = theme.fg("toolTitle",theme.bold("codemode")) + theme.fg("dim"," · ");
-            const suffix = row.saved ? theme.fg("muted", " · output saved") : "";
-            const labels = actionLabels(calls, theme);
-            caption = theme.fg("muted", actionCaption(calls, labels[0]));
-            row.label = wrappedTitle(theme.fg("muted", "▸ "), prefix + labels[0] + suffix);
+          } else if (calls && render && !images && calls.every(groupable)) {
+            row.actions = calls.filter(c => c.status === "ok").map(c => groupAction(c.name, ctx.cwd,
+              c.name === "edit" || c.name === "write" || c.name === "read" ? target(c) : undefined));
+            const mark = theme.fg("muted", "▸ ");
+            if (!success) {
+              const errors = calls.filter(c => c.status === "error");
+              const count = errors.length + Number(ctx.isError);
+              row.failure = count > 1 ? theme.fg("error", `✗ ${count} failures`)
+                : theme.fg("error", "✗ ") + failure(errors[0], theme).at(-1)!;
+              const script = render;
+              row.label = width => {
+                const lines = script(Math.max(1,width-2));
+                return [mark + lines[0], ...lines.slice(1)];
+              };
+            } else {
+              if (!calls.length) row.actions.push({name:"script"});
+              const prefix = theme.fg("toolTitle",theme.bold("codemode")) + theme.fg("dim"," · ");
+              const suffix = row.saved ? theme.fg("muted", " · output saved") : "";
+              const labels = actionLabels(calls, theme);
+              caption = theme.fg("muted", actionCaption(calls, labels[0]));
+              row.label = wrappedTitle(mark, prefix + labels[0] + suffix);
+            }
           } else if (calls && (images || (!ctx.isError && (success || calls.length === 1)))) {
             row.standalone = true;
             if (success) {
@@ -511,8 +530,8 @@ export default function uiTranscript(pi: ExtensionAPI) {
           render = direct;
           if (direct) {
             // Keep graphics at their own host so Pi can display them in place on expansion.
-            if (images || ctx.isError) row.standalone = true;
-            if (!row.standalone) row.actions = [groupAction(name, ctx.cwd, safeTarget(name, ctx.args))];
+            if (images) row.standalone = true;
+            if (!row.standalone && !row.failure) row.actions = [groupAction(name, ctx.cwd, safeTarget(name, ctx.args))];
             if ((shell && !ctx.isError) || name === "edit" || name === "write") caption = groupLabels([row], theme)[0];
             row.label = direct;
           }

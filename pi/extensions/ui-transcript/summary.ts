@@ -4,6 +4,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 
 type Task = { id: string; name: string; state: string };
 export type Activity = {
+  failure?: string;
   actions?: { name: string; path?: string }[];
   tasks?: Task[];
   wait?: { key: string; labels: string[] };
@@ -19,6 +20,7 @@ export const mcpName = /^mcp__(.+?)__(.+)$/;
 
 // Resolve once per result, never during redraw. Avoid filesystem lookups for old sessions.
 export function groupAction(name: string, cwd: string, path?: string) {
+  if (name === "read" && path) return {name, path};
   if ((name !== "edit" && name !== "write") || !path || path.startsWith("file://")) return {name};
   const absolute = path.startsWith("~/") || path.startsWith("~" + sep)
     ? resolve(homedir(), path.slice(2)) : resolve(cwd, path);
@@ -50,6 +52,10 @@ function actionLabels(rows: Activity[], theme: Pick<Theme, "fg">) {
     }
   }
   const muted = (text: string) => theme.fg("muted", text);
+  const single = rows.length === 1 && rows[0].actions?.length === 1 && rows[0].actions[0];
+  if (single && single.name === "read" && single.path) {
+    return [muted(`Read ${basename(single.path) || single.path}`), muted("1 read")];
+  }
   // Only name files when every mutation has a complete, successful target.
   if (knownFiles && files.size && counts.size === 1 && !tools.size) {
     const verb = counts.has("edit") ? "Edited" : "Wrote";
@@ -72,8 +78,18 @@ function actionLabels(rows: Activity[], theme: Pick<Theme, "fg">) {
   return [parts.join(theme.fg("dim", " · ")), muted(countLabel(rows.length, "call"))];
 }
 
-// Candidates are ordered by preference. Active work must survive every fallback.
+// Keep the failure visible even when the successful actions don't fit.
 export function groupLabels(rows: Activity[], theme: Pick<Theme, "fg">) {
+  const failures = rows.filter(row => row.failure);
+  if (!failures.length) return activityLabels(rows, theme);
+  const labels = activityLabels(rows.filter(row => row.actions?.length || row.tasks), theme);
+  const compact = theme.fg("error", `✗ ${failures.length} failed`);
+  const failed = failures.length === 1 ? failures[0].failure! : compact;
+  const sep = theme.fg("dim", " · ");
+  return [...labels.map(label => label + sep + failed), ...labels.map(label => label + sep + compact), failed, compact, theme.fg("error", "✗")];
+}
+
+function activityLabels(rows: Activity[], theme: Pick<Theme, "fg">) {
   const labels = actionLabels(rows, theme);
   const tasks = new Map<string, Task>();
   for (const row of rows) for (const task of row.tasks ?? []) tasks.set(task.id, task);

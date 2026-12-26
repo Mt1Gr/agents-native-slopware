@@ -112,7 +112,7 @@ for (const version of ["stock", "ui-transcript"]) {
     for (const screen of [hidden, again, reload]) {
       assert.doesNotMatch(screen, /<console_output>|Thinking\.\.\./);
       assert.deepEqual(screen.match(/▸ .*/g), ["▸ 2 reads · 1 command", "▸ 1 edit · 1 command"]);
-      assert.match(screen, /Inspect the timestamp units\.\n\n ▸ 2 reads · 1 command\n Expiry is in seconds/);
+      assert.match(screen, /Inspect the timestamp units\.\n\n ▸ 2 reads · 1 command\n\n Expiry is in seconds/);
     }
     assert.match(visible,/▸ Read expiry\.ts[\s\S]*Compare the stored value with the clock\.\n\n ▸ 1 read · 1 command/);
   });

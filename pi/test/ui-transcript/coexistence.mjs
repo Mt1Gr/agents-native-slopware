@@ -106,5 +106,5 @@ test("direct Bash updates with a reused ID leave a completed Code Mode write unc
   const summaries = screen => screen.split("\n").filter(line => line.includes("▸ Wrote proof"));
   assert.deepEqual(summaries(running),summaries(before));
   assert.deepEqual(summaries(finished),[]);
-  assert.match(finished,/▸ 1 write · 1 command\n Bash finished/);
+  assert.match(finished,/▸ 1 write · 1 command\n\n Bash finished/);
 });

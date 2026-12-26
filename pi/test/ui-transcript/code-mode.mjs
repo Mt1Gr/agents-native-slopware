@@ -37,7 +37,7 @@ test("review: caught failure visible before parallel sibling finishes", async t 
   assert.match(screen,/✗ Read failed: missing\.txt[\s\S]*Running sleep 3/);
   (await s.pi.tool()).say("Both done.");
   const done = await s.see(/Both done/);
-  assert.match(done,/✗ Read failed: missing\.txt\n ▸ 1 command/);
+  assert.match(done,/▸ 1 command · ✗ Read failed/);
 });
 
 test("split-turn compaction keeps the retained read visible live and on reload", async t => {
@@ -136,21 +136,23 @@ test("Code Mode distinguishes mixed outcomes, script failures and a successful r
   assert.deepEqual(results[0].details.calls.map(c=>c.status),["ok","error"]);
   assert.equal(results[1].isError,true);
   const mixed = /codemode +[\d.<]+s\n +✗ bash  sh test\.sh\n +… 1 other success/;
-  assert.match(screen,mixed);
-  assert.match(screen,/✗ Script failed[\s\S]*▸ 1 write · 1 command/);
+  const group = /▸ 2 writes · 1 command · ✗ 2 failed/;
+  assert.match(screen,group);
   assert.doesNotMatch(screen,/config\.json|failing-test|missing configuration/);
+  s.click(group);
+  assert.match(await s.see(mixed),/✗ Script failed[\s\S]*▸ codemode · Wrote test.sh[\s\S]*▸ codemode · Ran sh test.sh/);
   for (const row of [/… 1 other success/, /✗ bash  sh test/]) {
     s.click(row);
     const clicked = await s.see(/failing-test/,"outcomes-clicked");
     assert.match(clicked,/✓ write .*config\.json[\s\S]*✗ bash[\s\S]*✗ Script failed/);
-    s.click(/✗ bash/);
+    s.click(/▾ codemode/);
     await s.see(mixed);
   }
   s.press("C-o");
   assert.match(await s.see(/Tool output: expanded/),/failing-test[\s\S]*missing configuration[\s\S]*passed/);
   s.press("C-o");
   s.press("/reload","Enter");
-  assert.match(await s.see(/Reloaded keybindings/),mixed);
+  assert.match(await s.see(/Reloaded keybindings/),group);
 });
 
 test("native: paused duplicate ID cannot report a second success", async t => {
@@ -301,7 +303,7 @@ test("ownership: repeated provider IDs keep the failure and success independent"
   assert.deepEqual(s.entries().filter(e=>e.message?.role==="toolResult").map(e=>e.message.toolCallId),["call_0","call_0"]);
   s.press("/reload","Enter");
   for (const screen of [live,await s.see(/Reloaded keybindings/,"reused-reload")]) {
-    assert.match(screen,/✗ Read failed: missing\.txt\n ▸ 1 script/);
+    assert.match(screen,/▸ 1 script · ✗ Read failed/);
     assert.doesNotMatch(screen,/^ codemode$|handled/m);
   }
   s.press("C-o");
@@ -388,7 +390,7 @@ test("caught errors collapse only after completion and expand natively", async t
   assert.match(expanded,/✓ bash .*sleep 2/);
   assert.match(live,/▸ 1 script[\s\S]*✗ read/);
   for (const screen of [final,replay]) {
-    assert.match(screen,/▸ 1 script[\s\S]*✗ read  missing\.txt\n +… 9 other successes/);
+    assert.match(screen,/▸ 8 reads · 1 command · 1 script · ✗ Read failed/);
     assert.doesNotMatch(screen,/Earlier:/);
   }
 });
@@ -491,7 +493,7 @@ test("failures, caught errors, images and truncated arguments", async t => {
   assert.equal(results[2].details.calls[0].status,"error");
   assert.throws(()=>JSON.parse(results[3].details.calls[0].args));
   assert.ok(results[4].content.some(c=>c.type==="image" && c.data===png));
-  assert.match(screen,/▸ 1 script[\s\S]*✗ Script failed[\s\S]*✗ Read failed: missing\.txt\n ▸ 1 command\n ▸ 1 script · 1 image\n ▸ 1 command · 1 image\n ▸ 1 script/);
+  assert.match(screen,/▸ 1 command · 1 script · ✗ 2 failed\n ▸ 1 script · 1 image\n ▸ 1 command · 1 image\n ▸ 1 script/);
   assert.doesNotMatch(screen,/true #|Preview ready|\[Image:|image\(|render-dashboard/);
   s.press("C-o");
   assert.match(await s.see(/Tool output: expanded/),/Preview ready[\s\S]*\[Image: .*image\/png[\s\S]*render-dashboard/);
@@ -541,7 +543,7 @@ test("resume after crash, branch switch, fork and stock replay", async t => {
   assert.doesNotMatch(await s.see(/Branch B finished/,"branch-b"),/branch-A/);
   s.press("/jump "+branch,"Enter");
   const screen = await s.see(/Branch A finished/,"branch-a");
-  const branchA = /▸ 2 scripts[\s\S]*▸ 1 command\n Branch A finished/;
+  const branchA = /▸ 2 scripts[\s\S]*▸ 1 command\n\n Branch A finished/;
   assert.match(screen,branchA);
   assert.doesNotMatch(screen,/branch-B/);
   await s.prompt("Start a slow operation.");
@@ -688,7 +690,7 @@ test("multiple scripts in one message preserve order and isolate middle failures
   const next = await s.pi.tool();
   next.say("Batch finished.");
   const result = await s.see(/Batch finished/,"batch");
-  const batch = /▸ 1 command[\s\S]*✗ Script failed[\s\S]*▸ 1 command/;
+  const batch = /▸ 2 commands · ✗ Script failed/;
   assert.match(result,batch);
   t.diagnostic("Completion order: "+readFileSync(resolve(s.pi.dir,"record"),"utf8").trim().split("\n").join(", "));
   s.press("/reload","Enter");

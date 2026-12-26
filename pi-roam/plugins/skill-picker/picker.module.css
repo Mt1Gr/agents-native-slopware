@@ -1,0 +1,81 @@
+.popup[role="presentation"] {
+  background: var(--semantic-color-background-surface);
+  padding: calc(var(--semantic-dimension-space-padding-x-small) - var(--semantic-dimension-border-width-default));
+}
+
+.heading {
+  position: sticky;
+  inset-block-start: 0;
+  inline-size: 100%;
+  background: var(--semantic-color-background-surface);
+  color: var(--semantic-color-text-secondary);
+  font: var(--semantic-typography-ui-label);
+  padding-block: var(--semantic-dimension-space-control-padding-block-small);
+  padding-inline: var(--semantic-dimension-space-padding-medium);
+}
+
+.list {
+  --row: calc(1lh + 2 * var(--semantic-dimension-space-control-padding-block-small));
+  /* One pinned group heading and at most ten suggestions. */
+  max-block-size: calc(11 * var(--row));
+  scroll-padding-block-start: var(--row);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.list fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--semantic-dimension-space-control-gap-small);
+  inline-size: 100%;
+  padding-block: var(--semantic-dimension-space-control-padding-block-small);
+  padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+  border: 0;
+  border-radius: var(--semantic-dimension-radius-small);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+
+.item[aria-selected="true"] {
+  background: var(--semantic-color-background-fill-secondary-hover);
+}
+
+.item:active {
+  background: var(--semantic-color-background-fill-secondary-active);
+}
+
+.item > :first-child {
+  flex: none;
+  inline-size: var(--semantic-dimension-size-icon);
+}
+
+.item svg {
+  block-size: var(--semantic-dimension-size-icon);
+}
+
+.label {
+  flex: none;
+  max-inline-size: 85%;
+}
+
+.label,
+.hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hint {
+  margin-inline-start: auto;
+  padding-inline-start: var(--semantic-dimension-space-gap-small);
+  color: var(--semantic-color-text-secondary);
+}

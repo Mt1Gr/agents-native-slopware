@@ -10,7 +10,7 @@ const page = await openPage(
   {
     plugins: [join(import.meta.dirname, ".."), TEST_MODEL_PROVIDER],
     as: owner,
-    viewport: { width: 1120, height: 760, phone: false },
+    viewport: { width: 1120, height: 1020, phone: false },
   },
   ctx,
 );
@@ -31,6 +31,7 @@ try {
   const prompts = join(server.home, ".config/pi/prompts");
   mkdirSync(prompts, { recursive: true });
   writeFileSync(join(prompts, "fix-cr-findings.md"), "---\ndescription: Fix review findings\n---\nReview $1");
+  writeFileSync(join(prompts, "review.md"), "---\ndescription: Review changes\n---\nReview changes");
   await page.open("/");
   await browser.wait(`document.body.innerText.includes("Coding")`);
   await browser.click("button:not([aria-label])");
@@ -46,11 +47,25 @@ try {
   await browser.wait(`document.querySelector('[data-message]').textContent.startsWith('/fix-cr-findings')`);
   await replace("$");
   await browser.wait(`document.querySelector('[role=option]')?.innerText.includes('fix-cr-findings')`);
+  const headings = `Array.from(document.querySelectorAll('[role=listbox] legend'), label => label.textContent)`;
+  assert.deepEqual(await browser.evaluate(headings), ["Prompt templates", "Skills"]);
+  assert.ok(await browser.evaluate(`document.querySelector('[role=listbox] fieldset').innerText.includes('Review changes')`));
+  // Hit-test so a row covered by the pinned heading doesn't count as visible.
+  const visible = `Array.from(document.querySelectorAll('[role=option]')).filter(option => {
+    const box = option.getBoundingClientRect();
+    return option.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  })`;
+  await browser.wait(`!document.querySelector('[role=listbox]').parentElement.getAnimations().length`);
+  assert.equal(await browser.evaluate(`${visible}.length`), 9);
+  await browser.evaluate(`document.querySelector('[role=listbox]').scrollTop = 10000`);
+  assert.equal(await browser.evaluate(`${visible}.length`), 10);
+  assert.equal(await browser.evaluate(`${visible}.at(-1) === document.querySelectorAll('[role=option]').item(21)`), true);
   await replace("/fix");
   await browser.wait(`document.body.innerText.includes('Nothing found')`);
   assert.ok(!(await browser.evaluate(`document.body.innerText`)).includes("Fix review findings"));
   await replace("Use $");
   await browser.wait(`${rows}.length >= 6`);
+  assert.deepEqual(await browser.evaluate(headings), ["Skills"]);
   assert.ok(!(await browser.evaluate(rows)).includes("write-tests"));
   await type("wrtst");
   await browser.wait(`${rows}[0] === 'write-tests'`);

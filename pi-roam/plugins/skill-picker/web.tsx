@@ -1,4 +1,4 @@
-import { Button, Composer, type ComposerSuggestionMatch, Popover } from "@earendil-works/elanor-react";
+import { Composer, type ComposerSuggestionMatch, Popover } from "@earendil-works/elanor-react";
 import { defineFacet, type JsonValue, Translations } from "@earendil-works/pi-roam/v1";
 import { useMe, useMessages, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import {
@@ -10,12 +10,14 @@ import {
 } from "@earendil-works/pi-roam/v1/web/mentions";
 import { ComposerParts, type TextSourceProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useState } from "react";
+import styles from "./picker.module.css";
 import { picker } from "./plugin.ts";
 import { counts, record } from "./usage.ts";
 
 const messages = picker.messages({
   en: {
     skills: "Skills",
+    templates: "Prompt templates",
     both: "Skills and prompt templates",
     searching: "Searching…",
     empty: "No matching skills",
@@ -23,9 +25,6 @@ const messages = picker.messages({
   },
 });
 const triggers = [{ character: "$" }] as const;
-const truncate = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
-const secondary = "var(--semantic-color-text-secondary)";
-const selected = "var(--semantic-color-background-fill-ghost-neutral-hover)";
 type SkillReport = Found<JsonValue>;
 type TemplateReport = Parameters<TextSourceProps["report"]>[0];
 type Report = SkillReport | TemplateReport;
@@ -107,9 +106,13 @@ function Matches({ where, scope, query, account, match, entry, close }: TextSour
   const source = { base: true, purpose: "insert", where, scope } as const;
   const title = t(Template ? "both" : "skills");
   const templatesHere = Template ? prompts.items : [];
-  const results = skills.items && templatesHere ? [...skills.items, ...templatesHere] : undefined;
-  results?.sort(query ? byRank : (a, b) =>
+  const ranked = skills.items && templatesHere ? [...skills.items, ...templatesHere] : undefined;
+  ranked?.sort(query ? byRank : (a, b) =>
     (usage.get(keyOf(b)) ?? 0) - (usage.get(keyOf(a)) ?? 0) || a.label.localeCompare(b.label));
+  // Map insertion order keeps the best match first, including for Enter.
+  const groups = ranked && Array.from(Map.groupBy(ranked, item => "insert" in item ? "templates" : "skills"));
+  const results = groups?.flatMap(([, items]) => items);
+  let row = 0;
   const active = Math.max(
     0,
     results?.findIndex((item) => highlight?.query === query && highlight.name === keyOf(item)) ?? 0,
@@ -188,35 +191,36 @@ function Matches({ where, scope, query, account, match, entry, close }: TextSour
               role="presentation"
               onPointerDown={(event) => event.preventDefault()}
               onMouseDown={(event) => event.preventDefault()}
-              style={{
-                width: "min(40rem, var(--available-width), calc(100vw - 16px))",
-                maxHeight: "min(42dvh, var(--available-height))",
-                overflowY: "auto",
-                overscrollBehavior: "contain",
-                padding: 4,
-              }}
+              className={styles.popup}
             >
-              <div style={{ padding: "6px 8px", color: secondary }}>{title}</div>
-              <div role="listbox" id={list} aria-label={title}>
-                {results?.map((item, index) => (
-                  <Button
-                    hierarchy="tertiary"
-                    iconStart={"insert" in item ? <span>/</span> : <Icon />}
-                    tabIndex={-1}
-                    role="option"
-                    id={`${list}-${index}`}
-                    aria-selected={index === active}
-                    key={keyOf(item)}
-                    onPointerMove={(event) => {
-                      if (event.pointerType === "mouse" && active !== index)
-                        setHighlight({ query, name: keyOf(item) });
-                    }}
-                    onClick={() => pick(item)}
-                    style={{ width: "100%", background: index === active ? selected : "transparent" }}
-                  >
-                    <span style={{ ...truncate, flexShrink: 0, maxWidth: "85%" }}>{item.label}</span>
-                    <span style={{ ...truncate, marginInlineStart: "auto", color: secondary }}>{item.hint}</span>
-                  </Button>
+              <div role="listbox" id={list} aria-label={title} className={styles.list}>
+                {groups?.map(([kind, items]) => (
+                  <fieldset key={kind}>
+                    <legend className={styles.heading}>{t(kind)}</legend>
+                    {items.map(item => {
+                      const index = row++;
+                      return (
+                        <button
+                          type="button"
+                          className={styles.item}
+                          tabIndex={-1}
+                          role="option"
+                          id={`${list}-${index}`}
+                          aria-selected={index === active}
+                          key={keyOf(item)}
+                          onPointerMove={(event) => {
+                            if (event.pointerType === "mouse" && active !== index)
+                              setHighlight({ query, name: keyOf(item) });
+                          }}
+                          onClick={() => pick(item)}
+                        >
+                          {"insert" in item ? <span>/</span> : <Icon />}
+                          <span className={styles.label}>{item.label}</span>
+                          <span className={styles.hint}>{item.hint}</span>
+                        </button>
+                      );
+                    })}
+                  </fieldset>
                 ))}
               </div>
               {!results?.length && (

@@ -12,6 +12,8 @@ Check the closest built-in feature and matching docs. Try settings first, then p
 
 - Integrate through public `@earendil-works/pi-roam/v1` APIs and their web subpaths. Use `@earendil-works/elanor-react` for controls, as in [Skill Picker](plugins/skill-picker/web.tsx).
 - Inherit Roam’s theme and leave global styles to Roam. Scope plugin styles to a [CSS module](plugins/skill-picker/picker.module.css) and use semantic variables such as `var(--semantic-color-background-surface)`.
+- Keep menu and picker choices neutral. Elanor’s tertiary buttons default to blue even with `semantic="neutral"`, so use `var(--semantic-color-text-primary)` for ordinary choices. Show selection with a checkmark and preserve the focus ring.
+- Use `<ActionRow plain>` for ordinary settings actions. Roam defaults to link-colored text, which should distinguish navigation links.
 
 ## Where to put your contribution
 

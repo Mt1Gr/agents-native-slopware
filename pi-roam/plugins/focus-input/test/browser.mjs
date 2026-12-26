@@ -1,6 +1,6 @@
 // From pi-roam: CHROMIUM_BIN=/usr/bin/chromium node --import @earendil-works/pi-roam/v1/testing/register plugins/focus-input/test/browser.mjs
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
@@ -26,7 +26,7 @@ async function pick(label) {
   await b.evaluate(`${item}.click()`);
 }
 try {
-  writeFileSync(join(server.dataDir, "keybindings.json"), JSON.stringify({ "mtgr.focus-input.focus": { add: ["ctrl+i"] } }));
+  copyFileSync(new URL("../../../config/keybindings.json", import.meta.url), join(server.dataDir, "keybindings.json"));
   const workspace = await server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
   await testModelProvider(server, { workspace, by: page.as, script: ["ok"] }, ctx);
   await page.open("/");

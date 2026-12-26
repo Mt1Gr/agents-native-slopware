@@ -6,6 +6,7 @@ The `roam` and `all` bundles add these shortcuts for everyone on the default Pi.
 
 | Shortcut | Action in the desktop Coding app |
 | --- | --- |
+| Ctrl+I | [Focus the message input](../plugins/focus-input/README.md) at the saved caret |
 | Ctrl+L | [Change the session model](change-model.md) |
 | Ctrl+O | Open or close the command menu |
 | Ctrl+B or Ctrl+G, then B | Show or hide the sidebar. Use the two-step shortcut in the composer, which consumes Ctrl+B. |

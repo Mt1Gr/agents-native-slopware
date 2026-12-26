@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+
+test("both installers and the sidebar updater cover every Roam plugin", () => {
+  const root = new URL("../../../", import.meta.url);
+  const { plugins } = JSON.parse(readFileSync(new URL("bundle.json", root)));
+  const manifests = globSync("plugins/*/plugin.json", { cwd: root });
+  // prepare.sh always adds the updater last from its separate copy.
+  const bundled = [...plugins, "slopware-updater"].map((name) => join("plugins", name, "plugin.json"));
+  assert.deepEqual(bundled.sort(), manifests.sort());
+});
 
 // Only a disposable clone, with fake npm and Pi commands. Never touch the live installation.
 test("bundle install, changed and new plugins, skill links and pristine updater migration", (t) => {
@@ -55,8 +64,12 @@ test("bundle install, changed and new plugins, skill links and pristine updater 
   assert.throws(() => run("sh", "pi-roam/prepare.sh", "skills"), /Duplicate bundled skill/);
   assert.ok(!existsSync(skills));
   rmSync(join(cwd, "pi-roam/skills/shared"), { recursive: true });
-  const initial = run("sh", "pi-roam/prepare.sh", "roam");
-  for (const name of plugins) assert.ok(initial.includes(`plugins/${name} --yes`));
+  env.tui = join(home, "tui");
+  mkdirSync(join(env.tui, "skills"), { recursive: true });
+  for (const mode of ["roam", "all"]) {
+    const initial = run("sh", "pi-roam/prepare.sh", mode);
+    for (const name of plugins) assert.ok(initial.includes(`plugins/${name} --yes`));
+  }
   write("pi-roam/plugins/skill-picker/web.tsx", "new");
   write("pi-roam/plugins/slopware-updater/README.md", "changed");
   for (const dir of original) linked(dir, "before");
@@ -75,6 +88,7 @@ test("bundle install, changed and new plugins, skill links and pristine updater 
   assert.ok(!existsSync(join(skills, "new")));
   rmSync(conflict, { recursive: true });
   const plan = update();
+  for (const name of plugins) assert.ok(plan.split("\n").some((line) => line.startsWith(`${name} `)));
   assert.match(plan, /skill-picker yes\n/);
   assert.match(plan, /hover-archive no\n/);
   assert.match(plan, /example yes\nslopware-updater yes\n$/);

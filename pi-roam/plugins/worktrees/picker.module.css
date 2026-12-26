@@ -1,0 +1,77 @@
+.trigger,
+.row > span,
+.hint,
+.divider,
+.picker output {
+  color: var(--semantic-color-text-secondary);
+  font: var(--semantic-typography-ui-secondary);
+}
+
+.trigger {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.trigger > [aria-hidden="true"] {
+  inline-size: 1.2em;
+  block-size: 1.2em;
+}
+
+.name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--semantic-dimension-space-gap-small);
+  padding: var(--semantic-dimension-space-padding-x-small);
+  overflow-wrap: anywhere;
+}
+
+.row,
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.row > [data-choice] {
+  min-inline-size: 0;
+  flex: 1;
+  justify-content: flex-start;
+}
+
+.path {
+  max-inline-size: 50%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: right;
+}
+
+.divider {
+  border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+  padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-small) 0;
+}
+
+.actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--semantic-dimension-space-gap-small);
+}
+
+.error {
+  color: var(--semantic-color-text-negative);
+}
+
+@media (pointer: coarse) {
+  .picker button {
+    min-block-size: var(--semantic-dimension-space-gap-xx-large);
+  }
+}

@@ -1,0 +1,7 @@
+# Selection actions
+
+Select text inside a single Pi answer or user message in a writable session. **Reply** inserts an editable Markdown quote in the current draft and focuses the composer without sending. Select another passage to add another quote. **Copy** takes the visible text. **Copy as Markdown** reconstructs formatting from the selection, so syntax such as fence languages and heading levels can differ from the source.
+
+Try selecting a phrase containing inline code. Use the overlapping pages for plain text or the angle brackets for Markdown. Paste each copy into a text editor: only the Markdown version should include the backticks. Clipboard access requires a secure browser context and permission to write. Escape dismisses the toolbar.
+
+Both bundles include this plugin. Disable **Selection actions** in Plugins to turn it off. Roam exposes the composer through a plugin slot, but selection uses the stock transcript's DOM markers. Replacement transcripts may not expose them.

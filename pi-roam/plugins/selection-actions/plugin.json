@@ -1,0 +1,7 @@
+{
+  "name": "mtgr.selection-actions",
+  "version": "0.1.0",
+  "title": "Selection actions",
+  "description": "Reply to selected message text or copy it as plain text or Markdown.",
+  "requires": ["pi.transcript"]
+}

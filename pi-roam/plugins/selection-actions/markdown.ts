@@ -1,0 +1,45 @@
+// Keep the enclosing formatting even when both endpoints are in the same text node.
+export function selectedMarkdown(message: Element, range: Range): string {
+  function read(node: Node): string {
+    if (!range.intersectsNode(node)) return "";
+    if (node.nodeType === node.TEXT_NODE) {
+      return (node.textContent ?? "").slice(
+        node === range.startContainer ? range.startOffset : 0,
+        node === range.endContainer ? range.endOffset : undefined,
+      );
+    }
+    const el = node as Element;
+    if (node.nodeType !== node.ELEMENT_NODE || el.matches('button,time,svg,[aria-hidden="true"],[inert]')) return "";
+    if (el.tagName === "BR") return "\n";
+    const text = Array.from(el.childNodes, read).join("");
+    if (!text.trim()) return text;
+    switch (el.tagName) {
+      case "STRONG": case "B": return `**${text}**`;
+      case "EM": case "I": return `*${text}*`;
+      case "DEL": case "S": return `~~${text}~~`;
+      case "A": return el.hasAttribute("href") ? `[${text}](${el.getAttribute("href")})` : text;
+      case "PRE": case "CODE": {
+        if (el.tagName === "CODE" && el.closest("pre")) return text;
+        const block = el.tagName === "PRE";
+        let fence = block ? "```" : "`";
+        while (text.includes(fence)) fence += "`";
+        const pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
+        return block ? `${fence}\n${text.replace(/\n$/, "")}\n${fence}\n\n` : `${fence}${pad}${text}${pad}${fence}`;
+      }
+      case "H1": case "H2": case "H3": case "H4": case "H5": case "H6":
+        return `${"#".repeat(Number(el.tagName[1]))} ${text}\n\n`;
+      case "P": return `${text}\n\n`;
+      case "BLOCKQUOTE": return `${text.trim().replace(/^/gm, "> ")}\n\n`;
+      case "LI": {
+        const list = el.parentElement;
+        const mark = list?.tagName === "OL" ? `${Number(list.getAttribute("start") ?? 1) + Array.from(list.children).indexOf(el)}.` : "-";
+        return `${mark} ${text.trim().replaceAll("\n", "\n  ")}\n`;
+      }
+      case "UL": case "OL": return `${el.parentElement?.tagName === "LI" ? "\n" : ""}${text}\n`;
+      case "TD": case "TH": return `${text} | `;
+      case "TR": return `| ${text.trim()}\n${el.querySelector("th") ? `|${" --- |".repeat(el.children.length)}\n` : ""}`;
+      default: return text;
+    }
+  }
+  return read(message).trim();
+}

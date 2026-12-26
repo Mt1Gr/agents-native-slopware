@@ -1,3 +1,3 @@
 {
-  "plugins": ["skill-picker", "hover-archive", "double-at", "session-nav"]
+  "plugins": ["skill-picker", "hover-archive", "double-at", "session-nav", "selection-actions"]
 }

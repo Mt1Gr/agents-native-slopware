@@ -30,16 +30,34 @@ function taskName(prompt: string) {
 export function service(dir: string) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, "inventory.json");
+  const modes = join(dir, "projects.json");
+  function mode(project: WorkspaceId, value?: string) {
+    const projects = read<Record<string, string>>(modes, {});
+    if (value !== undefined) {
+      if (value === "auto") delete projects[project];
+      else if (value === "enabled" || value === "disabled") projects[project] = value;
+      else throw Error("Invalid Worktrees mode");
+      writeFileSync(`${modes}.new`, JSON.stringify(projects), { mode: 0o600 });
+      renameSync(`${modes}.new`, modes);
+    }
+    return projects[project] ?? "auto";
+  }
   const entries = read<Entry[]>(file, []);
   for (const entry of entries) if (entry.setup === "running") entry.setup = "interrupted";
   function save() {
     writeFileSync(`${file}.new`, JSON.stringify(entries), { mode: 0o600 });
     renameSync(`${file}.new`, file);
   }
-  function settings(owner: string) {
-    const prefs = read<Record<string, { days?: number; setup?: boolean }>>(join(dir, "settings.json"), {});
+  function settings(owner: string, change?: { days: number } | { setup: boolean }) {
+    const path = join(dir, "settings.json");
+    const prefs = read<Record<string, { days?: number; setup?: boolean }>>(path, {});
+    if (change) prefs[owner] = { ...prefs[owner], ...change };
     const { days = 30, setup = true } = prefs[owner] ?? prefs.default ?? {};
     if (!Number.isInteger(days) || days < 1 || days > 30 || typeof setup !== "boolean") throw Error("Invalid Worktrees settings");
+    if (change) {
+      writeFileSync(`${path}.new`, JSON.stringify(prefs), { mode: 0o600 });
+      renameSync(`${path}.new`, path);
+    }
     return { days, setup };
   }
   function start(entry: Entry, run: Run) {
@@ -66,13 +84,23 @@ export function service(dir: string) {
     const { action, cwd, task, paths, name } = input;
     const { machine, caller } = scope;
     const worker = caller.kind === "agent";
-    if (worker && (caller.session !== task || !["bind", "list", "inspect", "add", "retry"].includes(action))) throw Error("Invalid session operation");
-    if (!worker && !["prepare", "local", "rows", "select", "rename", "remove"].includes(action)) throw Error("Invalid worktree operation");
+    if (worker && (caller.session !== task || !["probe", "bind", "list", "inspect", "add", "retry"].includes(action))) throw Error("Invalid session operation");
+    if (!worker && !["probe", "prepare", "local", "rows", "select", "rename", "remove"].includes(action)) throw Error("Invalid worktree operation");
     if (!posix.isAbsolute(cwd)) throw Error("Choose an absolute folder");
     const onMachine = (e: Entry) => e.machine === machine;
     const mine = () => entries.filter(e => onMachine(e) && e.tasks.includes(task));
     const find = (root: string) => entries.find(e => onMachine(e) && e.root === root && !e.expired);
     let primary = entries.find(e => onMachine(e) && posix.join(e.root, e.repo.prefix) === cwd && (!e.expired || e.tasks.includes(task)));
+    if (action === "probe") {
+      if (worker && primary?.managed) return { kind: "git" };
+      try {
+        const inside = await run(cwd, ["sh", "-c", "if command -v git >/dev/null; then git rev-parse --is-inside-work-tree; fi"]);
+        return { kind: inside.trim() === "true" ? "git" : "plain" };
+      } catch (error) {
+        if (/fatal: not a git repository \(or any (?:of the )?parent/i.test(String(error))) return { kind: "plain" };
+        throw error;
+      }
+    }
     const owner = caller.kind === "person" ? caller.person : primary?.owner ?? "default";
     const errors: string[] = [];
     async function provision(repo: Repo, previous?: Entry) {
@@ -246,5 +274,5 @@ export function service(dir: string) {
       }).catch(() => { /* Offline, revoked or changed checkouts must survive. */ });
     }
   }
-  return { request, sweep };
+  return { request, sweep, mode, settings };
 }

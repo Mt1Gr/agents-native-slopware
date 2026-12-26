@@ -2,9 +2,19 @@
 
 Start a Git session in its own linked worktree on the selected machine. Choose Current folder to use the original checkout instead.
 
-**Use trusted repositories.** Opening a Git project starts a checkout immediately, even before sending a message. By default the first `t3.json` script marked `runOnWorktreeCreate` runs without approval, otherwise an executable `.agents/setup` runs. Setup runs alongside the agent. No dependencies, secrets or ignored files are copied from the original checkout.
+**Use trusted repositories.** By default, opening a Git project starts a checkout immediately, even before sending a message. The first `t3.json` script marked `runOnWorktreeCreate` runs without approval, otherwise an executable `.agents/setup` runs. Setup runs alongside the agent. No dependencies, secrets or ignored files are copied from the original checkout.
 
 **After 30 days without code changes, cleanup removes the managed worktree and local branch, including uncommitted, ignored and unpushed work.** This includes drafts, archived sessions and open sessions. Messages do not extend the deadline. Each checkout ages independently. A scan at startup and daily compares HEAD and non-ignored changes. Edits reverted between scans may go undetected. Remote backups survive. Resuming after expiry can restore the checkout from trunk, not lost edits.
+
+## Choose a project default
+
+In **Project Settings → Share → Worktrees**, a Roam owner can change the mode for everyone in that project. Other projects using the same folder keep their own mode. The **Project worktree mode** command on the project's start screen changes the same setting.
+
+- Auto (default) offers worktrees only inside Git working trees, including subdirectories.
+- Enabled asks for a Git folder if the selected folder isn't one. It never initializes a repository.
+- Disabled uses the selected folder directly, even for a Git-backed notes or writing project.
+
+New sessions in plain folders or disabled projects get no Worktrees picker, setup, naming request, agent tools or instructions. Changing modes doesn't move sessions or delete existing worktrees. Already managed checkouts keep their expiry policy.
 
 ## Start and manage a task
 
@@ -18,6 +28,8 @@ Ask the agent to add sibling repositories by name or other checkouts by absolute
 
 ## Settings and removal
 
-Worktrees live in `~/.pi-roam/worktrees/` on the selected machine. The Roam server stores its inventory in `~/.pi-roam/worktrees-state/`. In that directory, set `settings.json` to `{"default":{"days":30,"setup":false}}` to disable automatic setup. Replace `default` with a Roam person ID for an individual override. Use 1–30 whole days. Lowering the threshold applies to existing checkouts at the next scan.
+In **Global Settings → This Pi**, owners can turn **Worktree setup** on or off for new checkouts and set **Worktree cleanup** to 1–30 days. Lowering the threshold applies to existing checkouts at the next scan.
+
+Worktrees live in `~/.pi-roam/worktrees/` on the selected machine. The Roam server stores its inventory in `~/.pi-roam/worktrees-state/`. Global Settings edits the `default` entry in `settings.json` there. An individual entry keyed by Roam person ID, such as `{"days":30,"setup":false}`, takes precedence and survives edits to the defaults.
 
 Disable **Worktrees** in Plugins to restore stock startup and stop scheduled cleanup. Existing worktrees remain. The plugin uses the public `StartComposer` slot to gate session creation while retaining Roam’s transcript composer. Another plugin replacing the same slot may conflict.

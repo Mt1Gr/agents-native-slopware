@@ -5,7 +5,7 @@ import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { conversationKey, inputAuthor, saidParts } from "@earendil-works/pi-roam/v1/harness";
 import { chord, type ConversationId, GenerationTask, hook, type HookApi, section, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import {
-  answered, defineTool, SessionHarness, SessionSettings, thingHarness,
+  againAll, againWhen, answered, defineTool, SessionHarness, SessionSettings, thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Worktrees } from "./contract.ts";
 import { worktrees } from "./plugin.ts";
@@ -49,8 +49,37 @@ export default defineFacet(host => {
     let bound = false;
     let pending: ConversationId | undefined;
 
-    thingHarness(self, Machine, machines => {
-      if (!machines.some(machine => machine.granted.has("work"))) return {};
+    let checked: string | undefined;
+    let active = false;
+    thingHarness(self, Machine, (machines, { agent, here }) => {
+      const at = agent.location.value;
+      const key = JSON.stringify([here.info.value.parent, at]);
+      const watch = againAll(againWhen([agent.location], location => JSON.stringify(location)), againWhen([here.info], info => info.parent));
+      if (!at || !machines.some(machine => machine.thing === at.machine && machine.granted.has("work"))) return { again: watch };
+      if (key !== checked) {
+        let refresh: (() => void) | undefined;
+        return {
+          again(update: () => void) {
+            refresh = update;
+            const stop = watch(update);
+            return () => { refresh = undefined; stop(); };
+          },
+          async ready(context: Context) {
+            const enabled = await chord(async ctx => {
+              const remote = await ctx.get(Worktrees, { workspace: task, machine: at.machine });
+              const result = await remote.request({ action: "probe", cwd: at.folder, task, paths: [], name: "" }, ctx);
+              return JSON.parse(result.json).kind === "git";
+            }, context).catch(() => false);
+            if (!refresh) return;
+            checked = key;
+            active = enabled;
+            bound = false;
+            pending = undefined;
+            refresh();
+          },
+        };
+      }
+      if (!active) return { again: watch };
 
       async function request(id: ConversationId, context: Context, action: string, paths: string[] = [], name = ""): Promise<Inventory> {
         const location = await harness.value?.location(conversationKey(id), context);
@@ -67,6 +96,7 @@ export default defineFacet(host => {
 
       const common = { namespace, structuredOutputSchema: obj({ repositories: arr(map(unknown())), errors: arr(str()) }) };
       return {
+        again: watch,
         ownNamespace: namespace.name,
         hooks: [hook(GenerationTask, {
           async beforeRequest(_, api, context) {

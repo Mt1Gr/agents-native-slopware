@@ -26,12 +26,14 @@ function AccountTreeIcon() {
   );
 }
 
-const messages = worktrees.messages({ en: { open: "Worktrees" } });
+const messages = worktrees.messages({ en: { open: "Worktrees", mode: "Project worktree mode" } });
 const open: Command = { id: worktrees.id("open"), title: messages.message("open"), icon: AccountTreeIcon };
+export const projectMode: Command = { id: worktrees.id("mode"), title: messages.message("mode"), icon: AccountTreeIcon };
 
 export function registerPicker(self: FacetSelf) {
   self.contribute(Translations, messages.translations);
   command(self, open);
+  command(self, projectMode);
 }
 
 export function WorktreePicker(props: Props) {

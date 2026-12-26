@@ -3,21 +3,85 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, PI_WORKSPACE, Workspace } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { builtInPlugin, owner, TEST_MODEL_PROVIDER, testHarness, testServer, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { Worktrees } from "../contract.ts";
+import { Worktrees, WorktreeSettings } from "../contract.ts";
 
-test("the first prompt names the primary worktree and Code Mode adds a sibling to the shared inventory", async () => {
-  const plugin = join(import.meta.dirname, "..");
+const plugin = join(import.meta.dirname, "..");
+async function fixture(t) {
   const server = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER] }, context);
+  t.after(() => server.close(context));
+  const store = await thingsStore(server.host, context);
+  const rows = await store.placesIn(store.pi, context);
+  const things = await Promise.all(rows.map(row => store.thing(row.thing, context)));
+  const machine = things.find(row => row.kind === ThisDevice.name).thing;
+  return { server, store, machine };
+}
+
+test("project modes follow the project, not the checkout, and gate sessions on the server", async t => {
+  const { server, store, machine } = await fixture(t);
+  const cwd = join(server.home, "notes");
+  execFileSync("git", ["init", "-qb", "main", cwd]);
+  const person = await server.client(await owner(server, context), context);
+  const make = (workspace, kind, name, input) => person.root(async ctx =>
+    (await (await ctx.get(Workspace, { workspace })).makeWorkspace({ kind, name, input }, ctx)).workspace, context);
+  const writing = await make(store.pi, Project.name, "Writing", { machine, folder: cwd });
+  const code = await make(store.pi, Project.name, "Code", { machine, folder: cwd });
+  const request = (workspace, action, name = "", client = person) => client.root(async ctx => {
+    const remote = await ctx.get(Worktrees, { workspace, machine });
+    return JSON.parse((await remote.request({ action, cwd, name, paths: [], task: workspace }, ctx)).json);
+  }, context);
+  assert.equal((await request(writing, "probe")).mode, "auto");
+  await person.root(async ctx => {
+    const global = await ctx.get(WorktreeSettings, { workspace: PI_WORKSPACE });
+    const project = await ctx.get(WorktreeSettings, { workspace: writing });
+    await assert.rejects(global.setMode({ mode: "disabled" }, ctx), { code: "forbidden" });
+    await assert.rejects(project.setDays({ days: 1 }, ctx), { code: "forbidden" });
+    await global.setSetup({ setup: false }, ctx);
+    await global.setDays({ days: 12 }, ctx);
+    assert.deepEqual((await global.read({}, ctx)).defaults, { setup: false, days: 12 });
+    await project.setMode({ mode: "disabled" }, ctx);
+  }, context);
+  assert.equal((await request(writing, "prepare")).kind, "plain");
+  assert.equal((await request(code, "probe")).kind, "git");
+  const session = await make(writing, SessionWorkspace.name, "Outline", { model: null, location: { kind: "folder", location: { machine, folder: cwd } } });
+  const worker = await server.client({ kind: "worker", session }, context);
+  assert.equal((await request(session, "probe", "", worker)).kind, "plain");
+  await assert.rejects(request(session, "mode", "enabled", worker), { code: "forbidden" });
+  await assert.rejects(request(session, "add", "", worker), { code: "forbidden" });
+  await request(writing, "mode", "enabled");
+  await person.root(async ctx => {
+    const project = await ctx.get(WorktreeSettings, { workspace: writing });
+    assert.equal((await project.read({}, ctx)).mode, "enabled");
+  }, context);
+  assert.equal((await request(session, "probe", "", worker)).kind, "git");
+  await request(writing, "mode", "auto");
+  assert.equal((await request(writing, "probe")).mode, "auto");
+});
+
+test("a plain folder contributes neither Worktrees instructions nor Code Mode tools", async t => {
+  const { server, machine } = await fixture(t);
+  const worker = await testHarness(server, { plugins: [plugin, builtInPlugin("environments")], location: { machine, folder: server.home } }, context);
+  try {
+    const code = 'return "mtgr" in tools && "worktrees" in tools.mtgr';
+    worker.respond([fauxAssistantMessage(fauxToolCall("codemode", { code }), { stopReason: "toolUse" }), fauxAssistantMessage("ok")]);
+    await worker.ask("Outline a chapter", context);
+    assert.equal(worker.sections().has("worktrees"), false);
+    const [result] = worker.results();
+    assert.equal(result.isError, false, result.text);
+    assert.match(result.text, /\bfalse\b/);
+    assert.deepEqual(worker.errors, []);
+  } finally { await worker.close(context); }
+});
+
+test("the first prompt names the primary worktree and Code Mode adds a sibling to the shared inventory", async t => {
+  const { server, store, machine } = await fixture(t);
   let worker;
   try {
-    const store = await thingsStore(server.host, context);
-    const rows = await store.placesIn(store.pi, context);
-    const things = await Promise.all(rows.map(row => store.thing(row.thing, context)));
-    const machine = things.find(row => row.kind === ThisDevice.name).thing;
     const git = (...args) => execFileSync("git", args, { cwd: server.home });
     git("init", "-qb", "main", "api");
     writeFileSync(join(server.home, "api", "t3.json"), JSON.stringify({ scripts: [{ runOnWorktreeCreate: true, command: "echo ready > setup-result" }] }));
@@ -56,6 +120,5 @@ test("the first prompt names the primary worktree and Code Mode adds a sibling t
     assert.deepEqual(server.errors, []);
   } finally {
     await worker?.close(context);
-    await server.close(context);
   }
 });

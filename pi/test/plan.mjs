@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { runtimeFiles, select } from "./selection.mjs";
+import { lanesFor, select } from "./selection.mjs";
 
 const { GITHUB_EVENT_NAME, GITHUB_SHA, BEFORE, PR_BASE, PR_HEAD, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY } = process.env;
 let range;
@@ -12,8 +12,8 @@ const diff =
   range && spawnSync("git", ["diff", "--no-renames", "--name-only", "-z", range, "--"], { encoding: "utf8" });
 const paths = diff?.status === 0 ? diff.stdout.split("\0").filter(Boolean) : undefined;
 const { files, web, reason } = select(paths);
-const runtimes = ["node", "bun"].filter((runtime) => runtimeFiles(files, runtime).length);
-for (const [key, value] of Object.entries({ files, web, runtimes })) {
+const lanes = lanesFor(files);
+for (const [key, value] of Object.entries({ web, lanes })) {
   appendFileSync(GITHUB_OUTPUT, `${key}=${JSON.stringify(value)}\n`);
 }
 appendFileSync(
@@ -23,7 +23,7 @@ appendFileSync(
     reason,
     "",
     `- Web checks: ${web ? "yes" : "no"}`,
-    ...runtimes.map((runtime) => `- ${runtime}: ${runtimeFiles(files, runtime).join(", ")}`),
+    ...lanes.map((lane) => `- ${lane.name}: ${lane.files.join(", ")}`),
     "",
   ].join("\n"),
 );

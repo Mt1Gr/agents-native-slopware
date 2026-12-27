@@ -38,6 +38,23 @@ depends = ["//pi:fix", "//pi-roam:fix"]
 [tasks.test]
 depends = ["//pi:test", "//pi-roam:test"]
 
+[tasks."test:full"]
+description = "Run the full pre-push suite on Linux x64, including both Pi runtimes and Git installation"
+depends = ["test:node", "test:bun", "test:web", "test:intercom", "//pi-roam:test", "//:check"]
+run = "sh -n pi-roam/install.sh"
+
+[tasks."test:intercom"]
+run = "npm test --workspace pi-intercom"
+
+[tasks."test:node"]
+run = "PI_RUNTIME=node PI_TEST_FILES='' PI_TASK_LONG=fast PI_OFFLINE=1 bash pi/test/runtime.sh"
+
+[tasks."test:bun"]
+run = "PI_RUNTIME=bun PI_TEST_FILES='' PI_TASK_LONG=fast PI_OFFLINE=1 bash pi/test/runtime.sh"
+
+[tasks."test:web"]
+run = "node_modules/.bin/tsx --test pi/test/web/*.test.ts && npm run check:web"
+
 # Keep the original root shortcuts for existing checkouts and scripts.
 [tasks."setup:pi"]
 depends = ["//pi:setup"]

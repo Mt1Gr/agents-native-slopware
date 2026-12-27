@@ -29,8 +29,7 @@ jobs:
     timeout-minutes: 3
     outputs:
       web: ${{ steps.plan.outputs.web }}
-      runtimes: ${{ steps.plan.outputs.runtimes }}
-      files: ${{ steps.plan.outputs.files }}
+      lanes: ${{ steps.plan.outputs.lanes }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -79,8 +78,7 @@ jobs:
       - *npm-cache
       - *install
       - run: npm audit --audit-level=high
-      - run: node_modules/.bin/tsx --test pi/test/web/*.test.ts
-      - run: npm run check:web
+      - run: mise run test:web
 
   roam:
     runs-on: ubuntu-24.04
@@ -98,18 +96,18 @@ jobs:
       - run: mise run //pi-roam:test
 
   test:
-    name: ${{ matrix.runtime == 'bun' && 'Bun Pi' || 'Node Pi' }}
+    name: ${{ matrix.name }}
     needs: select
-    if: needs.select.outputs.runtimes != '[]'
+    if: needs.select.outputs.lanes != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        runtime: ${{ fromJSON(needs.select.outputs.runtimes) }}
+        include: ${{ fromJSON(needs.select.outputs.lanes) }}
     env:
       PI_RUNTIME: ${{ matrix.runtime }}
-      PI_TEST_FILES: ${{ needs.select.outputs.files }}
+      PI_TEST_FILES: ${{ toJSON(matrix.files) }}
       PI_TASK_LONG: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1' || 'fast' }}
     steps:
       - *checkout
@@ -122,31 +120,6 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y tmux
           fi
-      - name: Select Pi runtime
-        run: |
-          version=$(node -p 'require("./pi/package.json").devDependencies["@earendil-works/pi-coding-agent"]')
-          if [[ "$PI_RUNTIME" == bun ]]; then
-            curl -fsSL --retry 3 "https://github.com/earendil-works/pi/releases/download/v$version/pi-linux-x64.tar.gz" -o "$RUNNER_TEMP/pi.tar.gz"
-            echo "993e539ef8b49a0b90e6ea2bf343521af1f340917e4bbeef66c30b71711a0966  $RUNNER_TEMP/pi.tar.gz" | sha256sum -c -
-            tar xzf "$RUNNER_TEMP/pi.tar.gz" -C "$RUNNER_TEMP"
-            echo "$RUNNER_TEMP/pi" >> "$GITHUB_PATH"
-            echo "PI_TEST_EXECUTABLE=$RUNNER_TEMP/pi/pi" >> "$GITHUB_ENV"
-          else
-            echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
-            echo "PI_TEST_EXECUTABLE=$(node -p process.execPath)" >> "$GITHUB_ENV"
-          fi
-          echo "PI_TEST_VERSION=$version" >> "$GITHUB_ENV"
       # npm run would put the Node CLI ahead of the standalone binary on PATH.
       - name: Test installation and extensions in the selected CLI
-        run: |
-          file -L "$(command -v pi)"
-          if [[ "$PI_RUNTIME" == bun ]]; then
-            test "$(command -v pi)" -ef "$PI_TEST_EXECUTABLE"
-            # Ask the release's own JavaScriptCore without tracing the test suite.
-            version=$(BUN_JSC_dumpOptions=2 pi --version 2>"$RUNNER_TEMP/jsc-options")
-            grep -Ex '[[:space:]]*useJIT=true' "$RUNNER_TEMP/jsc-options"
-          else
-            version=$(pi --version)
-          fi
-          test "$version" = "$PI_TEST_VERSION"
-          node pi/test/ci.mjs
+        run: bash pi/test/runtime.sh

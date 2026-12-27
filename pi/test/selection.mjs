@@ -9,6 +9,12 @@ const first = [
   "subagents/panel",
   "schedule/service",
   "install",
+  "side/popup",
+  "subagents/status",
+  "thread-picker/integration",
+  "subagents/integration",
+  "schedule/background",
+  "intercom/delivery",
 ];
 const suites = [
   "install",
@@ -96,4 +102,18 @@ export function select(paths) {
 
 export function runtimeFiles(files, runtime) {
   return runtime === "bun" ? files.filter((file) => !nodeOnly.has(file)) : files;
+}
+
+export function lanesFor(files) {
+  return ["node", "bun"].flatMap((runtime) => {
+    const selected = runtimeFiles(files, runtime);
+    // Distribute the longest files first. Small selections fit on one runner.
+    const count = Math.min(4, Math.ceil(selected.length / 10));
+    const name = runtime === "bun" ? "Bun Pi" : "Node Pi";
+    return Array.from({ length: count }, (_, index) => ({
+      runtime,
+      name: count === 1 ? name : `${name} ${index + 1}/${count}`,
+      files: selected.filter((_, i) => i % count === index),
+    }));
+  });
 }

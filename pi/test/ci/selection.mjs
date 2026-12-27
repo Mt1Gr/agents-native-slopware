@@ -1,7 +1,22 @@
 import assert from "node:assert/strict";
 import { globSync } from "node:fs";
 import { test } from "node:test";
-import { runtimeFiles, select } from "../selection.mjs";
+import { lanesFor, runtimeFiles, select } from "../selection.mjs";
+
+test("CI distributes each applicable suite exactly once per runtime without empty jobs", () => {
+  const { files } = select();
+  const lanes = lanesFor(files);
+  for (const runtime of ["node", "bun"]) {
+    const jobs = lanes.filter((lane) => lane.runtime === runtime);
+    assert.ok(jobs.length > 1 && jobs.every((job) => job.files.length));
+    assert.deepEqual(jobs.flatMap((job) => job.files).sort(), runtimeFiles(files, runtime).toSorted());
+  }
+  assert.deepEqual(
+    lanesFor(["ci/selection"]).map((lane) => lane.runtime),
+    ["node"],
+  );
+  assert.deepEqual(lanesFor([]), []);
+});
 
 test("Side changes cover both pickers and installation without unrelated deadlines", () => {
   const { files, web } = select(["pi/extensions/side/reference.ts", "pi/test/side/popup.mjs", "pi/README.md"]);

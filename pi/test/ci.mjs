@@ -1,11 +1,13 @@
 import { appendFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { run } from "node:test";
 import { spec } from "node:test/reporters";
 import { runtimeFiles, select } from "./selection.mjs";
 
 const selected = process.env.PI_TEST_FILES ? JSON.parse(process.env.PI_TEST_FILES) : select().files;
 const files = runtimeFiles(selected, process.env.PI_RUNTIME).map((name) => `pi/test/${name}.mjs`);
-const tests = run({ files, concurrency: 5 });
+// Leave room for the other runtime and the concurrent tmux sessions within each file.
+const tests = run({ files, concurrency: availableParallelism() >= 16 ? 7 : 5 });
 
 const timings = [];
 tests.on("test:pass", ({ name, details, skip, todo }) => {

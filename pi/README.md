@@ -214,11 +214,11 @@ Run `node --test pi/test/intercom/*.mjs` for the Intercom terminal tests. The [E
 
 To compare against a local upstream checkout with its dependencies installed, set `PI_TEST_INTERCOM` to that checkout's absolute path and run `node --test pi/test/intercom/escape.mjs`. This selects its extension and CLI together. The tests use `pi` from `PATH`, private broker and tmux sessions, and a scripted local model. Set `PI_TASK_EVIDENCE` to an existing directory to keep JSON traces of CLI sends and model requests.
 
-The [Pi CI workflow](../.github/workflows/pi.yml) runs installation and terminal tests on Node Pi and Bun Pi. Bun Pi uses the matching standalone Linux x64 release and checks that its embedded JavaScriptCore has JIT enabled. Node Pi also runs the shared unit tests. When upgrading Pi, update the archive SHA-256 in the workflow.
+The [Pi CI workflow](../.github/workflows/pi.yml) and `mise run //:test:full` run installation and terminal tests on Node Pi and Bun Pi. Bun Pi uses the matching standalone Linux x64 release and checks that its embedded JavaScriptCore has JIT enabled. Node Pi also runs the shared unit tests. When upgrading Pi, update the archive SHA-256 in [the runtime script](test/runtime.sh).
 
 Markdown-only changes skip CI, including edits to `SKILL.md`. The `select` job compares the whole push or PR and lists the selected tests in the run summary. An extension change runs its own tests, affected integrations and the Git installation test on both runtimes. Web TypeScript test edits alone run only web checks (tests, type checking and dependency audit). Node-only tests skip Bun Pi.
 
-When adding an extension or cross-extension dependency, update [the selection rules](test/selection.mjs). Shared helpers, unknown inputs, missing Git history, nightly runs and manual runs select the full suite. To replay a selection locally, pass the JSON array of test names from the `files` output as `PI_TEST_FILES` to `node pi/test/ci.mjs`.
+When adding an extension or cross-extension dependency, update [the selection rules](test/selection.mjs). Shared helpers, unknown inputs, missing Git history, nightly runs and manual runs select the full suite. CI spreads large selections across up to four jobs per runtime. To replay one job locally, pass its `files` array from the `lanes` output as `PI_TEST_FILES` and set `PI_RUNTIME` when running `node pi/test/ci.mjs`.
 
 On pull requests and pushes to `main`, the Pi suite runs the three-minute stall scenario with a 3× clock. The 60-second wait and heartbeat checks still use real time. Nightly (02:17 UTC) and manual runs use real time throughout.
 

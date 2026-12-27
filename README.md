@@ -78,6 +78,8 @@ Both projects inherit the Node version in `.node-version`. `mise run setup` inst
 
 At the root, `mise run setup`, `lint`, `format`, `fix`, `check` and `test` run for both projects. Inside `pi/` or `pi-roam/`, the same commands run only for that project. From anywhere, use `mise run //:check` for both or the paths below for just one. `mise tasks --all` lists every task.
 
+For the full pre-push suite on Linux x64, run `mise run test:full` from the root after committing. It runs both projects’ checks, Roam, vendored Intercom, web tests and type checks alongside the Node and standalone Pi suites. The Git installation tests clone `HEAD`. This command downloads the standalone release and verifies its checksum. It does not filter tests by the diff.
+
 | Development target | Set up only this target | Check your work |
 | --- | --- | --- |
 | [Pi TUI and shared skills](pi/README.md#development) | `mise run //pi:setup` | `mise run //pi:check` and `mise run //pi:test` |

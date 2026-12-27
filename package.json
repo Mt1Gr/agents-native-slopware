@@ -34,7 +34,7 @@
     "format": "biome format --write .",
     "check": "biome check --diagnostic-level=warn --error-on-warnings .",
     "fix": "biome check --write --diagnostic-level=warn --error-on-warnings .",
-    "test": "npm test --workspaces --if-present",
+    "test": "node pi/test/workspaces.mjs",
     "test:install": "npm run test:install --workspace pi",
     "check:web": "npm run check:web --workspace pi",
     "test:live": "npm run test:live --workspace pi --"

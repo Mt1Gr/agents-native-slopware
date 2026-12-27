@@ -6,7 +6,7 @@ Opinionated additions to stock Pi Roam. Pick what helps your workflow and leave 
 
 Run this on the server host with the default Pi Roam 1.10+ server running, Git, curl, Node.js 22.19+, npm and `pi-roam` on PATH. Pi TUI is not required.
 
-On Pi Roam 1.11+, both bundles include [Worktrees](plugins/worktrees/README.md). By default, opening a Git project creates an isolated checkout and **runs repository setup without confirmation**. Other folders stay as they are. Choose the mode under **Project Settings → Share → Worktrees** or change setup and cleanup under **Global Settings → This Pi**. After 30 days without code changes, cleanup deletes managed checkouts and branches even with uncommitted or unpushed work.
+On Pi Roam 1.11+, both bundles include [Worktrees](plugins/worktrees/README.md). By default, sending the first message in a Git session creates an isolated checkout and **runs repository setup without confirmation**. Other folders stay as they are. Choose the mode under **Project Settings → Share → Worktrees** or change setup and cleanup under **Global Settings → This Pi**. After 30 days without code changes, cleanup deletes managed checkouts and branches even with uncommitted or unpushed work.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Mt1Gr/agents-native-slopware/main/pi-roam/install.sh | sh -s roam

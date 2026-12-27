@@ -41,6 +41,10 @@ for (const scenario of ["retry", "unborn", "local", "origin"]) {
     };
     await browser.wait(`!!document.querySelector('[aria-label="New worktree"]')`);
     await browser.type("[data-message]", "Practice Ruby");
+    await browser.wait(`!${status} || ${status}.innerText.includes('Retry')`);
+    assert.deepEqual(git("worktree", "list", "--porcelain").match(/^worktree .+$/gm), [`worktree ${cwd}`]);
+    assert.equal(await browser.evaluate(`!!${status}`), false);
+    await browser.enter();
     if (scenario === "retry" || scenario === "unborn") {
       await browser.wait(`${status}?.innerText.includes('Use current folder')`);
       assert.match(await browser.evaluate(`${status}.innerText`), /edits your files directly/);
@@ -59,18 +63,18 @@ for (const scenario of ["retry", "unborn", "local", "origin"]) {
       await clickAction("Retry");
     }
     if (scenario === "unborn") {
-      await browser.enter();
       await browser.wait(`document.body.innerText.includes('Message not sent')`);
       assert.equal(await browser.text("[data-message]"), "Practice Ruby");
       await clickAction("Use current folder");
     } else if (scenario !== "origin") {
       await clickAction("Use local base");
     }
-    await browser.wait(`!${status} || ${status}.innerText.includes('Retry')`);
-    assert.equal(await browser.evaluate(`!!${status}`), false);
-    if (scenario === "unborn") assert.ok(await browser.evaluate(`!!document.querySelector('[aria-label^="Current folder:"]')`));
-    await browser.click("[data-message]");
-    await browser.enter();
+    if (scenario !== "origin") {
+      await browser.wait(`!${status}`);
+      if (scenario === "unborn") assert.ok(await browser.evaluate(`!!document.querySelector('[aria-label^="Current folder:"]')`));
+      await browser.click("[data-message]");
+      await browser.enter();
+    }
     const active = `document.querySelector('a[data-coding-row][aria-current=page]')`;
     await browser.wait(`${active}?.textContent === 'Practice Ruby' && /ruby-(task|response)/.test(document.body.innerText)`);
     const session = await browser.evaluate(`${active}.dataset.codingRow`);

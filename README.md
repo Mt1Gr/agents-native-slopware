@@ -18,7 +18,7 @@ pi install git:github.com/Mt1Gr/agents-native-slopware
 
 ### Pi Roam
 
-Use Roam 1.11+ for [Worktrees](pi-roam/plugins/worktrees/README.md), included in both bundles. **By default, opening a Git project runs repository setup automatically.** You can disable Worktrees per project. Managed worktrees and local branches expire after 30 days without code changes, including uncommitted and unpushed work.
+Use Roam 1.11+ for [Worktrees](pi-roam/plugins/worktrees/README.md), included in both bundles. **By default, sending the first message in a Git project creates a worktree and runs repository setup automatically.** You can disable Worktrees per project. Managed worktrees and local branches expire after 30 days without code changes, including uncommitted and unpushed work.
 
 Both Roam bundles install [Skill Picker](pi-roam/plugins/skill-picker/README.md) (type `$`), [Hover Archive](pi-roam/plugins/hover-archive/README.md), [Double-at](pi-roam/plugins/double-at/README.md), [Focus message input](pi-roam/plugins/focus-input/README.md) (Ctrl+I), [Selection actions](pi-roam/plugins/selection-actions/README.md), [Session navigation](pi-roam/plugins/session-nav/README.md), [Drag sessions to projects](pi-roam/plugins/session-drag/README.md), the [sidebar updater](pi-roam/plugins/slopware-updater/README.md), [lplan](pi-roam/skills/lplan/SKILL.md), `pi-roam-config`, and all shared skills including [grilling](skills/grilling/SKILL.md). They add [Amp-style shortcuts and Ctrl+L to change models](pi-roam/config/README.md#shortcut-defaults) for everyone on that Pi. Personal overrides still win. Run either command on the server host with the default Pi Roam 1.10+ instance running, `pi-roam` installed, and `curl` available.
 

@@ -2,7 +2,7 @@
 
 Start a Git session in its own linked worktree on the selected machine. Choose Current folder to use the original checkout instead.
 
-**Use trusted repositories.** By default, opening a Git project starts a checkout immediately, even before sending a message. The first `t3.json` script marked `runOnWorktreeCreate` runs without approval, otherwise an executable `.agents/setup` runs. Setup runs alongside the agent. No dependencies, secrets or ignored files are copied from the original checkout.
+**Use trusted repositories.** Opening a project or drafting a message only checks whether the folder uses Git. With **New worktree** selected, sending the first message starts checkout creation. The first `t3.json` script marked `runOnWorktreeCreate` runs without approval, otherwise an executable `.agents/setup` runs. Setup runs alongside the agent. No dependencies, secrets or ignored files are copied from the original checkout.
 
 **After 30 days without code changes, cleanup removes the managed worktree and local branch, including uncommitted, ignored and unpushed work.** This includes drafts, archived sessions and open sessions. Messages do not extend the deadline. Each checkout ages independently. A scan at startup and daily compares HEAD and non-ignored changes. Edits reverted between scans may go undetected. Remote backups survive. Resuming after expiry can restore the checkout from trunk, not lost edits.
 
@@ -18,7 +18,7 @@ New sessions in plain folders or disabled projects get no Worktrees picker, setu
 
 ## Start and manage a task
 
-On a POSIX machine with Git and Bash, open a Git project in Coding. **New worktree** fetches the default branch of `origin`. If unavailable, explicitly choose the cached default, or the local default when no origin exists. The original branch, index and files stay in place.
+On a POSIX machine with Git and Bash, open a Git project in Coding. When you send, **New worktree** fetches the default branch of `origin`. If unavailable, your message stays in the composer. Choose the cached default, or the local default when no origin exists, then send again. The original branch, index and files stay in place.
 
 After `git init`, if there’s no `origin` and no local branch has a commit, choose **Use current folder** to start without a commit. The session will edit your original files directly. To keep isolation, leave **New worktree** selected and choose **Retry** once a base commit is available.
 

@@ -125,8 +125,12 @@ function Start({ place, onStarted }: StartComposerProps) {
     const result = await api.request({ action, cwd, paths, name, task: "" }, signal ? withAbortSignal(signal, BACKGROUND_CONTEXT) : BACKGROUND_CONTEXT);
     return JSON.parse(result.json) as Choice & { rows: Row[]; mode: Mode; canSet: boolean };
   }, [api, cwd]);
-  const select = useCallback((root: string) => {
+  const select = useCallback(async (root: string) => {
     loading.current?.abort();
+    if (root === "new") {
+      setSelection({ key, kind: "git" });
+      return;
+    }
     if (root === "current") {
       setSelection({ key, kind: "ready", folder: cwd, label: "Current folder" });
       return;
@@ -134,14 +138,16 @@ function Start({ place, onStarted }: StartComposerProps) {
     const controller = new AbortController();
     loading.current = controller;
     setSelection({ key, kind: "pending" });
-    const action = root === "new" ? "prepare" : root === "local" ? "local" : "select";
-    void request(action, [root], "", controller.signal).then(result => {
+    const action = root === "prepare" || root === "local" ? root : "select";
+    try {
+      const result = await request(action, [root], "", controller.signal);
       if (controller.signal.aborted) return;
       if (result.kind === "plain") setSelection({ key, kind: "failed", message: "Worktree unavailable. Check the selected folder." });
       else setSelection({ ...result, key });
-    }, error => {
+      if (result.kind === "ready") return result;
+    } catch (error) {
       if (!controller.signal.aborted) setSelection({ key, kind: "failed", message: String(error) });
-    });
+    }
   }, [key, request, cwd]);
   const detect = useCallback((mode?: Mode) => {
     loading.current?.abort();
@@ -155,13 +161,13 @@ function Start({ place, onStarted }: StartComposerProps) {
       const result = await request("probe", [], "", signal);
       if (signal.aborted) return;
       setPreference(result.canSet ? { key, mode: result.mode } : undefined);
-      if (result.kind === "git") select("new");
+      if (result.kind === "git") setSelection({ key, kind: "git" });
       else if (result.mode === "enabled") setSelection({ key, kind: "required", message: "Choose a Git folder or change the project worktree mode." });
       else setSelection({ key, kind: "plain" });
     })().catch(error => {
       if (!signal.aborted) setSelection({ key, kind: "required", message: String(error) });
     });
-  }, [key, request, select]);
+  }, [key, request]);
   useEffect(() => {
     if (api && cwd) detect();
     return () => loading.current?.abort();
@@ -170,7 +176,7 @@ function Start({ place, onStarted }: StartComposerProps) {
     if (mode !== preference.mode) detect(mode);
   }} /> }) : undefined);
   const folder = base && selected?.folder ? { ...base, folder: selected.folder as FolderPath } : base;
-  const ready = !base || (api && (selected?.kind === "ready" || selected?.kind === "plain"));
+  const ready = !base || (api && (selected?.kind === "git" || selected?.kind === "ready" || selected?.kind === "plain"));
   const refresh = async () => setRows((await request("rows")).rows.filter(row => selected?.label || row.root !== selected?.root));
   const info = held.kind === "ready" ? held.held.data.info : undefined;
   const project = info && info.kind !== Pi.name;
@@ -208,7 +214,7 @@ function Start({ place, onStarted }: StartComposerProps) {
       header={base && !ready && (selected || remote.kind === "failed" || remote.kind === "unavailable") ? <output className={styles.status}>
         {selected?.message ?? (remote.kind === "failed" || remote.kind === "unavailable" ? "Machine unavailable" : "Preparing worktree…")}
         {selected?.kind === "pending" ? <Button hierarchy="tertiary" onClick={() => { loading.current?.abort(); setSelection({ key, kind: "failed", message: "Worktree creation canceled" }); }}>Cancel</Button> : api &&
-          <Button hierarchy="tertiary" onClick={() => selected && selected.kind !== "required" ? select("new") : detect()}>Retry</Button>}
+          <Button hierarchy="tertiary" onClick={() => selected && selected.kind !== "required" ? select("prepare") : detect()}>Retry</Button>}
         {selected?.kind === "offline" && <Button hierarchy="tertiary" onClick={() => select("local")}>Use local base</Button>}
         {selected?.kind === "unborn" && <Button hierarchy="tertiary" onClick={() => select("current")}>Use current folder</Button>}
       </output> : null}
@@ -219,14 +225,17 @@ function Start({ place, onStarted }: StartComposerProps) {
         if (!shown) { setLogin(true); throw Error("Choose a model first."); }
         sending.current = true;
         try {
-          if (selected?.root) {
+          const target = selected?.kind === "git" ? await select("prepare") : selected;
+          if (selected?.kind === "git" && !target?.folder) throw Error("Message not sent. No worktree was selected.");
+          if (target?.root) {
             const signal = loading.current?.signal;
-            const checked = await request("select", [selected.root], "", signal);
-            if (checked.folder !== folder?.folder || signal?.aborted) throw Error("Select the worktree again.");
+            const checked = await request("select", [target.root], "", signal);
+            if (checked.folder !== target.folder || signal?.aborted) throw Error("Select the worktree again.");
           }
+          const location = base && target?.folder ? { ...base, folder: target.folder as FolderPath } : base;
           const { workspace } = await held.held.can.make.makeWorkspace({ kind: SessionWorkspace.name, name: "New session", input: {
             model: shown, ...(defaults?.shared === false ? { shared: false } : {}), nameFromFirstMessage: true,
-            ...(folder ? { location: { kind: "folder", location: folder } } : picked ? { location: picked } : {}),
+            ...(location ? { location: { kind: "folder", location } } : picked ? { location: picked } : {}),
           } }, ctx);
           const session = sessionOf(workspace);
           handOver?.(session);

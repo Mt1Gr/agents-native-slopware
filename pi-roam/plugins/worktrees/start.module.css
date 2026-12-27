@@ -1,4 +1,7 @@
-.start, .part, .places, .status {
+.start,
+.part,
+.places,
+.status {
   display: flex;
   align-items: center;
   gap: var(--semantic-dimension-space-gap-xx-small);
@@ -10,14 +13,19 @@
   gap: var(--semantic-dimension-space-gap-small);
   padding-block: var(--semantic-dimension-space-padding-medium);
 }
-.places, .status {
+.places,
+.status {
   flex-wrap: wrap;
   justify-content: center;
   color: var(--semantic-color-text-secondary);
   font: var(--semantic-typography-ui-secondary);
 }
-.places { margin-block-start: var(--semantic-dimension-space-gap-large); }
-.part { white-space: nowrap; }
+.places {
+  margin-block-start: var(--semantic-dimension-space-gap-large);
+}
+.part {
+  white-space: nowrap;
+}
 .project {
   min-inline-size: 0;
   color: var(--semantic-color-text-primary);
@@ -25,5 +33,11 @@
   font-weight: var(--semantic-font-weight-ui-emphasis);
   padding-inline: var(--semantic-dimension-space-padding-xx-small);
 }
-.project > [aria-hidden="true"] { inline-size: 1.2em; block-size: 1.2em; }
-.field { inline-size: 100%; min-inline-size: 0; }
+.project > [aria-hidden="true"] {
+  inline-size: 1.2em;
+  block-size: 1.2em;
+}
+.field {
+  inline-size: 100%;
+  min-inline-size: 0;
+}

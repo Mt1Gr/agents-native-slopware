@@ -4,7 +4,14 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import { type ApplyRecord, type Context, contribute, defineFacet, type PluginMarks, switchedOff } from "@earendil-works/pi-roam/v1";
+import {
+  type ApplyRecord,
+  type Context,
+  contribute,
+  defineFacet,
+  type PluginMarks,
+  switchedOff,
+} from "@earendil-works/pi-roam/v1";
 import { admitOwner, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { checkout } from "./checkout.ts";
 import { Updates } from "./contract.ts";
@@ -104,7 +111,15 @@ export default defineFacet((host) => {
         },
         apply: async ({ target }, ctx) => {
           await service.apply(target, async (previous, retry) => {
-            await reconcile(root, previous, retry, runtime.value.plugins, () => marks.value, () => lastApply.value, ctx);
+            await reconcile(
+              root,
+              previous,
+              retry,
+              runtime.value.plugins,
+              () => marks.value,
+              () => lastApply.value,
+              ctx,
+            );
           });
           return {};
         },

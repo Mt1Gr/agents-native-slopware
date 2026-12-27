@@ -1,7 +1,14 @@
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { defineFacet, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { ArchiveIcon, createPortal, useAction, useMessageText, useRegistry, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import {
+  ArchiveIcon,
+  createPortal,
+  useAction,
+  useMessageText,
+  useRegistry,
+  useWorkspace,
+} from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections, type RailModel } from "@earendil-works/pi-roam/v1/web/coding";
 import { CommandMenu } from "@earendil-works/pi-roam/v1/web/kit";
 import { useEffect, useRef, useState } from "react";
@@ -24,7 +31,7 @@ function HoverArchive({ model }: { model: RailModel }) {
     const over = (event: PointerEvent) => {
       if (!desktop.matches || event.pointerType === "touch") return;
       const next = hoveredRow(rail, event.target);
-      setRow(old => old?.more === next?.more && old?.id === next?.id ? old : next);
+      setRow((old) => (old?.more === next?.more && old?.id === next?.id ? old : next));
     };
     const clear = () => setRow(undefined);
     rail.addEventListener("pointerover", over);
@@ -36,14 +43,19 @@ function HoverArchive({ model }: { model: RailModel }) {
       desktop.removeEventListener("change", clear);
     };
   }, []);
-  return <><span hidden ref={anchor} />{row && <SessionButton key={row.id} model={model} {...row} />}</>;
+  return (
+    <>
+      <span hidden ref={anchor} />
+      {row && <SessionButton key={row.id} model={model} {...row} />}
+    </>
+  );
 }
 
 const infoRead = ["info"] as const;
 function SessionButton({ id, more, model }: { id: WorkspaceId; more: HTMLButtonElement; model: RailModel }) {
   const hold = useWorkspace(id, infoRead);
   const info = hold.kind === "ready" ? hold.held.data.info : undefined;
-  const above = info?.kind === SessionWorkspace.name ? info.parent ?? undefined : undefined;
+  const above = info?.kind === SessionWorkspace.name ? (info.parent ?? undefined) : undefined;
   const own = model.source.useFacts(above ? id : undefined);
   const parent = model.source.useFacts(above);
   const sessions = model.source.useLevel(above, above ? [above] : []);
@@ -63,17 +75,28 @@ function SessionButton({ id, more, model }: { id: WorkspaceId; more: HTMLButtonE
   const label = text(item.title);
   return createPortal(
     <Tooltip.Root>
-      <Tooltip.Trigger render={
-        <IconButton density="compact" hierarchy="tertiary" aria-label={`${label}: ${info.name}`}
-          disabled={action.pending} onClick={async () => {
-            const result = await action.run(item.run);
-            if (result.kind === "failed") menu?.failed(label, result.error);
-          }} />
-      }>
+      <Tooltip.Trigger
+        render={
+          <IconButton
+            density="compact"
+            hierarchy="tertiary"
+            aria-label={`${label}: ${info.name}`}
+            disabled={action.pending}
+            onClick={async () => {
+              const result = await action.run(item.run);
+              if (result.kind === "failed") menu?.failed(label, result.error);
+            }}
+          />
+        }
+      >
         <ArchiveIcon />
       </Tooltip.Trigger>
       <Tooltip.Portal>
-        <Tooltip.Positioner side="top"><Tooltip.Popup>{label}</Tooltip.Popup></Tooltip.Positioner>
+        <Tooltip.Positioner side="top">
+          <Tooltip.Popup>{label}</Tooltip.Popup>
+        </Tooltip.Positioner>
       </Tooltip.Portal>
-    </Tooltip.Root>, slot);
+    </Tooltip.Root>,
+    slot,
+  );
 }

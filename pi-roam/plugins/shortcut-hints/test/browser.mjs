@@ -10,22 +10,26 @@ import { openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from "@earend
 
 import defaults from "../../../config/keybindings.json" with { type: "json" };
 import { reportFailure } from "../../../test/failure.mjs";
-const page = await openPage({
-  plugins: [fileURLToPath(new URL("../", import.meta.url)), TEST_MODEL_PROVIDER],
-  as: owner,
-  viewport: { width: 1120, height: 720, phone: false },
-}, ctx);
+const page = await openPage(
+  {
+    plugins: [fileURLToPath(new URL("../", import.meta.url)), TEST_MODEL_PROVIDER],
+    as: owner,
+    viewport: { width: 1120, height: 720, phone: false },
+  },
+  ctx,
+);
 const { browser: b, server } = page;
 const box = '[contenteditable="true"]';
 const visible = `!!document.querySelector('[data-shortcut-hint]')`;
-const key = (key, code, modifiers, type = "rawKeyDown") => b.call("Input.dispatchKeyEvent", { type, key, code, modifiers });
+const key = (key, code, modifiers, type = "rawKeyDown") =>
+  b.call("Input.dispatchKeyEvent", { type, key, code, modifiers });
 const hold = () => key("Control", "ControlLeft", 2);
 const release = () => key("Control", "ControlLeft", 0, "keyUp");
-const hint = id => `document.querySelector('[data-shortcut-hint="${id}"]')?.textContent`;
+const hint = (id) => `document.querySelector('[data-shortcut-hint="${id}"]')?.textContent`;
 const config = join(server.dataDir, "keybindings.json");
 try {
   writeFileSync(config, JSON.stringify(defaults));
-  const workspace = await server.host.root(async c => (await c.get(Things, {})).pi({}, c), ctx);
+  const workspace = await server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
   await testModelProvider(server, { workspace, by: page.as, script: ["Ready."] }, ctx);
   await page.open("/");
   await b.wait(`document.body.innerText.includes('Coding')`);
@@ -65,11 +69,15 @@ try {
   await key("Escape", "Escape", 0);
   await b.wait(`!document.querySelector('[role="dialog"]')`);
   await b.click(box);
-  writeFileSync(config, JSON.stringify({ ...defaults,
-    "pi.transcript.queue": { add: ["alt+[Enter]"], remove: ["alt+enter"] },
-    "pi.providers.change-model": { remove: ["ctrl+l"] },
-    "mtgr.shortcut-hints.choose-project": { add: ["ctrl+shift+j"] },
-  }));
+  writeFileSync(
+    config,
+    JSON.stringify({
+      ...defaults,
+      "pi.transcript.queue": { add: ["alt+[Enter]"], remove: ["alt+enter"] },
+      "pi.providers.change-model": { remove: ["ctrl+l"] },
+      "mtgr.shortcut-hints.choose-project": { add: ["ctrl+shift+j"] },
+    }),
+  );
   await hold();
   await b.wait(`${hint("mtgr.shortcut-hints.choose-project")} === 'Ctrl+Shift+J'`);
   assert.equal(await b.evaluate(`!!${hint("pi.coding.new-session")}`), false);

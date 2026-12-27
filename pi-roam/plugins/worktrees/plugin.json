@@ -3,5 +3,15 @@
   "version": "0.1.0",
   "title": "Worktrees",
   "description": "Start each Git task in an isolated worktree and add related repositories to the same session.",
-  "requires": ["pi.coding", "pi.sessions", "pi.providers", "pi.environments", "pi.transcript", "pi.commands", "pi.tools", "pi.harness", "pi.things"]
+  "requires": [
+    "pi.coding",
+    "pi.sessions",
+    "pi.providers",
+    "pi.environments",
+    "pi.transcript",
+    "pi.commands",
+    "pi.tools",
+    "pi.harness",
+    "pi.things"
+  ]
 }

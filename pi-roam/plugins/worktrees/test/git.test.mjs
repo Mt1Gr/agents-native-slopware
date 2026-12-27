@@ -205,7 +205,10 @@ test("cleanup preserves a branch advanced after removal or failed checkout", asy
   assert.equal(await git(root, "rev-parse", tree.branch), other);
   await git(root, "branch", "-D", tree.branch);
   writeFileSync(join(home, "blocked"), "occupied");
-  await assert.rejects(create(race, repo, join(home, "blocked"), tree.branch.slice("pi-roam-".length), true), /check out/);
+  await assert.rejects(
+    create(race, repo, join(home, "blocked"), tree.branch.slice("pi-roam-".length), true),
+    /check out/,
+  );
   assert.equal(await git(root, "rev-parse", tree.branch), other);
 });
 

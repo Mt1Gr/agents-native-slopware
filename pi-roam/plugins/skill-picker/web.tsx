@@ -29,12 +29,13 @@ type SkillReport = Found<JsonValue>;
 type TemplateReport = Parameters<TextSourceProps["report"]>[0];
 type Report = SkillReport | TemplateReport;
 type Item = Report["items"][number];
-const keyOf = (item: Item) => "insert" in item ? `/${item.label}` : item.label;
+const keyOf = (item: Item) => ("insert" in item ? `/${item.label}` : item.label);
 
 function useTemplates() {
   const part = useRegistry(ComposerParts)?.get("pi.prompt.templates")?.value;
   return part?.slot === "suggestions" && part.trigger.character === "/" && part.completes.kind === "text"
-    ? part.completes : undefined;
+    ? part.completes
+    : undefined;
 }
 
 function EmptySource({ report, query }: TextSourceProps) {
@@ -73,12 +74,26 @@ function Picker(props: TextSourceProps) {
   const [closed, setClosed] = useState(false);
   if (closed || !match || match.query !== props.query || !entry?.page.source) return null;
   return (
-    <Matches key={JSON.stringify([account, props.scope])} {...props} account={account}
-      match={match} entry={entry} close={() => setClosed(true)} />
+    <Matches
+      key={JSON.stringify([account, props.scope])}
+      {...props}
+      account={account}
+      match={match}
+      entry={entry}
+      close={() => setClosed(true)}
+    />
   );
 }
 
-function Matches({ where, scope, query, account, match, entry, close }: TextSourceProps & {
+function Matches({
+  where,
+  scope,
+  query,
+  account,
+  match,
+  entry,
+  close,
+}: TextSourceProps & {
   account: string;
   match: ComposerSuggestionMatch;
   entry: MentionTypeEntry;
@@ -91,9 +106,8 @@ function Matches({ where, scope, query, account, match, entry, close }: TextSour
     void counts(account).then(setUsage);
   }, [account]);
   const templates = useTemplates();
-  const Template = match.range.start === 0 && templates
-    ? redirected.get(templates)?.source ?? templates.source
-    : undefined;
+  const Template =
+    match.range.start === 0 && templates ? (redirected.get(templates)?.source ?? templates.source) : undefined;
   const skills = useMatches(query, usage, false);
   const prompts = useMatches(query, usage, true);
   const list = useId();
@@ -107,10 +121,13 @@ function Matches({ where, scope, query, account, match, entry, close }: TextSour
   const title = t(Template ? "both" : "skills");
   const templatesHere = Template ? prompts.items : [];
   const ranked = skills.items && templatesHere ? [...skills.items, ...templatesHere] : undefined;
-  ranked?.sort(query ? byRank : (a, b) =>
-    (usage.get(keyOf(b)) ?? 0) - (usage.get(keyOf(a)) ?? 0) || a.label.localeCompare(b.label));
+  ranked?.sort(
+    query
+      ? byRank
+      : (a, b) => (usage.get(keyOf(b)) ?? 0) - (usage.get(keyOf(a)) ?? 0) || a.label.localeCompare(b.label),
+  );
   // Map insertion order keeps the best match first, including for Enter.
-  const groups = ranked && Array.from(Map.groupBy(ranked, item => "insert" in item ? "templates" : "skills"));
+  const groups = ranked && Array.from(Map.groupBy(ranked, (item) => ("insert" in item ? "templates" : "skills")));
   const results = groups?.flatMap(([, items]) => items);
   let row = 0;
   const active = Math.max(
@@ -128,8 +145,7 @@ function Matches({ where, scope, query, account, match, entry, close }: TextSour
   }
   useLayoutEffect(() => {
     const editor =
-      anchor?.startContainer.parentElement?.closest<HTMLElement>("[contenteditable]") ??
-      document.activeElement;
+      anchor?.startContainer.parentElement?.closest<HTMLElement>("[contenteditable]") ?? document.activeElement;
     if (!(editor instanceof HTMLElement) || !editor.isContentEditable) return;
     const current = results?.[active];
     const option = `${list}-${active}`;
@@ -169,13 +185,14 @@ function Matches({ where, scope, query, account, match, entry, close }: TextSour
   return (
     <>
       <Source {...source} query={query} report={skills.report} />
-      {skills.checks.map(name => (
+      {skills.checks.map((name) => (
         <Source key={name} {...source} query={name} report={skills.receive} />
       ))}
       {Template && <Template where={where} scope={scope} query={query} report={prompts.report} />}
-      {Template && prompts.checks.map(name => (
-        <Template key={name} where={where} scope={scope} query={name} report={prompts.receive} />
-      ))}
+      {Template &&
+        prompts.checks.map((name) => (
+          <Template key={name} where={where} scope={scope} query={name} report={prompts.receive} />
+        ))}
       <Popover.Root open modal={false}>
         <Popover.Portal>
           <Popover.Positioner
@@ -197,7 +214,7 @@ function Matches({ where, scope, query, account, match, entry, close }: TextSour
                 {groups?.map(([kind, items]) => (
                   <fieldset key={kind}>
                     <legend className={styles.heading}>{t(kind)}</legend>
-                    {items.map(item => {
+                    {items.map((item) => {
                       const index = row++;
                       return (
                         <button
@@ -248,10 +265,12 @@ function useMatches(query: string, usage: Map<string, number>, templates: boolea
   // Roam caps each source at 20. Recheck favorites against this folder before showing them.
   const checks = useMemo(() => {
     if (query || !found?.done || found.query !== query || found.items.length < 20) return [];
-    return [...usage.keys()].filter(key => key.startsWith("/") === templates)
+    return [...usage.keys()]
+      .filter((key) => key.startsWith("/") === templates)
       .sort((a, b) => usage.get(b)! - usage.get(a)!)
-      .map(key => templates ? key.slice(1) : key)
-      .filter(name => !checked.has(name) && !found.items.some(item => item.label === name)).slice(0, 8);
+      .map((key) => (templates ? key.slice(1) : key))
+      .filter((name) => !checked.has(name) && !found.items.some((item) => item.label === name))
+      .slice(0, 8);
   }, [found, query, checked, usage, templates]);
   // Each lookup scans the catalog. Yield between batches, including when every name was a miss.
   const batch = useMemo(() => {
@@ -259,9 +278,12 @@ function useMatches(query: string, usage: Map<string, number>, templates: boolea
     let frame = 0;
     function receive(answer: Report) {
       if (!answer.done) return;
-      answers.set(answer.query, answer.items.find(item => item.label === answer.query));
+      answers.set(
+        answer.query,
+        answer.items.find((item) => item.label === answer.query),
+      );
       if (answers.size === checks.length && !frame)
-        frame = requestAnimationFrame(() => setChecked(previous => new Map([...previous, ...answers])));
+        frame = requestAnimationFrame(() => setChecked((previous) => new Map([...previous, ...answers])));
     }
     return { receive, cancel: () => cancelAnimationFrame(frame) };
   }, [checks]);

@@ -40,7 +40,8 @@ const options = {
 const globalWorkspace = (server) => server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
 
 async function checkNonOwner(target) {
-  const as = async (server) => person(server, { name: "Admin", in: [await globalWorkspace(server)], role: "admin" }, ctx);
+  const as = async (server) =>
+    person(server, { name: "Admin", in: [await globalWorkspace(server)], role: "admin" }, ctx);
   const page = await openPage({ ...options, as }, ctx);
   const { browser: b, server } = page;
   try {
@@ -60,7 +61,10 @@ async function checkNonOwner(target) {
       await b.click("[data-coding-pi-settings]");
       await b.wait(`!!document.querySelector('[data-things-workspace-settings]')`);
       assert.equal(await b.evaluate(`!!document.querySelector('[data-coding-rail-foot] [data-phase]')`), false);
-      await assert.rejects(admin.root(async (a) => (await a.get(Updates, {})).apply({ target }, a), ctx), /owner's only/i);
+      await assert.rejects(
+        admin.root(async (a) => (await a.get(Updates, {})).apply({ target }, a), ctx),
+        /owner's only/i,
+      );
       assert.deepEqual(updates.status.value, { phase: "available", target });
     }, ctx);
     assert.equal(git("rev-parse", "HEAD"), base);
@@ -132,7 +136,11 @@ try {
     const check = '[aria-label="Check for updates"]';
     await b.wait(`!!document.querySelector('${check}')`);
     const box = await b.box(check);
-    await b.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    await b.call("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x: box.x + box.width / 2,
+      y: box.y + box.height / 2,
+    });
     await b.wait(`document.body.innerText.includes('Check for updates')`);
     assert.equal(await b.evaluate(`document.querySelector('${check}').title`), "");
     git("update-ref", "refs/remotes/origin/main", target);
@@ -156,7 +164,10 @@ try {
     await b.wait(`document.querySelector('[data-personal-yolo-switch]')?.getAttribute('aria-checked') === 'false'`);
     await b.click("[data-coding-pi-settings]");
     // The checkout advanced outside Roam. The next sidebar update changes no plugin files.
-    appendFileSync(join(cwd, "pi-roam/plugins/hover-archive/web.tsx"), '\ndocument.documentElement.dataset.archiveLoaded = "yes";\n');
+    appendFileSync(
+      join(cwd, "pi-roam/plugins/hover-archive/web.tsx"),
+      '\ndocument.documentElement.dataset.archiveLoaded = "yes";\n',
+    );
     git("commit", "-qam", "pending Archive edit");
     git("commit", "--allow-empty", "-qm", "next update");
     git("update-ref", "refs/remotes/origin/main", "HEAD");

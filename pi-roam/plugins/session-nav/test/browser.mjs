@@ -10,11 +10,18 @@ import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { ReadAt, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { ids, openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 
-const page = await openPage({
-  plugins: [fileURLToPath(new URL("../", import.meta.url)), fileURLToPath(new URL("../../review-first/", import.meta.url)), TEST_MODEL_PROVIDER],
-  as: owner,
-  viewport: { width: 1280, height: 840, phone: false },
-}, ctx);
+const page = await openPage(
+  {
+    plugins: [
+      fileURLToPath(new URL("../", import.meta.url)),
+      fileURLToPath(new URL("../../review-first/", import.meta.url)),
+      TEST_MODEL_PROVIDER,
+    ],
+    as: owner,
+    viewport: { width: 1280, height: 840, phone: false },
+  },
+  ctx,
+);
 const { browser: b, server } = page;
 const box = '[contenteditable="true"]';
 const active = `document.querySelector('a[data-coding-row][aria-current="page"]')?.textContent`;
@@ -28,14 +35,27 @@ async function pick(label) {
   await b.wait(`!!${item}`);
   await b.evaluate(`${item}.click()`);
 }
-const selected = (title) => `[...document.querySelectorAll('[role=tab][aria-selected=true]')].some(e=>e.textContent==='${title}')`;
+const selected = (title) =>
+  `[...document.querySelectorAll('[role=tab][aria-selected=true]')].some(e=>e.textContent==='${title}')`;
 try {
   copyFileSync(new URL("../../../config/keybindings.json", import.meta.url), join(server.dataDir, "keybindings.json"));
   const workspace = await server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
   await testModelProvider(server, { workspace, by: page.as, script: ["ok"] }, ctx);
-  await server.host.root(async c => makeWorkspace(await c.get(Things, {}), Project, {
-    workspace, name: "Website", input: { folder: ids.folder(server.dataDir) }, by: { kind: "person", person: page.as.person },
-  }, c), ctx);
+  await server.host.root(
+    async (c) =>
+      makeWorkspace(
+        await c.get(Things, {}),
+        Project,
+        {
+          workspace,
+          name: "Website",
+          input: { folder: ids.folder(server.dataDir) },
+          by: { kind: "person", person: page.as.person },
+        },
+        c,
+      ),
+    ctx,
+  );
   await page.open("/");
   await b.wait(`document.body.innerText.includes('Coding')`);
   await b.click("button:not([aria-label])");
@@ -52,10 +72,21 @@ try {
   }
   async function followUp(session) {
     const { person, name } = page.as;
-    await server.host.root(async c => (await c.get(SessionControl, { session })).send({
-      text: "follow up", requestId: `follow-up-${session}`, author: { kind: "person", person, name },
-    }, c), ctx);
-    await b.wait(`document.querySelector('a[data-coding-row="${session}"]').closest('li').querySelector('[data-session-mark="unread"]')`);
+    await server.host.root(
+      async (c) =>
+        (await c.get(SessionControl, { session })).send(
+          {
+            text: "follow up",
+            requestId: `follow-up-${session}`,
+            author: { kind: "person", person, name },
+          },
+          c,
+        ),
+      ctx,
+    );
+    await b.wait(
+      `document.querySelector('a[data-coding-row="${session}"]').closest('li').querySelector('[data-session-mark="unread"]')`,
+    );
   }
   const sessions = {};
   for (const name of ["saved", "first", "second", "third", "fourth"]) {
@@ -68,17 +99,26 @@ try {
     }
     if (name === "first" || name === "second") {
       // The transcript must report the first answer seen before we leave it.
-      await server.host.root(async c => {
-        const root = await c.get(Workspace, { workspace });
-        await until(root.children, list => list.rows.some(row => row.workspace === session && row.presence.marks?.[ReadAt.name]), c);
-      }, ctx, { principal: page.as });
+      await server.host.root(
+        async (c) => {
+          const root = await c.get(Workspace, { workspace });
+          await until(
+            root.children,
+            (list) => list.rows.some((row) => row.workspace === session && row.presence.marks?.[ReadAt.name]),
+            c,
+          );
+        },
+        ctx,
+        { principal: page.as },
+      );
     }
     if (name === "second") {
       // Give first an unseen answer, then create a newer idle session so activity order differs.
       await followUp(sessions.first);
     }
   }
-  const order = () => b.evaluate(`[...document.querySelectorAll('a[data-coding-row], [data-coding-archive-fold]')]
+  const order = () =>
+    b.evaluate(`[...document.querySelectorAll('a[data-coding-row], [data-coding-archive-fold]')]
     .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map(e => e.textContent)`);
   assert.deepEqual(await order(), ["saved", "first", "fourth", "third", "second", "Website", "Archive"]);
   if (await b.evaluate(`CSS.supports('reading-flow: flex-visual')`)) {
@@ -91,7 +131,11 @@ try {
   await b.click('[data-coding-action="pi.coding.archive"]');
   await b.wait(`!document.querySelector('[aria-label="Actions for third"]')`);
   assert.equal(await b.evaluate("document.activeElement.textContent"), "second");
-  for (const [key, code, name] of [["ArrowDown", 40, "second"], ["ArrowUp", 38, "fourth"], ["ArrowUp", 38, "first"]]) {
+  for (const [key, code, name] of [
+    ["ArrowDown", 40, "second"],
+    ["ArrowUp", 38, "fourth"],
+    ["ArrowUp", 38, "first"],
+  ]) {
     await b.click(box);
     await press(key, code);
     await b.wait(`${active} === '${name}' && !!document.querySelector('${box}')`);
@@ -110,7 +154,7 @@ try {
   await b.evaluate(`window.focusedRows = []; document.addEventListener('focusin', e => {
     if (e.target.matches('a[data-coding-row]')) window.focusedRows.push(e.target.textContent);
   }, true)`);
-  await b.click('[data-coding-confirm] [data-things-confirm-go]');
+  await b.click("[data-coding-confirm] [data-things-confirm-go]");
   await b.wait(`!document.querySelector('[aria-label="Actions for first"]') && window.focusedRows.length`);
   assert.equal(await b.evaluate("window.focusedRows.at(-1)"), "fourth");
 

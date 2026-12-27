@@ -6,10 +6,16 @@ import { useEffect, useRef, useState } from "react";
 import { selectedMarkdown } from "./markdown.ts";
 import { actions } from "./plugin.ts";
 
-const messages = actions.messages({ en: {
-  label: "Selection actions", reply: "Reply", copy: "Copy", markdown: "Copy as Markdown",
-  copied: "Copied", failed: "Copy failed",
-} });
+const messages = actions.messages({
+  en: {
+    label: "Selection actions",
+    reply: "Reply",
+    copy: "Copy",
+    markdown: "Copy as Markdown",
+    copied: "Copied",
+    failed: "Copy failed",
+  },
+});
 
 type Pick = {
   anchor: { contextElement: Element; getBoundingClientRect(): DOMRect };
@@ -21,11 +27,15 @@ function currentPick(sessionId: string, conversation: string, slot: Element): Pi
   if (!selection || selection.rangeCount !== 1 || selection.isCollapsed) return;
   const range = selection.getRangeAt(0);
   const start = range.startContainer;
-  const message = (start instanceof Element ? start : start.parentElement)?.closest("[data-transcript-markdown],[data-transcript-user]");
+  const message = (start instanceof Element ? start : start.parentElement)?.closest(
+    "[data-transcript-markdown],[data-transcript-user]",
+  );
   if (!message || message.closest("[data-transcript]")?.getAttribute("data-transcript") !== conversation) return;
   const session = message.closest("[data-coding-session],[data-transcript-session],[data-tour-chat]");
-  const id = session?.getAttribute("data-coding-session") ?? session?.getAttribute("data-transcript-session")
-    ?? session?.getAttribute("data-tour-chat");
+  const id =
+    session?.getAttribute("data-coding-session") ??
+    session?.getAttribute("data-transcript-session") ??
+    session?.getAttribute("data-tour-chat");
   // The same conversation can be mounted in more than one pane.
   if (id !== sessionId || message.closest("[data-attach-drop]") !== slot.closest("[data-attach-drop]")) return;
 
@@ -44,7 +54,13 @@ function currentPick(sessionId: string, conversation: string, slot: Element): Pi
   const anchor = { contextElement, getBoundingClientRect: () => selected.getBoundingClientRect() };
   // Streaming can change words or links between the endpoints without a selectionchange.
   const read = () => {
-    if (!contextElement.isConnected || selection.rangeCount !== 1 || selection.getRangeAt(0) !== range || range.collapsed) return;
+    if (
+      !contextElement.isConnected ||
+      selection.rangeCount !== 1 ||
+      selection.getRangeAt(0) !== range ||
+      range.collapsed
+    )
+      return;
     const text = selection.toString();
     const markdown = selectedMarkdown(message, selected);
     if (text.trim() && markdown) return { text, markdown };
@@ -78,11 +94,15 @@ function SelectionActions({ where, focus }: ComposerButtonProps) {
     const controller = new AbortController();
     const options = { signal: controller.signal, capture: true };
     let drag: "pressed" | "selecting" | undefined;
-    document.addEventListener("pointerdown", event => {
-      if (bar.current?.contains(event.target as Node)) return;
-      drag = event.target instanceof Element && event.target.closest("[data-transcript]") ? "pressed" : undefined;
-      hide();
-    }, options);
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (bar.current?.contains(event.target as Node)) return;
+        drag = event.target instanceof Element && event.target.closest("[data-transcript]") ? "pressed" : undefined;
+        hide();
+      },
+      options,
+    );
     const finish = () => {
       if (drag === "selecting") show();
       drag = undefined;
@@ -90,10 +110,14 @@ function SelectionActions({ where, focus }: ComposerButtonProps) {
     document.addEventListener("pointerup", finish, options);
     document.addEventListener("pointercancel", finish, options);
     window.addEventListener("blur", finish, { signal: controller.signal });
-    document.addEventListener("selectionchange", () => {
-      if (drag) drag = "selecting";
-      else show();
-    }, options);
+    document.addEventListener(
+      "selectionchange",
+      () => {
+        if (drag) drag = "selecting";
+        else show();
+      },
+      options,
+    );
     return () => {
       controller.abort();
       hide();
@@ -101,7 +125,15 @@ function SelectionActions({ where, focus }: ComposerButtonProps) {
   }, [session, conversation, slot, onOpenChange]);
 
   // Roam reserves a row for any child in this slot, even a hidden one.
-  if (!slot) return <span hidden ref={node => { if (node) setSlot(node.parentElement); }} />;
+  if (!slot)
+    return (
+      <span
+        hidden
+        ref={(node) => {
+          if (node) setSlot(node.parentElement);
+        }}
+      />
+    );
   if (!popup.open || !pick) return null;
   const reply = () => {
     const value = pick.read();
@@ -114,32 +146,68 @@ function SelectionActions({ where, focus }: ComposerButtonProps) {
   return (
     <Popover.Root popup={popup} modal={false}>
       <Popover.Portal>
-        <Popover.Positioner anchor={pick.anchor} side="top" sideOffset={6} sticky
-          render={(props, { anchorHidden }) => anchorHidden ? <Dismiss onOpenChange={onOpenChange} /> : <div {...props} />}>
-          <Popover.Popup ref={bar} aria-label={t("label")} data-selection-actions=""
-            initialFocus={false} finalFocus={false} onMouseDown={event => event.preventDefault()}
+        <Popover.Positioner
+          anchor={pick.anchor}
+          side="top"
+          sideOffset={6}
+          sticky
+          render={(props, { anchorHidden }) =>
+            anchorHidden ? <Dismiss onOpenChange={onOpenChange} /> : <div {...props} />
+          }
+        >
+          <Popover.Popup
+            ref={bar}
+            aria-label={t("label")}
+            data-selection-actions=""
+            initialFocus={false}
+            finalFocus={false}
+            onMouseDown={(event) => event.preventDefault()}
             style={{
-              flexDirection: "row", alignItems: "center", userSelect: "none",
-              padding: "var(--semantic-dimension-space-padding-x-small)", gap: "var(--semantic-dimension-space-gap-xx-small)",
-            }}>
-            {(["reply", "copy", "markdown"] as const).map(action => (
+              flexDirection: "row",
+              alignItems: "center",
+              userSelect: "none",
+              padding: "var(--semantic-dimension-space-padding-x-small)",
+              gap: "var(--semantic-dimension-space-gap-xx-small)",
+            }}
+          >
+            {(["reply", "copy", "markdown"] as const).map((action) => (
               <Tooltip.Root key={action} disabled={narrow}>
-                <Tooltip.Trigger render={action === "reply" ? (
-                  <IconButton aria-label={t(action)} density="default" onClick={reply}><ReplyIcon /></IconButton>
-                ) : (
-                  <CopyButton aria-label={t(action)} title="" copiedLabel={t("copied")} errorLabel={t("failed")}
-                    density="default" icon={action === "markdown" ? <CodeIcon /> : undefined}
-                    value={() => {
-                      const value = pick.read();
-                      if (!value) throw new Error("Selection no longer available");
-                      return action === "markdown" ? value.markdown : value.text;
-                    }} />
-                )} />
+                <Tooltip.Trigger
+                  render={
+                    action === "reply" ? (
+                      <IconButton aria-label={t(action)} density="default" onClick={reply}>
+                        <ReplyIcon />
+                      </IconButton>
+                    ) : (
+                      <CopyButton
+                        aria-label={t(action)}
+                        title=""
+                        copiedLabel={t("copied")}
+                        errorLabel={t("failed")}
+                        density="default"
+                        icon={action === "markdown" ? <CodeIcon /> : undefined}
+                        value={() => {
+                          const value = pick.read();
+                          if (!value) throw new Error("Selection no longer available");
+                          return action === "markdown" ? value.markdown : value.text;
+                        }}
+                      />
+                    )
+                  }
+                />
                 <Tooltip.Portal>
-                  <Tooltip.Positioner side="top"><Tooltip.Popup>{t(action)}</Tooltip.Popup></Tooltip.Positioner>
+                  <Tooltip.Positioner side="top">
+                    <Tooltip.Popup>{t(action)}</Tooltip.Popup>
+                  </Tooltip.Positioner>
                 </Tooltip.Portal>
                 {action === "reply" && (
-                  <Separator orientation="vertical" style={{ height: "var(--semantic-dimension-size-icon)", marginInline: "var(--semantic-dimension-space-gap-x-small)" }} />
+                  <Separator
+                    orientation="vertical"
+                    style={{
+                      height: "var(--semantic-dimension-size-icon)",
+                      marginInline: "var(--semantic-dimension-space-gap-x-small)",
+                    }}
+                  />
                 )}
               </Tooltip.Root>
             ))}

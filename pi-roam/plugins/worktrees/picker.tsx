@@ -1,7 +1,15 @@
 import { Button, Heading, IconButton, Input, Search } from "@earendil-works/elanor-react";
 import { type FacetSelf, Translations } from "@earendil-works/pi-roam/v1";
 import {
-  CheckIcon, CloseIcon, type Command, command, FolderIcon, MoreHorizIcon, PickerShell, useCommand, useNarrowViewport,
+  CheckIcon,
+  CloseIcon,
+  type Command,
+  command,
+  FolderIcon,
+  MoreHorizIcon,
+  PickerShell,
+  useCommand,
+  useNarrowViewport,
 } from "@earendil-works/pi-roam/v1/web";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import styles from "./picker.module.css";
@@ -20,7 +28,15 @@ type Props = {
 // Roam's host icon exports don't include the account tree. Keep copy installs self-contained.
 function AccountTreeIcon() {
   return (
-    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
+    <svg
+      aria-hidden="true"
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+    >
       <path d="M2.75 3.75h4v5h-4zM13.25 3.75h4v5h-4zM13.25 11.75h4v5h-4zM6.75 6.25h6.5M10 6.25v8h3.25" />
     </svg>
   );
@@ -28,7 +44,11 @@ function AccountTreeIcon() {
 
 const messages = worktrees.messages({ en: { open: "Worktrees", mode: "Project worktree mode" } });
 const open: Command = { id: worktrees.id("open"), title: messages.message("open"), icon: AccountTreeIcon };
-export const projectMode: Command = { id: worktrees.id("mode"), title: messages.message("mode"), icon: AccountTreeIcon };
+export const projectMode: Command = {
+  id: worktrees.id("mode"),
+  title: messages.message("mode"),
+  icon: AccountTreeIcon,
+};
 
 export function registerPicker(self: FacetSelf) {
   self.contribute(Translations, messages.translations);
@@ -51,14 +71,23 @@ export function WorktreePicker(props: Props) {
   const current = props.label === "Current folder";
   const title = `Worktrees · ${props.cwd.split(/[\\/]/).filter(Boolean).at(-1) || props.cwd}`;
   return (
-    <PickerShell key={props.cwd} title={title} trigger={
-      <Button ref={trigger} className={styles.trigger} hierarchy="tertiary" density="compact"
-        aria-label={current ? `Current folder: ${props.cwd}` : props.label}
-        iconStart={current ? <FolderIcon /> : <AccountTreeIcon />}>
-        <span className={styles.name}>{current ? props.cwd : props.label}</span>
-      </Button>
-    }>
-      {close => <Choices {...props} title={title} close={close} />}
+    <PickerShell
+      key={props.cwd}
+      title={title}
+      trigger={
+        <Button
+          ref={trigger}
+          className={styles.trigger}
+          hierarchy="tertiary"
+          density="compact"
+          aria-label={current ? `Current folder: ${props.cwd}` : props.label}
+          iconStart={current ? <FolderIcon /> : <AccountTreeIcon />}
+        >
+          <span className={styles.name}>{current ? props.cwd : props.label}</span>
+        </Button>
+      }
+    >
+      {(close) => <Choices {...props} title={title} close={close} />}
     </PickerShell>
   );
 }
@@ -82,7 +111,16 @@ function navigate(event: KeyboardEvent<HTMLElement>) {
 
 type Step = { row: Row; page: "actions" | "share" | "rename" | "remove" };
 
-function Choices({ cwd, label, rows, refresh, select, manage, title, close }: Props & { title: string; close: () => void }) {
+function Choices({
+  cwd,
+  label,
+  rows,
+  refresh,
+  select,
+  manage,
+  title,
+  close,
+}: Props & { title: string; close: () => void }) {
   const narrow = useNarrowViewport();
   const [query, setQuery] = useState("");
   const [step, setStep] = useState<Step>();
@@ -94,7 +132,10 @@ function Choices({ cwd, label, rows, refresh, select, manage, title, close }: Pr
   const cancel = useRef<HTMLButtonElement>(null);
   const firstRefresh = useRef(refresh);
   useEffect(() => {
-    void firstRefresh.current().catch(reason => setError(String(reason))).finally(() => setPending(false));
+    void firstRefresh
+      .current()
+      .catch((reason) => setError(String(reason)))
+      .finally(() => setPending(false));
   }, []);
   useEffect(() => {
     if (step?.page === "rename") rename.current?.select();
@@ -103,7 +144,7 @@ function Choices({ cwd, label, rows, refresh, select, manage, title, close }: Pr
   }, [step, narrow]);
 
   const filter = query.trim().toLowerCase();
-  const found = rows.filter(row => (row.branch || row.root).toLowerCase().includes(filter));
+  const found = rows.filter((row) => (row.branch || row.root).toLowerCase().includes(filter));
   function pick(root: string) {
     select(root);
     close();
@@ -130,77 +171,181 @@ function Choices({ cwd, label, rows, refresh, select, manage, title, close }: Pr
   const page = step?.page;
   return (
     <div className={styles.picker} data-worktree-picker="">
-      {!narrow && <div className={styles.row}>
-        <Heading level={2}>{title}</Heading>
-        <IconButton aria-label="Close" onClick={close}><CloseIcon /></IconButton>
-      </div>}
-      {error && <div role="alert" className={styles.error}>{error}</div>}
-      {!step ? <>
-        <Search ref={search} aria-label="Search worktrees" placeholder="Search worktrees…" value={query}
-          onChange={event => setQuery(event.target.value)} onKeyDown={event => {
-            navigate(event);
-            if (event.key === "Enter" && !event.nativeEvent.isComposing && filter && !pending && !error && found.length) {
-              event.preventDefault();
-              choose(found[0]);
-            }
-          }} />
-        {!filter && ["New worktree", "Current folder"].map((text, index) => (
-          <div className={styles.row} key={text}>
-            <Button data-choice="" hierarchy="tertiary" density="compact" onKeyDown={navigate}
-              iconStart={index ? <FolderIcon /> : <AccountTreeIcon />}
-              onClick={() => pick(index ? "current" : "new")}>{text}</Button>
-            {index === 1 && <span className={styles.path} title={cwd}><bdi dir="ltr">{cwd}</bdi></span>}
-            {label === text && <CheckIcon />}
-          </div>
-        ))}
-        <div className={styles.divider}>Existing worktrees</div>
-        {pending ? <output>Loading…</output> : !error && (found.length ? found.map(row => (
-          <div key={row.root} className={styles.row}>
-            <Button data-choice="" hierarchy="tertiary" density="compact" onKeyDown={navigate} onClick={() => choose(row)}
-              iconStart={row.branch === label ? <CheckIcon /> : <AccountTreeIcon />}>
-              <span className={styles.name}>{row.branch || row.root}</span>
-            </Button>
-            <span>{row.managed ? age(row.time) : "External"}</span>
-            <IconButton aria-label={`Actions for ${row.branch || row.root}`} onClick={() => setStep({ row, page: "actions" })}>
-              <MoreHorizIcon />
-            </IconButton>
-          </div>
-        )) : <output>{filter ? "No matching worktrees" : "No existing worktrees"}</output>)}
-      </> : <>
-        <Heading level={3}>{page === "share" ? "Share this worktree?" : page === "rename" ? "Rename worktree" :
-          page === "remove" ? "Remove worktree?" : "Worktree actions"}</Heading>
-        <span>{step.row.branch || step.row.root}</span>
-        {page === "share" && <span>Another session is using this worktree. Both sessions will edit the same files.</span>}
-        {page === "remove" && <>
-          <span>This deletes {step.row.root}{step.row.managed ? " and its branch" : ""}.</span>
-          {step.row.dirty && <strong className={styles.error}>Uncommitted changes will be lost.</strong>}
-        </>}
-        {page === "rename" && <>
-          <Input ref={rename} aria-label="Branch name" value={name} disabled={pending} onChange={event => setName(event.target.value)}
-            onKeyDown={event => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing && valid && !pending) {
-                event.preventDefault();
-                void apply("rename", step.row);
-              }
-            }} />
-          <span className={styles.hint}>Use lowercase words separated by hyphens. The folder stays put.</span>
-        </>}
-        <div className={styles.actions}>
-          <Button ref={cancel} hierarchy="tertiary" disabled={pending} onClick={() => { setStep(undefined); setError(""); }}>
-            {page === "actions" ? "Back" : "Cancel"}
-          </Button>
-          {page === "actions" && <>
-            {step.row.managed && <Button hierarchy="secondary" onClick={() => {
-              setName(step.row.branch);
-              setStep({ ...step, page: "rename" });
-            }}>Rename</Button>}
-            <Button hierarchy="secondary" semantic="negative" onClick={() => setStep({ ...step, page: "remove" })}>Remove</Button>
-          </>}
-          {page === "share" && <Button onClick={() => pick(step.row.root)}>Share</Button>}
-          {page === "rename" && <Button disabled={pending || !valid} onClick={() => apply("rename", step.row)}>Rename</Button>}
-          {page === "remove" && <Button semantic="negative" disabled={pending} onClick={() => apply("remove", step.row)}>Remove</Button>}
+      {!narrow && (
+        <div className={styles.row}>
+          <Heading level={2}>{title}</Heading>
+          <IconButton aria-label="Close" onClick={close}>
+            <CloseIcon />
+          </IconButton>
         </div>
-      </>}
+      )}
+      {error && (
+        <div role="alert" className={styles.error}>
+          {error}
+        </div>
+      )}
+      {!step ? (
+        <>
+          <Search
+            ref={search}
+            aria-label="Search worktrees"
+            placeholder="Search worktrees…"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              navigate(event);
+              if (
+                event.key === "Enter" &&
+                !event.nativeEvent.isComposing &&
+                filter &&
+                !pending &&
+                !error &&
+                found.length
+              ) {
+                event.preventDefault();
+                choose(found[0]);
+              }
+            }}
+          />
+          {!filter &&
+            ["New worktree", "Current folder"].map((text, index) => (
+              <div className={styles.row} key={text}>
+                <Button
+                  data-choice=""
+                  hierarchy="tertiary"
+                  density="compact"
+                  onKeyDown={navigate}
+                  iconStart={index ? <FolderIcon /> : <AccountTreeIcon />}
+                  onClick={() => pick(index ? "current" : "new")}
+                >
+                  {text}
+                </Button>
+                {index === 1 && (
+                  <span className={styles.path} title={cwd}>
+                    <bdi dir="ltr">{cwd}</bdi>
+                  </span>
+                )}
+                {label === text && <CheckIcon />}
+              </div>
+            ))}
+          <div className={styles.divider}>Existing worktrees</div>
+          {pending ? (
+            <output>Loading…</output>
+          ) : (
+            !error &&
+            (found.length ? (
+              found.map((row) => (
+                <div key={row.root} className={styles.row}>
+                  <Button
+                    data-choice=""
+                    hierarchy="tertiary"
+                    density="compact"
+                    onKeyDown={navigate}
+                    onClick={() => choose(row)}
+                    iconStart={row.branch === label ? <CheckIcon /> : <AccountTreeIcon />}
+                  >
+                    <span className={styles.name}>{row.branch || row.root}</span>
+                  </Button>
+                  <span>{row.managed ? age(row.time) : "External"}</span>
+                  <IconButton
+                    aria-label={`Actions for ${row.branch || row.root}`}
+                    onClick={() => setStep({ row, page: "actions" })}
+                  >
+                    <MoreHorizIcon />
+                  </IconButton>
+                </div>
+              ))
+            ) : (
+              <output>{filter ? "No matching worktrees" : "No existing worktrees"}</output>
+            ))
+          )}
+        </>
+      ) : (
+        <>
+          <Heading level={3}>
+            {page === "share"
+              ? "Share this worktree?"
+              : page === "rename"
+                ? "Rename worktree"
+                : page === "remove"
+                  ? "Remove worktree?"
+                  : "Worktree actions"}
+          </Heading>
+          <span>{step.row.branch || step.row.root}</span>
+          {page === "share" && (
+            <span>Another session is using this worktree. Both sessions will edit the same files.</span>
+          )}
+          {page === "remove" && (
+            <>
+              <span>
+                This deletes {step.row.root}
+                {step.row.managed ? " and its branch" : ""}.
+              </span>
+              {step.row.dirty && <strong className={styles.error}>Uncommitted changes will be lost.</strong>}
+            </>
+          )}
+          {page === "rename" && (
+            <>
+              <Input
+                ref={rename}
+                aria-label="Branch name"
+                value={name}
+                disabled={pending}
+                onChange={(event) => setName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing && valid && !pending) {
+                    event.preventDefault();
+                    void apply("rename", step.row);
+                  }
+                }}
+              />
+              <span className={styles.hint}>Use lowercase words separated by hyphens. The folder stays put.</span>
+            </>
+          )}
+          <div className={styles.actions}>
+            <Button
+              ref={cancel}
+              hierarchy="tertiary"
+              disabled={pending}
+              onClick={() => {
+                setStep(undefined);
+                setError("");
+              }}
+            >
+              {page === "actions" ? "Back" : "Cancel"}
+            </Button>
+            {page === "actions" && (
+              <>
+                {step.row.managed && (
+                  <Button
+                    hierarchy="secondary"
+                    onClick={() => {
+                      setName(step.row.branch);
+                      setStep({ ...step, page: "rename" });
+                    }}
+                  >
+                    Rename
+                  </Button>
+                )}
+                <Button hierarchy="secondary" semantic="negative" onClick={() => setStep({ ...step, page: "remove" })}>
+                  Remove
+                </Button>
+              </>
+            )}
+            {page === "share" && <Button onClick={() => pick(step.row.root)}>Share</Button>}
+            {page === "rename" && (
+              <Button disabled={pending || !valid} onClick={() => apply("rename", step.row)}>
+                Rename
+              </Button>
+            )}
+            {page === "remove" && (
+              <Button semantic="negative" disabled={pending} onClick={() => apply("remove", step.row)}>
+                Remove
+              </Button>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

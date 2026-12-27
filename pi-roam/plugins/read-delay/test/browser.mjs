@@ -8,16 +8,23 @@ import { ReadAt, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import { reportFailure } from "../../../test/failure.mjs";
 
-const page = await openPage({
-  plugins: [fileURLToPath(new URL("../", import.meta.url)), fileURLToPath(new URL("../../review-first/", import.meta.url)), TEST_MODEL_PROVIDER],
-  as: owner,
-  viewport: { width: 1280, height: 840, phone: false },
-}, ctx);
+const page = await openPage(
+  {
+    plugins: [
+      fileURLToPath(new URL("../", import.meta.url)),
+      fileURLToPath(new URL("../../review-first/", import.meta.url)),
+      TEST_MODEL_PROVIDER,
+    ],
+    as: owner,
+    viewport: { width: 1280, height: 840, phone: false },
+  },
+  ctx,
+);
 const { browser: b, server } = page;
 const box = '[contenteditable="true"]';
 const active = `document.querySelector('a[data-coding-row][aria-current="page"]')`;
 try {
-  const workspace = await server.host.root(async c => (await c.get(Things, {})).pi({}, c), ctx);
+  const workspace = await server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
   await testModelProvider(server, { workspace, by: page.as, script: ["ok\n\n".repeat(30)] }, ctx);
   await page.open("/");
   await b.wait(`document.body.innerText.includes('Coding')`);
@@ -29,11 +36,16 @@ try {
   const session = await b.evaluate(`${active}.dataset.codingRow`);
   const row = `a[data-coding-row="${session}"]`;
   const unread = `document.querySelector('${row}').closest('li').querySelector('[data-session-mark="unread"]')`;
-  const mark = () => server.host.root(async c => {
-    const root = await c.get(Workspace, { workspace });
-    const read = list => list.rows.find(item => item.workspace === session)?.presence.marks?.[ReadAt.name];
-    return read(await until(root.children, list => !!read(list), c));
-  }, ctx, { principal: page.as });
+  const mark = () =>
+    server.host.root(
+      async (c) => {
+        const root = await c.get(Workspace, { workspace });
+        const read = (list) => list.rows.find((item) => item.workspace === session)?.presence.marks?.[ReadAt.name];
+        return read(await until(root.children, (list) => !!read(list), c));
+      },
+      ctx,
+      { principal: page.as },
+    );
   const initial = await mark();
   async function leave() {
     await b.evaluate(`[...document.querySelectorAll('button')].find(e=>e.textContent==='New').click()`);
@@ -45,9 +57,18 @@ try {
   }
   async function followUp(text) {
     const { person, name } = page.as;
-    await server.host.root(async c => (await c.get(SessionControl, { session })).send({
-      text, requestId: crypto.randomUUID(), author: { kind: "person", person, name },
-    }, c), ctx);
+    await server.host.root(
+      async (c) =>
+        (await c.get(SessionControl, { session })).send(
+          {
+            text,
+            requestId: crypto.randomUUID(),
+            author: { kind: "person", person, name },
+          },
+          c,
+        ),
+      ctx,
+    );
     await b.wait(unread);
   }
   await leave();

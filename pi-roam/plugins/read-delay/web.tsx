@@ -1,7 +1,13 @@
 import { contribute, defineFacet, type EpochMs } from "@earendil-works/pi-roam/v1";
 import { Components, componentOf } from "@earendil-works/pi-roam/v1/web";
 import type { ComponentEntry } from "@earendil-works/pi-roam/v1/web/kit";
-import { Composer, type ComposerProps, SessionComposer, Transcript, type TranscriptProps } from "@earendil-works/pi-roam/v1/web/transcript";
+import {
+  Composer,
+  type ComposerProps,
+  SessionComposer,
+  Transcript,
+  type TranscriptProps,
+} from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ComponentType, useLayoutEffect, useRef } from "react";
 import styles from "./read.module.css";
 
@@ -60,7 +66,7 @@ function wrappers(NativeTranscript: ComponentType<TranscriptProps>, NativeCompos
         if (pending.get(key)?.read === read) pending.delete(key);
         read = undefined;
       };
-      show.current = at => {
+      show.current = (at) => {
         // Roam calls send only once the files land. An answer shown while a
         // submitted message waits for uploads cannot belong to that reply.
         const waiting = scope.current?.closest("[data-attach-drop]")?.querySelector("[data-upload-waiting]");
@@ -95,7 +101,11 @@ function wrappers(NativeTranscript: ComponentType<TranscriptProps>, NativeCompos
       };
     }, [key, onShown]);
     if (!onShown) return <NativeTranscript {...props} />;
-    return <div ref={scope} className={styles.scope}><NativeTranscript {...props} onShown={at => show.current(at)} /></div>;
+    return (
+      <div ref={scope} className={styles.scope}>
+        <NativeTranscript {...props} onShown={(at) => show.current(at)} />
+      </div>
+    );
   }
 
   function Reply(props: ComposerProps) {
@@ -103,7 +113,7 @@ function wrappers(NativeTranscript: ComponentType<TranscriptProps>, NativeCompos
     if (!session || !conversation) return <NativeComposer {...props} />;
     const send: ComposerProps["send"] = async (...args) => {
       const answer = pending.get(`${session}/${conversation}`);
-      const hasFile = args[0].some(part => typeof part !== "string" && part.type === "pi.files.file");
+      const hasFile = args[0].some((part) => typeof part !== "string" && part.type === "pi.files.file");
       const read = hasFile ? answer?.upload : answer?.read;
       const result = await props.send(...args);
       // SessionComposer returns null from submit, undefined for local /compact.
@@ -115,14 +125,14 @@ function wrappers(NativeTranscript: ComponentType<TranscriptProps>, NativeCompos
   return [componentOf(Transcript, Reading, { replaces: true }), componentOf(Composer, Reply, { replaces: true })];
 }
 
-export default defineFacet(host => {
+export default defineFacet((host) => {
   // Facet contributions are available before this host-lifetime object goes live.
   // Capture both native components before publishing our own replacements.
-  contribute(host, "mtgr.read-delay.wrap", self => {
+  contribute(host, "mtgr.read-delay.wrap", (self) => {
     const registry = self.registry(Components);
     const entries = self.writable<readonly ComponentEntry[]>([]);
     self.contribute(Components, entries);
-    self.onLive(async ctx => {
+    self.onLive(async (ctx) => {
       const watch = await registry.watch(ctx);
       let publishing = false;
       let captured: { transcript: ComponentEntry; composer: ComponentEntry; entries: ComponentEntry[] } | undefined;
@@ -133,12 +143,21 @@ export default defineFacet(host => {
         if (entries.value.length) {
           // Ignore our own publication. On subsequent changes withdraw first:
           // the composed registry hides competing replacements and native reloads.
-          if (!publishing || transcript?.value !== entries.value[0] || composer?.value !== entries.value[1]) entries.set([]);
+          if (!publishing || transcript?.value !== entries.value[0] || composer?.value !== entries.value[1])
+            entries.set([]);
           publishing = false;
           return;
         }
-        if (!session || !transcript || !composer || session.value.replaces || transcript.value.replaces || composer.value.replaces ||
-          transcript.plugin !== session.plugin || composer.plugin !== session.plugin) {
+        if (
+          !session ||
+          !transcript ||
+          !composer ||
+          session.value.replaces ||
+          transcript.value.replaces ||
+          composer.value.replaces ||
+          transcript.plugin !== session.plugin ||
+          composer.plugin !== session.plugin
+        ) {
           captured = undefined;
           return;
         }
@@ -147,13 +166,18 @@ export default defineFacet(host => {
           captured = {
             transcript: transcript.value,
             composer: composer.value,
-            entries: wrappers(transcript.value.component as ComponentType<TranscriptProps>, composer.value.component as ComponentType<ComposerProps>),
+            entries: wrappers(
+              transcript.value.component as ComponentType<TranscriptProps>,
+              composer.value.component as ComponentType<ComposerProps>,
+            ),
           };
         }
         publishing = true;
         entries.set(captured.entries);
       };
-      watch.start(async event => { if (event.kind === "value") update(event.value); });
+      watch.start(async (event) => {
+        if (event.kind === "value") update(event.value);
+      });
       update(watch.value);
       await watch.closed;
     });

@@ -14,10 +14,10 @@ export function hoveredRow(rail: HTMLElement, target: EventTarget | null) {
 
 export function archiveItem(model: RailModel, id: WorkspaceId, levels: MenuLevels) {
   if (levels.sessions.kind !== "ready") return;
-  const row = model.level(levels.sessions.value).sessions.find(row => row.workspace === id);
+  const row = model.level(levels.sessions.value).sessions.find((row) => row.workspace === id);
   if (!row || row.kind !== "workspace" || row.presence.kind !== "present") return;
   const menu = model.menus.menu(row, levels);
   if (menu.kind !== "ready") return;
-  const item = menu.end.find(item => item.id === "pi.coding.archive");
+  const item = menu.end.find((item) => item.id === "pi.coding.archive");
   return item?.kind === "run" ? item : undefined;
 }

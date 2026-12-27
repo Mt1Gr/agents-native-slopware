@@ -9,19 +9,37 @@ import { openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from "@earend
 import { reportFailure } from "../../../test/failure.mjs";
 
 for (const scenario of ["retry", "unborn", "local", "origin"]) {
-  const page = await openPage({ plugins: [join(import.meta.dirname, ".."), TEST_MODEL_PROVIDER], as: owner,
-    viewport: { width: 1120, height: 800, phone: false } }, ctx);
+  const page = await openPage(
+    {
+      plugins: [join(import.meta.dirname, ".."), TEST_MODEL_PROVIDER],
+      as: owner,
+      viewport: { width: 1120, height: 800, phone: false },
+    },
+    ctx,
+  );
   const { browser, server } = page;
   try {
     const cwd = join(server.home, "ruby-learning");
     const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trimEnd();
     execFileSync("git", ["init", "-qb", "main", cwd]);
-    const commit = () => git("-c", "user.name=Test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "seed");
+    const commit = () =>
+      git(
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.org",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "--allow-empty",
+        "-qm",
+        "seed",
+      );
     if (scenario === "local" || scenario === "origin") commit();
     if (scenario === "origin") git("remote", "add", "origin", cwd);
     writeFileSync(join(cwd, "AGENTS.md"), "Practice Ruby");
     writeFileSync(join(cwd, "hello_world.rb"), 'puts "hello"');
-    const workspace = await server.host.root(async c => (await c.get(Things, {})).pi({}, c), ctx);
+    const workspace = await server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
     await testModelProvider(server, { workspace, by: page.as, script: ["ruby-task", "ruby-response"] }, ctx);
     await page.open("/");
     await browser.click('[data-app-tile="coding"]');
@@ -34,7 +52,7 @@ for (const scenario of ["retry", "unborn", "local", "origin"]) {
     await browser.wait(`document.querySelector('[role=option]')?.innerText.includes(${JSON.stringify(`Use ${cwd}`)})`);
     await browser.click('[role=option]:not([aria-disabled="true"])');
     const status = `document.querySelector('[data-coding-start-composer] output')`;
-    const clickAction = async label => {
+    const clickAction = async (label) => {
       const button = `Array.from(${status}?.querySelectorAll('button') ?? []).find(b => b.innerText.trim() === ${JSON.stringify(label)})`;
       await browser.wait(`!!${button}`);
       await browser.evaluate(`${button}.click()`);
@@ -71,22 +89,27 @@ for (const scenario of ["retry", "unborn", "local", "origin"]) {
     }
     if (scenario !== "origin") {
       await browser.wait(`!${status}`);
-      if (scenario === "unborn") assert.ok(await browser.evaluate(`!!document.querySelector('[aria-label^="Current folder:"]')`));
+      if (scenario === "unborn")
+        assert.ok(await browser.evaluate(`!!document.querySelector('[aria-label^="Current folder:"]')`));
       await browser.click("[data-message]");
       await browser.enter();
     }
     const active = `document.querySelector('a[data-coding-row][aria-current=page]')`;
-    await browser.wait(`${active}?.textContent === 'Practice Ruby' && /ruby-(task|response)/.test(document.body.innerText)`);
+    await browser.wait(
+      `${active}?.textContent === 'Practice Ruby' && /ruby-(task|response)/.test(document.body.innerText)`,
+    );
     const session = await browser.evaluate(`${active}.dataset.codingRow`);
-    const folder = await server.host.root(async c => {
+    const folder = await server.host.root(async (c) => {
       const things = await c.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
-      const [row] = (await until(things.list, list => list.rows.length > 0, c)).rows;
+      const [row] = (await until(things.list, (list) => list.rows.length > 0, c)).rows;
       const agent = await c.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row) });
       return (await until(agent.location, Boolean, c)).folder;
     }, ctx);
     if (scenario !== "unborn") {
       assert.notEqual(folder, cwd);
-      assert.ok(git("worktree", "list", "--porcelain").includes(`worktree ${folder}\nHEAD ${git("rev-parse", "HEAD")}`));
+      assert.ok(
+        git("worktree", "list", "--porcelain").includes(`worktree ${folder}\nHEAD ${git("rev-parse", "HEAD")}`),
+      );
     } else {
       assert.equal(folder, cwd);
       assert.equal(git("for-each-ref"), "");
@@ -100,5 +123,7 @@ for (const scenario of ["retry", "unborn", "local", "origin"]) {
     assert.deepEqual(server.errors, []);
   } catch (error) {
     await reportFailure(page, error);
-  } finally { await page.close(ctx); }
+  } finally {
+    await page.close(ctx);
+  }
 }

@@ -36,9 +36,7 @@ export function groupsFor(rows: readonly RolePlaceRow[], where: MentionWhere, in
     group.entries.push({ row, working, touched, score });
   }
   for (const group of groups.values()) {
-    group.entries.sort(
-      (a, b) => Number(b.working) - Number(a.working) || b.score - a.score || b.touched - a.touched,
-    );
+    group.entries.sort((a, b) => Number(b.working) - Number(a.working) || b.score - a.score || b.touched - a.touched);
   }
   return [...groups.values()].sort(
     (a, b) => Number(b.id === current) - Number(a.id === current) || b.latest - a.latest,

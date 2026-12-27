@@ -8,11 +8,14 @@ import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 
-const page = await openPage({
-  plugins: [fileURLToPath(new URL("../", import.meta.url)), TEST_MODEL_PROVIDER],
-  as: owner,
-  viewport: { width: 1280, height: 840, phone: false },
-}, ctx);
+const page = await openPage(
+  {
+    plugins: [fileURLToPath(new URL("../", import.meta.url)), TEST_MODEL_PROVIDER],
+    as: owner,
+    viewport: { width: 1280, height: 840, phone: false },
+  },
+  ctx,
+);
 const { browser: b, server } = page;
 const box = '[contenteditable="true"]';
 const active = `document.querySelector('a[data-coding-row][aria-current="page"]')?.textContent`;

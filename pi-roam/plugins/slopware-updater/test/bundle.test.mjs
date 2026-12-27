@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -48,13 +58,17 @@ test("bundle install, changed and new plugins, skill links and pristine updater 
   const added = ["skills/new", "pi-roam/skills/new-roam"];
   for (const dir of original) skill(dir, "before");
   writeFileSync(join(home, "npm"), '#!/bin/sh\necho "$@"\n', { mode: 0o755 });
-  writeFileSync(join(home, "pi-roam"), `#!/bin/sh
+  writeFileSync(
+    join(home, "pi-roam"),
+    `#!/bin/sh
 case "$*" in
   'plugin list --json') echo '{"plugins":[]}' ;;
   'plugin sources --json') echo '{"sources":[]}' ;;
   status) echo "running"; echo "  version         $ROAM_VERSION" ;;
   *) echo "$@" ;;
-esac\n`, { mode: 0o755 });
+esac\n`,
+    { mode: 0o755 },
+  );
   const source = new URL("../../../", import.meta.url);
   for (const file of ["prepare.sh", "config/install-plugins.mjs", "bundle.json", "plugins/slopware-updater"]) {
     cpSync(new URL(file, source), join(cwd, "pi-roam", file), { recursive: true });
@@ -78,7 +92,10 @@ esac\n`, { mode: 0o755 });
     for (const mode of ["roam", "all"]) {
       const initial = run("sh", "pi-roam/prepare.sh", mode);
       for (const name of plugins) {
-        const installed = name === "read-delay" ? version === "1.12.0" : version !== "1.10.0" || !["personal-yolo", "worktrees"].includes(name);
+        const installed =
+          name === "read-delay"
+            ? version === "1.12.0"
+            : version !== "1.10.0" || !["personal-yolo", "worktrees"].includes(name);
         assert.equal(initial.includes(`plugins/${name} --yes`), installed, `${mode} ${version}: ${name}`);
       }
       assert.ok(initial.includes(`${updater} --yes`));
@@ -122,7 +139,9 @@ esac\n`, { mode: 0o755 });
   cpSync(join(picker, "plugin.json"), join(legacy, "plugin.json"));
   const registered = join(home, "registered");
   writeFileSync(registered, legacy);
-  writeFileSync(join(home, "pi-roam"), `#!/bin/sh
+  writeFileSync(
+    join(home, "pi-roam"),
+    `#!/bin/sh
 path=$(cat "$HOME/registered")
 case "$2" in
   list) echo '{"plugins":[{"name":"mtgr.skill-picker","state":"loaded","switch":{"kind":"free","on":true}}]}' ;;
@@ -130,7 +149,8 @@ case "$2" in
   remove) test "$3" = "$path" || exit 1; > "$HOME/registered" ;;
   install) if [ "$3" = "$PWD/pi-roam/plugins/skill-picker" ] && [ -e "$HOME/refuse" ]; then exit 1; fi
     printf %s "$3" > "$HOME/registered" ;;
-esac\n`);
+esac\n`,
+  );
   const migrate = () => run("node", "pi-roam/config/install-plugins.mjs", "roam", "", "skill-picker");
   writeFileSync(join(legacy, "extra"), "mine");
   migrate();

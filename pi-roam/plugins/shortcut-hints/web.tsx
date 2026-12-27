@@ -2,7 +2,16 @@ import { KeyboardShortcut } from "@earendil-works/elanor-react";
 import { defineFacet, type KeyStep, Translations } from "@earendil-works/pi-roam/v1";
 import { type Command, command, createPortal, pageHold, useCommand, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import {
-  appleDevice, bindingsOf, Commands, commandsAt, isTextField, KeyRules, keyLabel, pressedOf, stepIndexKey, useCommandsVersion,
+  appleDevice,
+  bindingsOf,
+  Commands,
+  commandsAt,
+  isTextField,
+  KeyRules,
+  keyLabel,
+  pressedOf,
+  stepIndexKey,
+  useCommandsVersion,
 } from "@earendil-works/pi-roam/v1/web/kit";
 import { composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
@@ -24,9 +33,14 @@ export default defineFacet((_host, self) => {
 function ProjectCommand() {
   const [anchor, setAnchor] = useState<HTMLSpanElement | null>(null);
   const start = anchor?.closest("[data-coding-start-composer]");
-  useCommand(choose, start?.querySelector(picker) ? () => {
-    requestAnimationFrame(() => start.querySelector<HTMLButtonElement>(picker)?.click());
-  } : undefined);
+  useCommand(
+    choose,
+    start?.querySelector(picker)
+      ? () => {
+          requestAnimationFrame(() => start.querySelector<HTMLButtonElement>(picker)?.click());
+        }
+      : undefined,
+  );
   return <span hidden ref={setAnchor} />;
 }
 
@@ -93,7 +107,10 @@ function Labels() {
       const named = namedStep(first);
       if (named.key.kind !== "name") continue;
       const key = stepIndexKey(named, apple);
-      index.set(key, [...index.get(key) ?? [], ...entries].sort((a, b) => a.order - b.order));
+      index.set(
+        key,
+        [...(index.get(key) ?? []), ...entries].sort((a, b) => a.order - b.order),
+      );
     }
     return index;
   }, [bindings, apple]);
@@ -102,7 +119,7 @@ function Labels() {
   const focused = document.activeElement;
   const composer = focused?.closest("[data-composer]");
   useLayoutEffect(() => {
-    const update = () => refresh(n => n + 1);
+    const update = () => refresh((n) => n + 1);
     const sizes = new ResizeObserver(update);
     for (const element of document.querySelectorAll("[data-coding-sidebar], [data-composer]")) sizes.observe(element);
     // Stop replaces Send as the run starts or the draft empties, even without a focus change.
@@ -122,7 +139,11 @@ function Labels() {
     };
   }, [composer]);
 
-  if (focused?.tagName === "IFRAME" || document.querySelector('[aria-modal="true"], [role="menu"], [data-command-menu]')) return null;
+  if (
+    focused?.tagName === "IFRAME" ||
+    document.querySelector('[aria-modal="true"], [role="menu"], [data-command-menu]')
+  )
+    return null;
   const active = commandsAt(focused);
   const field = focused?.closest("[data-message]");
   const indexOf = (step: KeyStep) => stepIndexKey(namedStep(step), apple);
@@ -138,7 +159,7 @@ function Labels() {
   }
   const labels = [];
   for (const [id, selector, position] of controls) {
-    const handler = active.find(item => item.command === id);
+    const handler = active.find((item) => item.command === id);
     if (!handler || (field && id === "mtgr.focus-input.focus")) continue;
     const binding = bindings.byCommand.get(id)?.find(({ steps, args }) => {
       if (args !== undefined) return false;
@@ -148,18 +169,22 @@ function Labels() {
       const meta = first.super || (apple && first.mod);
       if (isTextField(focused) && !ctrl && !first.alt && !meta && !/^f\d+$/.test(key)) return false;
       // Elanor handles formatting and undo before dispatch. Prefer the sidebar chord in the editor.
-      if (field && (apple ? meta : ctrl) && (/^[biu]$/.test(key) ||
-        (key === "z" && !first.alt) || (key === "y" && !apple))) return false;
+      if (
+        field &&
+        (apple ? meta : ctrl) &&
+        (/^[biu]$/.test(key) || (key === "z" && !first.alt) || (key === "y" && !apple))
+      )
+        return false;
       if (field && key === "enter" && (ctrl || meta) && !first.shift) return false;
-      if (ctrl && !first.alt && !meta && !first.shift && /^[a-z]$/.test(key) &&
-        active.some(item => item.scope.keeps)) return false;
+      if (ctrl && !first.alt && !meta && !first.shift && /^[a-z]$/.test(key) && active.some((item) => item.scope.keeps))
+        return false;
 
       // A live chord wins over its prefix. For identical keys the nearest scope wins,
       // then Roam's binding order (personal, Pi, policy, plugin).
       const index = stepIndexKey(first, apple);
       if (reserved.has(index)) return false;
       const candidates = byPress.get(index) ?? [];
-      const live = candidates.filter(({ bound }) => active.some(item => item.command === bound.command));
+      const live = candidates.filter(({ bound }) => active.some((item) => item.command === bound.command));
       if (!steps[1] && live.some(({ bound }) => bound.steps[1])) return false;
       const second = steps[1] && indexOf(steps[1]);
       const matches = live.filter(({ bound }) => (bound.steps[1] && indexOf(bound.steps[1])) === second);
@@ -171,25 +196,41 @@ function Labels() {
     });
     if (!binding) continue;
     for (const target of document.querySelectorAll(selector)) {
-      if (target.closest('[inert], [aria-hidden="true"], [data-pane-kept], :disabled, [aria-disabled="true"]')) continue;
+      if (target.closest('[inert], [aria-hidden="true"], [data-pane-kept], :disabled, [aria-disabled="true"]'))
+        continue;
       const r = target.getBoundingClientRect();
       const x = r.left + r.width / 2;
       const y = r.top + r.height / 2;
       if (!r.width || !r.height || !target.contains(document.elementFromPoint(x, y))) continue;
       // Focus Input forwards sidebar presses to the default pane's handler.
-      const destination = id === "mtgr.focus-input.focus" && focused?.closest("[data-coding-rail]")
-        ? commandsAt(null).find(item => item.command === id) : handler;
-      if (target.closest("[data-composer], [data-coding-start-composer]") &&
-        !commandsAt(target).some(item => item.handler === destination?.handler)) continue;
+      const destination =
+        id === "mtgr.focus-input.focus" && focused?.closest("[data-coding-rail]")
+          ? commandsAt(null).find((item) => item.command === id)
+          : handler;
+      if (
+        target.closest("[data-composer], [data-coding-start-composer]") &&
+        !commandsAt(target).some((item) => item.handler === destination?.handler)
+      )
+        continue;
       const row = position === "row" && r.width > 120;
       const label = keyLabel(binding.steps, apple);
       const room = label.length * 8 + 14;
-      const above = !row && (r.right + room > window.innerWidth ||
-        document.elementFromPoint(r.right + 20, y)?.closest("button, a"));
+      const above =
+        !row &&
+        (r.right + room > window.innerWidth || document.elementFromPoint(r.right + 20, y)?.closest("button, a"));
       const left = row ? r.right - 8 : above ? Math.max(room, r.right) : r.right + 4;
       const transform = above ? "translate(-100%, -100%)" : row ? "translate(-100%, -50%)" : "translateY(-50%)";
-      labels.push(<KeyboardShortcut key={id} aria-hidden="true" data-shortcut-hint={id} className={styles.hint}
-        style={{ left, top: above ? r.top - 2 : y, transform }}>{label}</KeyboardShortcut>);
+      labels.push(
+        <KeyboardShortcut
+          key={id}
+          aria-hidden="true"
+          data-shortcut-hint={id}
+          className={styles.hint}
+          style={{ left, top: above ? r.top - 2 : y, transform }}
+        >
+          {label}
+        </KeyboardShortcut>,
+      );
       break;
     }
   }

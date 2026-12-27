@@ -47,7 +47,7 @@ test("clean scans ignore Git bookkeeping, ignored files and touches; commits cou
 
 test("repeated dirty edits use file time, not scan time, even when status is unchanged", async (t) => {
   const { root, git } = await fixture(t);
-  let previous = { ...await activity(run, root), time: 1000 };
+  let previous = { ...(await activity(run, root)), time: 1000 };
   let seconds = 100000;
   for (const name of ["tracked", "-new \nfile"]) {
     const path = join(root, name);
@@ -70,7 +70,7 @@ test("repeated dirty edits use file time, not scan time, even when status is unc
 test("staged edits count even when the working file matches HEAD", async (t) => {
   const { root, git } = await fixture(t);
   const path = join(root, "tracked");
-  let previous = { ...await activity(run, root), time: 1000 };
+  let previous = { ...(await activity(run, root)), time: 1000 };
   for (const content of ["first", "second"]) {
     await writeFile(path, content);
     await git("add", "tracked");
@@ -129,11 +129,17 @@ test("setup prefers the first marked t3 script and never falls back after failur
   await writeFile(join(root, "t3.json"), '{"scripts":[]}');
   assert.equal(await setup(run, root), "succeeded");
   assert.equal(await readFile(join(root, "result"), "utf8"), "fallback\n");
-  const configure = (command) => writeFile(join(root, "t3.json"), JSON.stringify({ scripts: [
-    { command: "exit 1" },
-    { command, runOnWorktreeCreate: true, async: false },
-    { command: "exit 2", runOnWorktreeCreate: true },
-  ] }));
+  const configure = (command) =>
+    writeFile(
+      join(root, "t3.json"),
+      JSON.stringify({
+        scripts: [
+          { command: "exit 1" },
+          { command, runOnWorktreeCreate: true, async: false },
+          { command: "exit 2", runOnWorktreeCreate: true },
+        ],
+      }),
+    );
   await configure("echo first > result");
   assert.equal(await setup(run, root), "succeeded");
   await configure("echo setup-failed >&2; exit 3");

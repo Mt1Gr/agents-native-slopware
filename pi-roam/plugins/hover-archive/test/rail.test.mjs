@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { JSDOM } from "jsdom";
 import { archiveItem, hoveredRow } from "../rail.ts";
 
-test("hover follows the row from its title to its action group, not adjacent rows", t => {
+test("hover follows the row from its title to its action group, not adjacent rows", (t) => {
   const { window } = new JSDOM(`<nav data-coding-rail>
     <section data-coding-pinned><div><a data-coding-row="pin"><span>Title</span></a>
       <span><button data-coding-more><svg></svg></button></span></div></section>
@@ -12,7 +12,7 @@ test("hover follows the row from its title to its action group, not adjacent row
   </nav>`);
   t.after(() => window.close());
   const rail = window.document.querySelector("nav");
-  const find = selector => hoveredRow(rail, rail.querySelector(selector));
+  const find = (selector) => hoveredRow(rail, rail.querySelector(selector));
   assert.equal(find("a span").id, "pin");
   assert.equal(find("svg").more, rail.querySelector("button"));
   assert.equal(find("[data-coding-places] a").id, "other");
@@ -28,11 +28,16 @@ test("only exposes the hovered session's native runnable archive action", () => 
   const archive = { kind: "run", id: "pi.coding.archive", run() {} };
   const levels = { sessions: { kind: "ready", value: { sessions: [session] } } };
   const menu = { kind: "ready", end: [{ kind: "run", id: "delete" }, archive] };
-  const model = { level: value => value, menus: { menu(row, input) {
-    assert.equal(row, session);
-    assert.equal(input, levels);
-    return menu;
-  } } };
+  const model = {
+    level: (value) => value,
+    menus: {
+      menu(row, input) {
+        assert.equal(row, session);
+        assert.equal(input, levels);
+        return menu;
+      },
+    },
+  };
   assert.equal(archiveItem(model, "project", levels), undefined);
   assert.equal(archiveItem(model, "s", levels), archive);
   archive.kind = "dialog";

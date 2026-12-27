@@ -48,9 +48,11 @@ function ReviewFirst() {
       // Siblings can change order while Delete is open. Resolve the neighbour only on confirmation.
       const confirm = event.target.closest("[data-coding-confirm] [data-things-confirm-go]");
       if (!confirm && action !== "pi.coding.archive" && action !== "pi.coding.remove") return;
-      const row = confirm ? deleting : rail.querySelector(
-        '[data-coding-more][aria-expanded="true"], [data-popup-open]:has(> a[data-coding-row])',
-      )?.closest(session);
+      const row = confirm
+        ? deleting
+        : rail
+            .querySelector('[data-coding-more][aria-expanded="true"], [data-popup-open]:has(> a[data-coding-row])')
+            ?.closest(session);
       clear();
       if (action === "pi.coding.remove") {
         deleting = row;
@@ -58,8 +60,9 @@ function ReviewFirst() {
       }
       const list = row?.parentElement;
       if (!row || !list) return;
-      const rows = [...list.querySelectorAll(`:scope > ${session}`)]
-        .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+      const rows = [...list.querySelectorAll(`:scope > ${session}`)].sort(
+        (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top,
+      );
       const index = rows.indexOf(row);
       const next = rows[index + 1] ?? rows[index - 1];
       if (next) pending = { row, next, list };
@@ -70,7 +73,13 @@ function ReviewFirst() {
       const { row, next, list } = pending;
       clear();
       const link = event.target;
-      if (row.isConnected || next.parentElement !== list || !(link instanceof Element) || !link.matches("a[data-coding-row]")) return;
+      if (
+        row.isConnected ||
+        next.parentElement !== list ||
+        !(link instanceof Element) ||
+        !link.matches("a[data-coding-row]")
+      )
+        return;
       // Roam includes pins from this project when it picks a neighbour by time.
       if (link.closest(session)?.parentElement === list || link.closest("[data-coding-pinned-item]")) {
         next.querySelector<HTMLAnchorElement>("a[data-coding-row]")?.focus();

@@ -97,5 +97,6 @@ test("Bash rules with local Coding tools: YOLO matches native Global Admin", asy
   const native = await probe(t, false);
   const yolo = await probe(t, true);
   assert.equal(yolo, native, "YOLO changed the parent rule's reach in a closed session");
-  if (native === "ran") t.diagnostic("WARNING: turning inheritance off lost the parent deny. A local rule restored it.");
+  if (native === "ran")
+    t.diagnostic("WARNING: turning inheritance off lost the parent deny. A local rule restored it.");
 });

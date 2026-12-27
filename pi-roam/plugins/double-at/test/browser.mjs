@@ -6,14 +6,17 @@ import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 
-const page = await openPage({
-  plugins: [fileURLToPath(new URL("../", import.meta.url)), TEST_MODEL_PROVIDER],
-  as: owner,
-  viewport: { width: 1280, height: 840, phone: false },
-}, ctx);
+const page = await openPage(
+  {
+    plugins: [fileURLToPath(new URL("../", import.meta.url)), TEST_MODEL_PROVIDER],
+    as: owner,
+    viewport: { width: 1280, height: 840, phone: false },
+  },
+  ctx,
+);
 const { browser: b, server } = page;
 const box = '[contenteditable="true"]';
-const insert = text => b.call("Input.insertText", { text });
+const insert = (text) => b.call("Input.insertText", { text });
 async function search(query) {
   await insert("@");
   await b.wait(`document.activeElement.textContent.includes('@')`);
@@ -50,7 +53,9 @@ try {
   assert.equal(await b.evaluate("document.activeElement.textContent"), "Review X later");
   await insert(" ");
   await search("first");
-  await b.wait(`document.getElementById(document.activeElement.getAttribute('aria-activedescendant'))?.ariaLabel === 'first'`);
+  await b.wait(
+    `document.getElementById(document.activeElement.getAttribute('aria-activedescendant'))?.ariaLabel === 'first'`,
+  );
   await tab();
   assert.match(await b.evaluate("document.activeElement.textContent"), /^Review X .*@first session.* later$/);
   assert.deepEqual(b.errors, []);

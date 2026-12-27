@@ -62,13 +62,17 @@ test("Roam and Everything installs and sidebar updates deliver the bundled short
     "bundle",
   );
   writeFileSync(join(temp, "npm"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-  writeFileSync(join(temp, "pi-roam"), `#!/bin/sh
+  writeFileSync(
+    join(temp, "pi-roam"),
+    `#!/bin/sh
 case "$*" in
   'plugin list --json') echo '{"plugins":[]}' ;;
   'plugin sources --json') echo '{"sources":[]}' ;;
   'paths --json') printf '{"config":"%s/server"}' "$HOME" ;;
   'config --json') echo '{"files":[{"name":"keybindings.json","layers":[{"layer":"admin","state":"absent"}],"problems":[]}]}' ;;
-esac\n`, { mode: 0o755 });
+esac\n`,
+    { mode: 0o755 },
+  );
   const install = (mode = "roam") =>
     execFileSync("sh", ["-s", mode], {
       cwd: home,
@@ -99,7 +103,10 @@ esac\n`, { mode: 0o755 });
   // Existing installs may only have Ctrl+L. The sidebar consumes stdout as a plugin plan.
   writeFileSync(file, JSON.stringify({ "pi.providers.change-model": { add: ["ctrl+l"] } }));
   const plan = execFileSync("sh", ["pi-roam/prepare.sh", "update", "HEAD"], {
-    cwd: join(home, ".local/share/agents-native-slopware"), env, encoding: "utf8", stdio: "pipe",
+    cwd: join(home, ".local/share/agents-native-slopware"),
+    env,
+    encoding: "utf8",
+    stdio: "pipe",
   });
   assert.deepEqual(JSON.parse(readFileSync(file)), defaults);
   assert.match(plan, /^(?:[a-z-]+ no\n)+$/);
@@ -133,9 +140,13 @@ esac\n`, { mode: 0o755 });
   // Everything must also deliver the shortcuts without a prior Roam install.
   rmSync(home, { recursive: true });
   mkdirSync(home);
-  writeFileSync(join(temp, "pi"), `#!/bin/sh
+  writeFileSync(
+    join(temp, "pi"),
+    `#!/bin/sh
 mkdir -p "$HOME/.pi/agent/git/github.com/Mt1Gr/agents-native-slopware/skills/grilling"
-`, { mode: 0o755 });
+`,
+    { mode: 0o755 },
+  );
   install("all");
   assert.deepEqual(JSON.parse(readFileSync(file)), defaults);
 });

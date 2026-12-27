@@ -23,11 +23,7 @@ try {
   const batch = Array.from({ length: 20 }, (_, i) => `check-${i}`);
   const longHint = "Check focus order and keyboard shortcuts";
   for (const name of [...batch, "write-tests", "project-only"]) {
-    const dir = join(
-      server.home,
-      name === "project-only" ? "workshop/.pi/skills" : ".config/pi/skills",
-      name,
-    );
+    const dir = join(server.home, name === "project-only" ? "workshop/.pi/skills" : ".config/pi/skills", name);
     mkdirSync(dir, { recursive: true });
     const description = name === "check-0" ? longHint : `Run ${name}`;
     writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: ${description}\n---\nTest.`);
@@ -36,10 +32,21 @@ try {
   mkdirSync(prompts, { recursive: true });
   writeFileSync(join(prompts, "fix-cr-findings.md"), "---\ndescription: Fix review findings\n---\nReview $1");
   writeFileSync(join(prompts, "review.md"), "---\ndescription: Review changes\n---\nReview changes");
-  await server.host.root(async c => makeWorkspace(await c.get(Things, {}), Project, {
-    workspace, name: "Workshop", input: { folder: ids.folder(join(server.home, "workshop")) },
-    by: { kind: "person", person: page.as.person },
-  }, c), ctx);
+  await server.host.root(
+    async (c) =>
+      makeWorkspace(
+        await c.get(Things, {}),
+        Project,
+        {
+          workspace,
+          name: "Workshop",
+          input: { folder: ids.folder(join(server.home, "workshop")) },
+          by: { kind: "person", person: page.as.person },
+        },
+        c,
+      ),
+    ctx,
+  );
   await page.open("/");
   await browser.wait(`document.body.innerText.includes("Coding")`);
   await browser.click("button:not([aria-label])");
@@ -57,7 +64,9 @@ try {
   await browser.wait(`document.querySelector('[role=option]')?.innerText.includes('fix-cr-findings')`);
   const headings = `Array.from(document.querySelectorAll('[role=listbox] legend'), label => label.textContent)`;
   assert.deepEqual(await browser.evaluate(headings), ["Prompt templates", "Skills"]);
-  assert.ok(await browser.evaluate(`document.querySelector('[role=listbox] fieldset').innerText.includes('Review changes')`));
+  assert.ok(
+    await browser.evaluate(`document.querySelector('[role=listbox] fieldset').innerText.includes('Review changes')`),
+  );
   // Hit-test so a row covered by the pinned heading doesn't count as visible.
   const visible = `Array.from(document.querySelectorAll('[role=option]')).filter(option => {
     const box = option.getBoundingClientRect();
@@ -67,7 +76,10 @@ try {
   assert.equal(await browser.evaluate(`${visible}.length`), 9);
   await browser.evaluate(`document.querySelector('[role=listbox]').scrollTop = 10000`);
   assert.equal(await browser.evaluate(`${visible}.length`), 10);
-  assert.equal(await browser.evaluate(`${visible}.at(-1) === document.querySelectorAll('[role=option]').item(21)`), true);
+  assert.equal(
+    await browser.evaluate(`${visible}.at(-1) === document.querySelectorAll('[role=option]').item(21)`),
+    true,
+  );
   await replace("/fix");
   await browser.wait(`document.body.innerText.includes('Nothing found')`);
   assert.ok(!(await browser.evaluate(`document.body.innerText`)).includes("Fix review findings"));
@@ -91,9 +103,7 @@ try {
   await browser.escape();
   await browser.wait(`${rows}.length === 0`);
   await type(" $(@");
-  await browser.wait(
-    `!document.querySelector('[data-message]') || !!document.querySelector('[data-suggestion]')`,
-  );
+  await browser.wait(`!document.querySelector('[data-message]') || !!document.querySelector('[data-suggestion]')`);
   assert.ok(await browser.evaluate(`!!document.querySelector('[data-message]')`), browser.errors.join("\n"));
   await browser.escape();
   await type(" @foo $project-only");

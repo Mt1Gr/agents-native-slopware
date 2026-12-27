@@ -11,31 +11,68 @@ async function fixture(t) {
   const home = mkdtempSync(join(tmpdir(), "roam-life-"));
   t.after(() => rmSync(home, { force: true, recursive: true }));
   const exec = promisify(execFile);
-  const run = async (cwd, [cmd, ...args]) => (await exec(cmd, args, { cwd, env: {
-    PATH: process.env.PATH, HOME: home, GIT_CONFIG_NOSYSTEM: "1", GIT_ALLOW_PROTOCOL: "file",
-  } })).stdout;
+  const run = async (cwd, [cmd, ...args]) =>
+    (
+      await exec(cmd, args, {
+        cwd,
+        env: {
+          PATH: process.env.PATH,
+          HOME: home,
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_ALLOW_PROTOCOL: "file",
+        },
+      })
+    ).stdout;
   const state = join(home, "state");
   const store = service(state);
   writeFileSync(join(state, "settings.json"), JSON.stringify({ default: { setup: false } }));
   for (const name of ["web", "api"]) {
     const root = join(home, name);
     await run(home, ["git", "init", "-qb", "main", root]);
-    await run(root, ["git", "-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "seed", "--allow-empty"]);
+    await run(root, [
+      "git",
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.org",
+      "commit",
+      "-qm",
+      "seed",
+      "--allow-empty",
+    ]);
     await run(root, ["git", "remote", "add", "origin", root]);
   }
   const person = { kind: "person", person: "owner" };
   const agent = { kind: "agent", session: "task" };
-  const request = (caller, action, cwd, paths = []) => store.request({ workspace: "task", machine: "local", caller },
-    { home, run }, run, { action, cwd, paths, task: "task", name: "Sync schema" });
+  const request = (caller, action, cwd, paths = []) =>
+    store.request({ workspace: "task", machine: "local", caller }, { home, run }, run, {
+      action,
+      cwd,
+      paths,
+      task: "task",
+      name: "Sync schema",
+    });
   const now = Date.now();
   let day = 0;
   t.mock.method(Date, "now", () => now + day * 86400000);
   const { folder } = await request(person, "prepare", join(home, "web"));
   await request(agent, "bind", folder);
-  return { home, run, state, store, person, agent, request, folder, at: value => { day = value; } };
+  return {
+    home,
+    run,
+    state,
+    store,
+    person,
+    agent,
+    request,
+    folder,
+    at: (value) => {
+      day = value;
+    },
+  };
 }
 
-test("manual removal and expiry preserve ignored worktrees from a different repository", async t => {
+test("manual removal and expiry preserve ignored worktrees from a different repository", async (t) => {
   const { home, run, store, person, request, folder, at } = await fixture(t);
   const source = join(home, "web");
   writeFileSync(join(source, ".git/info/exclude"), "vendor/\n");
@@ -51,20 +88,23 @@ test("manual removal and expiry preserve ignored worktrees from a different repo
   assert.equal((await run(child, ["git", "branch", "--show-current"])).trim(), "foreign");
 });
 
-test("a write after the expiry snapshot survives at the session path", async t => {
+test("a write after the expiry snapshot survives at the session path", async (t) => {
   const { home, run, state, store, folder, at } = await fixture(t);
   const old = new Date(Date.now() + 60000);
   at(31);
   let edited = false;
-  await store.sweep(async () => ({ home, run: async (cwd, args) => {
-    const output = await run(cwd, args);
-    if (!edited && args[0] === "bash" && cwd === folder) {
-      writeFileSync(join(folder, "edit"), "just saved");
-      utimesSync(join(folder, "edit"), old, old);
-      edited = true;
-    }
-    return output;
-  } }));
+  await store.sweep(async () => ({
+    home,
+    run: async (cwd, args) => {
+      const output = await run(cwd, args);
+      if (!edited && args[0] === "bash" && cwd === folder) {
+        writeFileSync(join(folder, "edit"), "just saved");
+        utimesSync(join(folder, "edit"), old, old);
+        edited = true;
+      }
+      return output;
+    },
+  }));
   assert.ok(edited);
   assert.equal(readFileSync(join(folder, "edit"), "utf8"), "just saved");
   at(32);
@@ -72,7 +112,7 @@ test("a write after the expiry snapshot survives at the session path", async t =
   assert.equal((await run(folder, ["git", "branch", "--show-current"])).trim(), "sync-schema");
 });
 
-test("a restart recovers an interrupted expiry without discarding the staged checkout", async t => {
+test("a restart recovers an interrupted expiry without discarding the staged checkout", async (t) => {
   const { home, run, state, folder, at } = await fixture(t);
   at(31);
   await run(join(home, "web"), ["git", "worktree", "move", folder, `${folder}.expiring`]);
@@ -81,9 +121,11 @@ test("a restart recovers an interrupted expiry without discarding the staged che
   assert.equal(readFileSync(join(folder, "edit"), "utf8"), "recover me");
 });
 
-test("expiry is per repository, survives restart and restores only the requested checkout", async t => {
+test("expiry is per repository, survives restart and restores only the requested checkout", async (t) => {
   const { home, run, state, agent, request, folder, at } = await fixture(t);
-  const { repositories: [, api] } = await request(agent, "add", folder, ["api"]);
+  const {
+    repositories: [, api],
+  } = await request(agent, "add", folder, ["api"]);
   let store = service(state);
   const sweep = () => store.sweep(async () => ({ home, run }));
   at(29);
@@ -93,10 +135,19 @@ test("expiry is per repository, survives restart and restores only the requested
   at(30);
   await sweep();
   store = service(state);
-  const resume = (action, paths = []) => store.request({ workspace: "task", machine: "local", caller: agent },
-    { home, run }, run, { action, cwd: folder, paths, task: "task", name: "Sync schema" });
+  const resume = (action, paths = []) =>
+    store.request({ workspace: "task", machine: "local", caller: agent }, { home, run }, run, {
+      action,
+      cwd: folder,
+      paths,
+      task: "task",
+      name: "Sync schema",
+    });
   const resumed = await resume("bind");
-  assert.deepEqual(resumed.repositories.map(r => r.expired), [false, true]);
+  assert.deepEqual(
+    resumed.repositories.map((r) => r.expired),
+    [false, true],
+  );
   assert.ok(!existsSync(api.root));
   assert.ok(existsSync(join(folder, "edit")));
   const restored = await resume("add", ["api"]);

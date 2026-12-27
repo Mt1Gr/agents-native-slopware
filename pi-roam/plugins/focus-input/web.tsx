@@ -11,18 +11,21 @@ const focusInput: Command = { id: input.id("focus"), title: messages.message("fo
 
 function FocusCommand({ where, focus }: ComposerButtonProps) {
   // Let the closing command menu finish restoring its previous focus first.
-  useCommand(focusInput, where.conversation === undefined ? undefined : () => {
-    requestAnimationFrame(focus);
-  });
+  useCommand(
+    focusInput,
+    where.conversation === undefined
+      ? undefined
+      : () => {
+          requestAnimationFrame(focus);
+        },
+  );
   return null;
 }
 
 export default defineFacet((_host, self) => {
   self.contribute(Translations, messages.translations);
   command(self, focusInput);
-  self.contribute(CodingRailSections, [
-    { slot: "header", part: input.id("rail"), order: 61, component: RailCommand },
-  ]);
+  self.contribute(CodingRailSections, [{ slot: "header", part: input.id("rail"), order: 61, component: RailCommand }]);
   // Unlike controls, below stays mounted even when buttons overflow into More.
   composerPart(self, { slot: "below", part: input.id("handler"), component: FocusCommand });
 });

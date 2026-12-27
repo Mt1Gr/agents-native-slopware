@@ -4,17 +4,30 @@ import { join } from "node:path";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
-import { DESKTOP, ids, openPage, owner, PHONE, TEST_MODEL_PROVIDER, testModelProvider, thingsStore } from "@earendil-works/pi-roam/v1/testing";
+import {
+  DESKTOP,
+  ids,
+  openPage,
+  owner,
+  PHONE,
+  TEST_MODEL_PROVIDER,
+  testModelProvider,
+  thingsStore,
+} from "@earendil-works/pi-roam/v1/testing";
 import bundle from "../../../bundle.json" with { type: "json" };
 import { reportFailure } from "../../../test/failure.mjs";
 
 // Drag, navigation, Review First and Archive all act on the same sidebar rows.
-const page = await openPage({
-  plugins: [...bundle.plugins.map(name => join(import.meta.dirname, "../..", name)), TEST_MODEL_PROVIDER],
-  as: owner, viewport: DESKTOP,
-}, ctx);
+const page = await openPage(
+  {
+    plugins: [...bundle.plugins.map((name) => join(import.meta.dirname, "../..", name)), TEST_MODEL_PROVIDER],
+    as: owner,
+    viewport: DESKTOP,
+  },
+  ctx,
+);
 const { browser: b, server } = page;
-const row = id => `a[data-coding-row="${id}"]`;
+const row = (id) => `a[data-coding-row="${id}"]`;
 const box = '[contenteditable="true"]';
 const active = `document.querySelector('a[data-coding-row][aria-current="page"]')`;
 async function start(title) {
@@ -29,11 +42,23 @@ async function hover(id) {
 }
 try {
   copyFileSync(new URL("../../../config/keybindings.json", import.meta.url), join(server.dataDir, "keybindings.json"));
-  const workspace = await server.host.root(async c => (await c.get(Things, {})).pi({}, c), ctx);
+  const workspace = await server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
   await testModelProvider(server, { workspace, by: page.as, script: ["ok"] }, ctx);
-  const { workspace: project } = await server.host.root(async c => makeWorkspace(await c.get(Things, {}), Project, {
-    workspace, name: "Website", input: { folder: ids.folder(server.dataDir) }, by: { kind: "person", person: page.as.person },
-  }, c), ctx);
+  const { workspace: project } = await server.host.root(
+    async (c) =>
+      makeWorkspace(
+        await c.get(Things, {}),
+        Project,
+        {
+          workspace,
+          name: "Website",
+          input: { folder: ids.folder(server.dataDir) },
+          by: { kind: "person", person: page.as.person },
+        },
+        c,
+      ),
+    ctx,
+  );
   await page.open("/");
   await b.wait(`document.body.innerText.includes('Coding')`);
   await b.click("button:not([aria-label])");
@@ -86,7 +111,10 @@ try {
     assert.equal(error.kind, "transaction_cancelled");
     assert.equal(error.object, "pi.things.store");
     assert.equal(error.error.code, "released");
-    assert.equal(error.error.message, `pi.things.move-reported(${workspace}|${target}|${project}|person:${page.as.person}): ended`);
+    assert.equal(
+      error.error.message,
+      `pi.things.move-reported(${workspace}|${target}|${project}|person:${page.as.person}): ended`,
+    );
     console.warn("Roam released the archived session's previous move preview");
   }
 } catch (error) {

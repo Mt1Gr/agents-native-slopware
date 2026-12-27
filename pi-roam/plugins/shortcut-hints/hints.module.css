@@ -9,7 +9,10 @@ kbd.hint {
   /* Blend the soft fill 12% toward the canvas without fading the shortcut. */
   --canvas: var(--semantic-color-background-canvas);
   --ink: var(--semantic-color-text-primary);
-  --soft: light-dark(color-mix(in srgb, var(--ink) 6.75%, var(--canvas)), color-mix(in srgb, var(--ink) 11%, var(--canvas)));
+  --soft: light-dark(
+    color-mix(in srgb, var(--ink) 6.75%, var(--canvas)),
+    color-mix(in srgb, var(--ink) 11%, var(--canvas))
+  );
   background: color-mix(in srgb, var(--soft) 88%, var(--canvas));
   color: color-mix(in srgb, var(--semantic-color-text-secondary) 75%, var(--ink));
   font: var(--semantic-typography-ui-secondary);

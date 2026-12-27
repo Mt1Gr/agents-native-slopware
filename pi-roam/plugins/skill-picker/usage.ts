@@ -3,8 +3,7 @@ function stored(key: string): Map<string, number> {
     const entries = Object.entries(JSON.parse(localStorage.getItem(key) ?? "{}"));
     return new Map(
       entries.filter(
-        (pair): pair is [string, number] =>
-          typeof pair[1] === "number" && Number.isSafeInteger(pair[1]) && pair[1] > 0,
+        (pair): pair is [string, number] => typeof pair[1] === "number" && Number.isSafeInteger(pair[1]) && pair[1] > 0,
       ),
     );
   } catch {

@@ -14,16 +14,28 @@ function carry(link: HTMLAnchorElement, event: DragEvent) {
   const title = doc.createElement("span");
   title.textContent = link.querySelector("[data-coding-row-name]")?.textContent ?? link.textContent;
   Object.assign(title.style, {
-    display: "-webkit-box", webkitBoxOrient: "vertical", webkitLineClamp: "2",
-    overflow: "hidden", overflowWrap: "anywhere", textWrap: "balance",
+    display: "-webkit-box",
+    webkitBoxOrient: "vertical",
+    webkitLineClamp: "2",
+    overflow: "hidden",
+    overflowWrap: "anywhere",
+    textWrap: "balance",
   });
   preview.append(title);
   Object.assign(preview.style, {
-    position: "fixed", top: "0", left: "0", width: `${row.getBoundingClientRect().width}px`, pointerEvents: "none",
-    font: "var(--semantic-typography-ui-label)", color: "var(--semantic-color-text-primary)",
-    paddingBlock: "var(--semantic-dimension-space-control-padding-block-small)", borderRadius: "var(--semantic-dimension-radius-small)",
-    zIndex: "var(--semantic-number-layer-overlay)", paddingInline: "var(--semantic-dimension-space-control-padding-inline-small)",
-    background: "var(--semantic-color-background-surface)", boxShadow: "var(--semantic-shadow-popup)",
+    position: "fixed",
+    top: "0",
+    left: "0",
+    width: `${row.getBoundingClientRect().width}px`,
+    pointerEvents: "none",
+    font: "var(--semantic-typography-ui-label)",
+    color: "var(--semantic-color-text-primary)",
+    paddingBlock: "var(--semantic-dimension-space-control-padding-block-small)",
+    borderRadius: "var(--semantic-dimension-radius-small)",
+    zIndex: "var(--semantic-number-layer-overlay)",
+    paddingInline: "var(--semantic-dimension-space-control-padding-inline-small)",
+    background: "var(--semantic-color-background-surface)",
+    boxShadow: "var(--semantic-shadow-popup)",
     outline: "var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary)",
   });
   doc.body.append(preview);
@@ -40,8 +52,10 @@ function carry(link: HTMLAnchorElement, event: DragEvent) {
     const x = e.clientX + 12 + width <= doc.documentElement.clientWidth ? e.clientX + 12 : e.clientX - width - 12;
     // Keep the whole destination readable even when entering at its top edge.
     const line = e.target instanceof Element ? e.target.closest<HTMLElement>(rowSelector) : null;
-    const target = line?.dataset.mtgrGlobal || line?.closest("[data-coding-item]")?.getAttribute("data-coding-item-of") === "place"
-      ? line.getBoundingClientRect() : null;
+    const target =
+      line?.dataset.mtgrGlobal || line?.closest("[data-coding-item]")?.getAttribute("data-coding-item-of") === "place"
+        ? line.getBoundingClientRect()
+        : null;
     const below = Math.max(e.clientY + 10, target ? target.bottom + 4 : 0);
     const above = Math.min(e.clientY - 10, target ? target.top - 4 : Infinity);
     const y = below + height <= doc.documentElement.clientHeight ? below : above - height;
@@ -66,9 +80,12 @@ function carry(link: HTMLAnchorElement, event: DragEvent) {
 }
 
 // Follow Roam's own link drag. Never infer a session from a dropped URL or mention.
-export function listen(rail: HTMLElement, dragging: (link?: HTMLAnchorElement) => void,
+export function listen(
+  rail: HTMLElement,
+  dragging: (link?: HTMLAnchorElement) => void,
   pinnedParent: (link: HTMLAnchorElement) => WorkspaceId | undefined,
-  move: (session: WorkspaceId, destination: WorkspaceId) => void) {
+  move: (session: WorkspaceId, destination: WorkspaceId) => void,
+) {
   const doc = rail.ownerDocument;
   let source: HTMLAnchorElement | undefined;
   let release: (() => void) | undefined;
@@ -80,7 +97,8 @@ export function listen(rail: HTMLElement, dragging: (link?: HTMLAnchorElement) =
     marked = row;
     if (row) {
       shadow = row.style.boxShadow;
-      row.style.boxShadow = "inset 0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-focus-halo, Highlight)";
+      row.style.boxShadow =
+        "inset 0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-focus-halo, Highlight)";
     }
   }
   // A row removed by another tab no longer bubbles dragend to the document.
@@ -97,8 +115,13 @@ export function listen(rail: HTMLElement, dragging: (link?: HTMLAnchorElement) =
   }
   function start(event: DragEvent) {
     clear();
-    if (!rail.closest('[data-coding-app="desktop"]') || !(event.target instanceof Element) ||
-      !rail.contains(event.target) || !event.dataTransfer) return;
+    if (
+      !rail.closest('[data-coding-app="desktop"]') ||
+      !(event.target instanceof Element) ||
+      !rail.contains(event.target) ||
+      !event.dataTransfer
+    )
+      return;
     const link = event.target.closest<HTMLAnchorElement>("a[data-coding-row]");
     if (!link?.closest('[data-coding-item-of="session"], [data-coding-pinned-item]')) return;
     // Chrome opens Split View at the window edge for link drags. Keep Roam's mention and plain-text URL.
@@ -111,10 +134,13 @@ export function listen(rail: HTMLElement, dragging: (link?: HTMLAnchorElement) =
   }
   function over(event: DragEvent) {
     if (!source || !rail.contains(source) || !event.dataTransfer) return clear();
-    const line = event.target instanceof Element && rail.contains(event.target)
-      ? event.target.closest<HTMLElement>(rowSelector) : null;
+    const line =
+      event.target instanceof Element && rail.contains(event.target)
+        ? event.target.closest<HTMLElement>(rowSelector)
+        : null;
     const item = line?.closest<HTMLElement>("[data-coding-item]");
-    const to = line?.dataset.mtgrGlobal ?? (item?.dataset.codingItemOf === "place" ? item.dataset.codingItem : undefined);
+    const to =
+      line?.dataset.mtgrGlobal ?? (item?.dataset.codingItemOf === "place" ? item.dataset.codingItem : undefined);
     const parent = source.closest<HTMLElement>("[data-coding-level]")?.dataset.codingLevel ?? pinnedParent(source);
     if (!line || !to || to === parent) return mark();
     event.preventDefault();

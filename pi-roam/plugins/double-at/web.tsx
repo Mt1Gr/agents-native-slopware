@@ -1,12 +1,6 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Composer, type ComposerSuggestionMatch, SearchDialog, Text } from "@earendil-works/elanor-react";
-import {
-  defineFacet,
-  PI_WORKSPACE,
-  RolePlaces,
-  type RolePlaceRow,
-  Translations,
-} from "@earendil-works/pi-roam/v1";
+import { defineFacet, PI_WORKSPACE, RolePlaces, type RolePlaceRow, Translations } from "@earendil-works/pi-roam/v1";
 import { SessionMention, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   ChatBubbleIcon,
@@ -82,12 +76,7 @@ function renderButton({ href: _href, ...props }: { href?: string; children?: Rea
   return <button type="button" {...props} />;
 }
 
-function Sessions({
-  where,
-  anchor,
-  popup,
-  range,
-}: Pick<ComposerButtonProps, "where"> & Target & { popup: Popup }) {
+function Sessions({ where, anchor, popup, range }: Pick<ComposerButtonProps, "where"> & Target & { popup: Popup }) {
   const { t } = useMessages(messages);
   const actions = Composer.useActions<MentionChip>();
   const [draft] = useState(() => actions.getValue());
@@ -203,12 +192,8 @@ function Sessions({
                           pick(row);
                         }}
                       >
-                        <CommandResultContent
-                          icon={working ? <SessionMark status="working" /> : <ChatBubbleIcon />}
-                        >
-                          <Text
-                            style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                          >
+                        <CommandResultContent icon={working ? <SessionMark status="working" /> : <ChatBubbleIcon />}>
+                          <Text style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                             {row.name}
                           </Text>
                         </CommandResultContent>

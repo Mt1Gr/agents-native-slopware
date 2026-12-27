@@ -75,7 +75,11 @@ export async function setup(run: Run, root: string): Promise<"skipped" | "succee
     if (!script.command?.trim()) throw new Error("Missing t3.json worktree setup command");
     argv = ["sh", "-c", script.command];
   } else {
-    const executable = await run(root, ["sh", "-c", "if [ -f .agents/setup ] && [ -x .agents/setup ]; then echo yes; fi"]);
+    const executable = await run(root, [
+      "sh",
+      "-c",
+      "if [ -f .agents/setup ] && [ -x .agents/setup ]; then echo yes; fi",
+    ]);
     if (!executable.trim()) return "skipped";
     argv = ["./.agents/setup"];
   }

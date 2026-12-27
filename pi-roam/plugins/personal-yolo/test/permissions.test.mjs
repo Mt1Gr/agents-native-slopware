@@ -138,7 +138,8 @@ test("only personal private sessions receive Admin; cleanup preserves manual and
     assert.equal(await role(active), "admin");
     await mode.toggle({ enabled: true }, ctx);
     const { workspace: session } = await root.makeWorkspace(
-      { kind: SessionWorkspace.name, name: "Share later", input: { shared: false } }, ctx,
+      { kind: SessionWorkspace.name, name: "Share later", input: { shared: false } },
+      ctx,
     );
     await check(session);
     assert.equal(await role(session), "admin");
@@ -163,7 +164,10 @@ test("only personal private sessions receive Admin; cleanup preserves manual and
   server = await server.restart(context);
   await visit(async ({ mode, role, ctx }) => {
     assert.equal(mode.ledger.value.enabled, false);
-    assert.equal(mode.ledger.value.entries.some((entry) => entry.session === revoked), false);
+    assert.equal(
+      mode.ledger.value.entries.some((entry) => entry.session === revoked),
+      false,
+    );
     assert.equal((await ctx.get(Workspace, { workspace: revoked })).info.value.private, false);
     assert.equal(await role(revoked), undefined);
     assert.equal(await role(shared), undefined);

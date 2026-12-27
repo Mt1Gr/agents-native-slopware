@@ -203,7 +203,9 @@ function Panel({ held, pi, settings }: { held: Control; pi: WorkspaceId; setting
         }
         onChange={(enabled) => (enabled ? void run((ctx) => plain.toggle({ enabled }, ctx)) : void stop())}
       />
-      {stopFailed && <ActionRow plain label="Retry stop" disabled={pending || !connected} onChoose={() => void stop()} />}
+      {stopFailed && (
+        <ActionRow plain label="Retry stop" disabled={pending || !connected} onChoose={() => void stop()} />
+      )}
       {error && <RowNote>{error}</RowNote>}
       {failed.map((session) => (
         <ActionRow
@@ -261,7 +263,10 @@ function Panel({ held, pi, settings }: { held: Control; pi: WorkspaceId; setting
         return (
           <Fragment key={session}>
             <RowNote>
-              <a className={styles.session} href={links.href({ kind: "workspace", workspace: session })}>{title}</a>:{" "}
+              <a className={styles.session} href={links.href({ kind: "workspace", workspace: session })}>
+                {title}
+              </a>
+              :{" "}
               {canRemove
                 ? "Check Global sharing before removing Admin. Manual changes may look identical."
                 : "YOLO can’t safely remove this grant. Adjust access in Global sharing or keep it as manual."}

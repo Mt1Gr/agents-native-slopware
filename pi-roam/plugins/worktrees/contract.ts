@@ -25,6 +25,9 @@ export const Worktrees = worktrees.remote("worktrees", {
   admission: obj({}),
   state: {},
   methods: {
-    request: method(obj({ action: str(), cwd: str(), task: str(), paths: arr(str(), { max: 32 }), name: str() }), obj({ json: str() })),
+    request: method(
+      obj({ action: str(), cwd: str(), task: str(), paths: arr(str(), { max: 32 }), name: str() }),
+      obj({ json: str() }),
+    ),
   },
 });

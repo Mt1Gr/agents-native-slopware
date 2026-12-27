@@ -12,7 +12,9 @@ const roam = realpathSync("node_modules/@earendil-works/pi-roam");
 const version = JSON.parse(readFileSync(join(roam, "package.json"))).version;
 const build = createHash("sha256");
 for (const file of ["main.js", "worker.js", "src/web/page.js"]) build.update(readFileSync(join(roam, "dist", file)));
-console.log(`Roam ${version} (${build.digest("hex").slice(0, 16)}) · ${execFileSync(chrome, ["--version"], { encoding: "utf8" }).trim()}`);
+console.log(
+  `Roam ${version} (${build.digest("hex").slice(0, 16)}) · ${execFileSync(chrome, ["--version"], { encoding: "utf8" }).trim()}`,
+);
 
 // The SDK attaches timeout diagnostics (pending action, console and screenshot) to node:test cases.
 const scenarios = new Set(globSync("plugins/*/test/browser.mjs").sort());

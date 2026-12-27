@@ -1,6 +1,16 @@
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { defineFacet } from "@earendil-works/pi-roam/v1";
-import { CheckIcon, createPortal, DownloadIcon, type Held, pageHold, RefreshIcon, useAction, useHeld, useMe } from "@earendil-works/pi-roam/v1/web";
+import {
+  CheckIcon,
+  createPortal,
+  DownloadIcon,
+  type Held,
+  pageHold,
+  RefreshIcon,
+  useAction,
+  useHeld,
+  useMe,
+} from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
 import { Updates } from "./contract.ts";
 import styles from "./indicator.module.css";
@@ -66,10 +76,18 @@ function Indicator({ held }: { held: Held<typeof Updates, typeof read> }) {
   }[phase];
   return createPortal(
     <Tooltip.Root>
-      <Tooltip.Trigger render={
-        <IconButton density="compact" aria-label={label} disabled={spinning || success}
-          onClick={() => void run((ctx) => target ? held.plain.apply({ target }, ctx) : held.plain.check({ manual: true }, ctx))} />
-      }>
+      <Tooltip.Trigger
+        render={
+          <IconButton
+            density="compact"
+            aria-label={label}
+            disabled={spinning || success}
+            onClick={() =>
+              void run((ctx) => (target ? held.plain.apply({ target }, ctx) : held.plain.check({ manual: true }, ctx)))
+            }
+          />
+        }
+      >
         <span className={styles.glyph} data-phase={phase} aria-hidden="true">
           {success ? <CheckIcon /> : spinning || phase === "retry" ? <RefreshIcon /> : <DownloadIcon />}
         </span>

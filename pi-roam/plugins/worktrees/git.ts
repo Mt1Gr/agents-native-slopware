@@ -87,7 +87,11 @@ async function source(run: Run, repo: Repo, local: boolean) {
   let trunk: string;
   if (!remote) {
     const branches = (await here("for-each-ref", "--format=%(refname:strip=2)", "refs/heads")).split("\n");
-    if (!branches[0]) throw new SourceUnavailable("No local branch has a commit. Using the current folder edits your files directly.", "unborn");
+    if (!branches[0])
+      throw new SourceUnavailable(
+        "No local branch has a commit. Using the current folder edits your files directly.",
+        "unborn",
+      );
     if (!local) throw new SourceUnavailable("No origin configured. Use the local default branch instead?");
     trunk =
       ["main", "master", "trunk"].find((name) => branches.includes(name)) ??
@@ -101,7 +105,8 @@ async function source(run: Run, repo: Repo, local: boolean) {
       if (!branch || !commit || branch === "HEAD") throw new Error("Missing default branch");
       trunk = `origin/${branch}`;
       const ref = `refs/remotes/${trunk}`;
-      if (await here("symbolic-ref", "--no-recurse", "-q", ref).catch(() => "")) throw new Error("Symbolic tracking ref");
+      if (await here("symbolic-ref", "--no-recurse", "-q", ref).catch(() => ""))
+        throw new Error("Symbolic tracking ref");
       // Fetch without a destination: a tracking ref can become symbolic during transport.
       await run(
         repo.root,
@@ -256,7 +261,14 @@ export async function expire(run: Run, repo: Repo, root: string, branch: string,
   return changed;
 }
 
-export async function remove(run: Run, repo: Repo, root: string, branch: string, managed: boolean, force: boolean | Activity = false) {
+export async function remove(
+  run: Run,
+  repo: Repo,
+  root: string,
+  branch: string,
+  managed: boolean,
+  force: boolean | Activity = false,
+) {
   const primary = await removable(run, repo, root, branch, managed);
   const head = managed && branch ? await git(run, root)("rev-parse", "HEAD") : undefined;
   const here = git(run, primary.root);

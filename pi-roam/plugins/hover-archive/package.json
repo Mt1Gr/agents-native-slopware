@@ -5,5 +5,13 @@
   "type": "module",
   "peerDependencies": {
     "@earendil-works/pi-roam": "^1.10.0"
+  },
+  "description": "Show an Archive button beside the Coding sidebar session menu on hover.",
+  "keywords": [
+    "pi-roam-plugin"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@earendil-works/pi-roam": "1.12.0"
   }
 }

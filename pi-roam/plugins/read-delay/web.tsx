@@ -9,6 +9,7 @@ import {
   type TranscriptProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ComponentType, useLayoutEffect, useRef } from "react";
+import { readDelay } from "./plugin.ts";
 import styles from "./read.module.css";
 
 // Roam reports each timestamp only once. Keep it pending across blur and scroll,
@@ -128,7 +129,7 @@ function wrappers(NativeTranscript: ComponentType<TranscriptProps>, NativeCompos
 export default defineFacet((host) => {
   // Facet contributions are available before this host-lifetime object goes live.
   // Capture both native components before publishing our own replacements.
-  contribute(host, "mtgr.read-delay.wrap", (self) => {
+  contribute(host, readDelay.id("wrap"), (self) => {
     const registry = self.registry(Components);
     const entries = self.writable<readonly ComponentEntry[]>([]);
     self.contribute(Components, entries);

@@ -5,5 +5,13 @@
   "type": "module",
   "peerDependencies": {
     "@earendil-works/pi-roam": "^1.10.0"
+  },
+  "description": "Hold Control or Command to see shortcuts beside Coding controls. Choose a project from the new session composer.",
+  "keywords": [
+    "pi-roam-plugin"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@earendil-works/pi-roam": "1.12.0"
   }
 }

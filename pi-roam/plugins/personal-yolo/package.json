@@ -5,5 +5,16 @@
   "type": "module",
   "peerDependencies": {
     "@earendil-works/pi-roam": "^1.11.0"
+  },
+  "description": "Let the sole owner grant Global Admin to private sessions. Turn off and verify cleanup before sharing or disabling the plugin.",
+  "keywords": [
+    "pi-roam-plugin"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@earendil-works/pi-roam": "1.12.0"
+  },
+  "exports": {
+    "./contract": "./contract.ts"
   }
 }

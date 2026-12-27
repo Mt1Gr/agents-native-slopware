@@ -92,7 +92,8 @@ export class SearchService {
             : failure.status === 401 || failure.status === 403
               ? 5 * 60_000
               : 15_000;
-        this.cooldowns.set(provider.id, this.now() + cooldown);
+        // Another in-flight search may already have received a longer Retry-After.
+        this.cooldowns.set(provider.id, Math.max(this.cooldowns.get(provider.id) ?? 0, this.now() + cooldown));
         errors.push(`${provider.id}: ${failure.message}`);
       }
     }

@@ -109,6 +109,34 @@ test("fallback is sticky and cooldown respects Retry-After", async () => {
   now += 10001;
   assert.equal(service.status()[0].cooldownSeconds, 0);
 });
+test("a late failure cannot shorten a concurrent Retry-After", async () => {
+  let now = 0;
+  let finish!: (response: Response) => void;
+  let calls = 0;
+  const providers = createProviders(async () => {
+    calls++;
+    if (calls === 1)
+      return new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+    if (calls === 2) return new Response(null, { status: 429, headers: { "Retry-After": "60" } });
+    return Response.json({ results: [row] });
+  });
+  const service = new SearchService(
+    providers.filter((p) => p.id === "tavily"),
+    () => now,
+  );
+  const pending = service.search("slow");
+  await assert.rejects(service.search("limited"), /HTTP 429/);
+  now = 1000;
+  finish(new Response(null, { status: 503 }));
+  await assert.rejects(pending, /HTTP 503/);
+  now = 59999;
+  await assert.rejects(service.search("early"), /Retry in about 1s/);
+  assert.equal(calls, 2);
+  now = 60000;
+  assert.equal((await service.search("recovered")).results[0].url, row.url);
+});
 test("cache avoids repeat network work and reset clears it", async () => {
   let calls = 0;
   const service = new SearchService([

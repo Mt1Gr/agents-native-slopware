@@ -11,6 +11,20 @@ Make the common path obvious, keep secondary complexity accessible and introduce
 
 We usually run Pi in a full-screen terminal. Design for that layout first.
 
+## Check Pi’s implementation guidance
+
+Before implementing or reviewing a Pi TUI, read `node_modules/@earendil-works/pi-coding-agent/docs/tui.md` from the repository root. If it’s missing, open the [upstream guide](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/tui.md) at the `v<version>` tag matching `@earendil-works/pi-coding-agent` in `pi/package.json` under `devDependencies`.
+
+Before proposing or making a change, trace the component’s output to what the user sees. Check whether another extension wraps, replaces, groups or hides it. For tool output, inspect `pi/extensions/ui-transcript/` and verify the change in the affected transcript view.
+
+Use this skill for design decisions and Pi’s guide for component behavior. Start with `ctx.ui` methods. If you need a custom component, inspect the closest example in the same package’s `examples/extensions/`, such as `preset.ts` for selectors or `overlay-qa-tests.ts` for overlays.
+
+Consult the relevant bundled reference as needed:
+
+- For component APIs, focus propagation and mouse handling, see `node_modules/@earendil-works/pi-tui/README.md`.
+- For tool renderers and shortcut hints, see “Custom Rendering” in `pi-coding-agent/docs/extensions.md`.
+- In the same `docs/` directory, use `keybindings.md` for action IDs and remapping, `themes.md` for semantic color roles and `terminal-setup.md` to diagnose terminal-specific input or display issues.
+
 ## Study precedents
 
 Before migrating or refactoring an existing UI, capture the affected states and interactions in real Pi so you can repeat them after the change.

@@ -28,9 +28,9 @@ async function recentSession(path: string, since: number, signal: AbortSignal) {
   const stream = createReadStream(path, { encoding: "utf8" });
   try {
     let header: SessionHeader | undefined;
-    let name,
-      firstMessage = "",
-      last = 0;
+    let name: string | undefined;
+    let firstMessage = "";
+    let last = 0;
     for await (const row of createInterface({ input: stream, crlfDelay: Infinity })) {
       if (signal.aborted) return;
       const [entry] = parseSessionEntries(row);

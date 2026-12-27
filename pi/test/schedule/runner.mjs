@@ -67,7 +67,7 @@ test("reopen a question, steer once, change model, replay the answer and continu
   const { open, job, log, faux } = await fixture(t, [
     reply(fauxToolCall("inspect", {}), { stopReason: "toolUse" }),
     ask,
-    (ctx, _, state, model) => {
+    (_ctx, _, _state, model) => {
       requests.push(model.id);
       return reply("Reviewed");
     },

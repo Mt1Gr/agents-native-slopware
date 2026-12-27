@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  type Api,
   type AssistantMessage,
   getDeclaredTools,
   getInitialSystemMessage,
@@ -102,7 +103,7 @@ function wireToolName(name: string): string {
   return `${name.replace(/[^A-Za-z0-9_-]/gu, "_").slice(0, 41)}_${digest}`;
 }
 
-export function prepareMessages(messages: Message[], model: Model<any>): Message[] {
+export function prepareMessages(messages: Message[], model: Model<Api>): Message[] {
   const toolCallIds = new Map<string, string>();
   return pairToolCalls(messages).map((message) => {
     if (message.role === "toolResult") {
@@ -310,7 +311,7 @@ export function prepareFrames(messages: Message[]): NativeFrame[] {
   }
 
   const final = frames.at(-1);
-  if (!final || final.type !== "user" || final.message.content.length === 0) {
+  if (final?.type !== "user" || final.message.content.length === 0) {
     throw new Error("Claude Code history must end in a non-empty user or tool-result message");
   }
 

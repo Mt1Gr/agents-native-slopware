@@ -169,7 +169,8 @@ export function createSideAgent(
 
   async function run(question: string, signal: AbortSignal, onText: (fullText: string) => void): Promise<string> {
     signal.throwIfAborted();
-    const session = (runtime ??= await loadTools());
+    runtime ??= await loadTools();
+    const session = runtime;
     signal.throwIfAborted();
     if (closing) throw new Error("Side chat closed.");
     const sources = new Map(pi.getAllTools().map((tool) => [tool.name, tool.sourceInfo.path]));
@@ -232,7 +233,8 @@ export function createSideAgent(
   }
   function ask(...args: Parameters<typeof run>) {
     if (closing) return Promise.reject(new Error("Side chat closed."));
-    return (running = run(...args));
+    running = run(...args);
+    return running;
   }
   function save() {
     const saved = SessionManager.create(cwd, ctx.sessionManager.getSessionDir() || undefined);

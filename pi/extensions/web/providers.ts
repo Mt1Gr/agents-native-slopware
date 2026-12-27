@@ -23,10 +23,13 @@ export function clip(text: string, limit: number) {
 }
 
 export function cleanText(value: string) {
-  return value
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u001B]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  return (
+    value
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: Discard control bytes from provider output.
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u001B]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
 }
 
 export function cleanUrl(value: string) {

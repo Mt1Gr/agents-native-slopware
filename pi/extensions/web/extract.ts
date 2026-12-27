@@ -9,6 +9,7 @@ export type Extracted = { title: string; markdown: string };
 
 function safeCharacters(text: string) {
   // Keep LF and tab (code indentation), but not terminal control sequences.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: Discard control bytes in extracted text.
   return text.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
 }
 

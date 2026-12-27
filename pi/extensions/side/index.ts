@@ -56,7 +56,9 @@ function reserveDrawer(tui: DrawerHost) {
       child.render = render;
     };
   });
-  return () => restore.forEach((undo) => undo());
+  return () => {
+    for (const undo of restore) undo();
+  };
 }
 
 export default function side(pi: ExtensionAPI) {

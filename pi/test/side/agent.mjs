@@ -157,7 +157,7 @@ test("Side runs enabled tools without falling back to shadowed builtins and stre
   assert.equal(results[1].isError, false);
   assert.ok(updates.length > 2);
   assert.equal(updates.at(-1), "Checking\n\nAnswer");
-  updates.forEach((text, i) => assert.ok(text.startsWith(updates[i - 1] ?? "")));
+  for (const [i, text] of updates.entries()) assert.ok(text.startsWith(updates[i - 1] ?? ""));
   pi.getActiveTools = () => [];
   await ask("again", signal, ignore);
   assert.deepEqual(getCurrentTools(requests[2]), []);

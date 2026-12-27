@@ -47,7 +47,7 @@ export function receiveSteering(dir: string, send: (message: string) => void) {
     const key = `steer-${id}` as const;
     const request = read(dir, key);
     if (!request || !claim(dir, key)) continue;
-    let error;
+    let error: string | undefined;
     try {
       if (Date.now() >= request.expires) throw Error("Not sent: message expired.");
       send(request.message);

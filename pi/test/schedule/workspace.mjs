@@ -133,6 +133,7 @@ test("writes reject links and Git paths; large previews stay bounded", async (t)
 test("only exact commands bypass approval, with restricted environment and cancellation", async (t) => {
   const { job, call, events } = fixture(t);
   const controller = new AbortController();
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: The shell expands HOME.
   const command = 'printf "%s" "${HOME-unset}"';
   job.commands.push(command, "sleep 10");
   assert.equal(await call("bash", { command }), "unset");

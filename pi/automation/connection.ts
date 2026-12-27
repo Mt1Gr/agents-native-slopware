@@ -92,7 +92,7 @@ export function connection(ctx: ExtensionContext, changed: () => void, disconnec
     clearTimeout(retry);
     if (!existsSync(socketPath)) return reconnect();
     tree = worktree(owner.cwd);
-    const peer = (socket = client(
+    const peer = client(
       socketPath,
       (flags: Record<Capability, boolean>) => {
         // Another Pi session may have enabled or removed a capability.
@@ -108,7 +108,8 @@ export function connection(ctx: ExtensionContext, changed: () => void, disconnec
         enabled = { background: false, schedule: false };
         reconnect();
       },
-    ));
+    );
+    socket = peer;
     handshake = peer
       .request("hello", { ...owner, tree, profile: getAgentDir() })
       .then(async (value) => {

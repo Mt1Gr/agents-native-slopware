@@ -482,7 +482,7 @@ test("a transient provider retry consumes no tool rounds", async (t) => {
 });
 
 test("takeover rejects stale answers, switches model and deduplicates launches", async (t) => {
-  const f = await fixture(t, [question, (_ctx, _, state, model) => reply(model.id)]);
+  const f = await fixture(t, [question, (_ctx, _, _state, model) => reply(model.id)]);
   const a = await f.peer("a"),
     b = await f.peer("b");
   const data = { plan: f.plan, key: "launch" };
@@ -505,12 +505,12 @@ test("takeover rejects stale answers, switches model and deduplicates launches",
 test("a model change during a request only affects the next generation", async (t) => {
   const gate = Promise.withResolvers();
   const f = await fixture(t, [
-    async (_, __, state, model) => {
+    async (_, __, _state, model) => {
       assert.equal(model.id, "one");
       await gate.promise;
       return reply(fauxToolCall("search", { query: "unused" }), { stopReason: "toolUse" });
     },
-    (_, __, state, model) => reply(model.id),
+    (_, __, _state, model) => reply(model.id),
   ]);
   const a = await f.peer("a");
   const j = await a("start", null, { plan: f.plan, key: "switch" });

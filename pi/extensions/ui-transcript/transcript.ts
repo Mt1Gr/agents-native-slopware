@@ -107,7 +107,10 @@ function passiveBlock(host: Component, selfFramed: Set<string>, theme: Theme): B
   if (!(host instanceof Container) || !("setExpanded" in host) || typeof host.setExpanded !== "function") return;
   if (Reflect.get(host, host instanceof ToolExecutionComponent ? "expanded" : "_expanded")) return opened.get(host);
   opened.delete(host);
-  let kind: Block["kind"], name, data, content;
+  let kind: Block["kind"];
+  let name: string;
+  let data: { truncation?: { truncated?: boolean } } | undefined;
+  let content: unknown;
   let views: Component[];
   if (host instanceof ToolExecutionComponent) {
     name = Reflect.get(host, "toolName");

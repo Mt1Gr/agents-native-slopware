@@ -115,7 +115,7 @@ function fallbackModel(info: DiscoveredClaudeModel, id: string): ClaudeCodeModel
   };
 }
 
-function fromBuiltin(info: DiscoveredClaudeModel, id: string, builtin: Model<"anthropic-messages">): ClaudeCodeModel {
+function fromBuiltin(id: string, builtin: Model<"anthropic-messages">): ClaudeCodeModel {
   const { api: _api, provider: _provider, baseUrl: _baseUrl, compat: _compat, ...metadata } = builtin;
   return {
     ...metadata,
@@ -141,7 +141,7 @@ export function modelFromDiscovery(info: DiscoveredClaudeModel): ClaudeCodeModel
     // adaptive models are assumed to be newer and therefore unable to disable thinking.
     builtin ? builtin.thinkingLevelMap?.off !== null : info.supportsAdaptiveThinking !== true,
   );
-  return builtin ? fromBuiltin(info, id, builtin) : fallbackModel(info, id);
+  return builtin ? fromBuiltin(id, builtin) : fallbackModel(info, id);
 }
 
 export const CLAUDE_CODE_MODELS: ClaudeCodeModel[] = FALLBACK_DISCOVERY.map(modelFromDiscovery);

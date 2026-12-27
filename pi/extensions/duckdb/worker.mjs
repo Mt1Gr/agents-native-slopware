@@ -33,7 +33,7 @@ async function readRows(result, limit) {
   for (;;) {
     if (interrupted) throw new Error("Query interrupted");
     const chunk = await result.fetchChunk();
-    if (!chunk || !chunk.rowCount) return data;
+    if (!chunk?.rowCount) return data;
     for (let i = 0; i < chunk.rowCount; i++) {
       if (rows.length === limit) return { ...data, truncated: true };
       const row = chunk.convertRowValues(i, JsonDuckDBValueConverter);

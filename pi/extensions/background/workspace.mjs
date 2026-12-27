@@ -219,7 +219,7 @@ export function workspaceTools(job, { begin, end, approve }) {
       description,
       parameters: obj(fields),
       executionMode: "sequential",
-      async execute(args, api, context) {
+      async execute(args, _api, context) {
         const signal = context?.abortSignal;
         signal?.throwIfAborted();
         const text = await fn(args, signal);

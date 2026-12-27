@@ -71,7 +71,7 @@ export default function subagents(pi: ExtensionAPI) {
   async function getPanel(ctx: ExtensionContext) {
     const { taskPanel } = await import("./ui/panel.ts");
     if (session !== ctx) return;
-    return (panel ??= taskPanel(
+    panel ??= taskPanel(
       pi,
       ctx,
       async (run, prompt) => {
@@ -102,7 +102,8 @@ export default function subagents(pi: ExtensionAPI) {
         if (run && !run.result) stop(run);
         update(inventory(dir));
       },
-    ));
+    );
+    return panel;
   }
   pi.on("session_shutdown", () => {
     report?.([]);

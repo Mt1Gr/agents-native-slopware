@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import * as http from "node:http";
 import * as https from "node:https";
 import type { AddressInfo } from "node:net";
-import type { AnthropicStreamEvent, NativeContentBlock, NativeMessage } from "./native-types.ts";
+import type { AnthropicStreamEvent, NativeMessage } from "./native-types.ts";
 
 function copy<T>(value: T): T {
   return structuredClone(value);

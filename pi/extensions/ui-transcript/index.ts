@@ -88,7 +88,7 @@ const verbs = new Map([
 
 function target(call: Call) {
   // Pi's argument preview may end in the middle of a JSON string.
-  let args;
+  let args: unknown;
   try {
     args = JSON.parse(call.args);
   } catch {
@@ -246,6 +246,7 @@ const fallbackResult: NonNullable<ToolRenderers["renderResult"]> = (result, { ex
     .flatMap((block) => {
       if (block.type === "image")
         return ctx.showImages && getCapabilities().images ? [] : [imageFallback(block.mimeType)];
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: Strip control characters from transcript text.
       return stripTerminalSequences(block.text).replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\ufff9-\ufffb]/g, "");
     })
     .join("\n");
@@ -490,7 +491,8 @@ export default function uiTranscript(pi: ExtensionAPI) {
         if (!state.toolPreviewRow && ctx.executionStarted && ctx.isPartial) return renderCall(args, theme, ctx);
         // Pi recovers each slot independently. If the call throws, its old
         // view is detached and the result must render in Pi's own slot.
-        const row: Row = (state.toolPreviewRow ??= {});
+        state.toolPreviewRow ??= {};
+        const row: Row = state.toolPreviewRow;
         state.toolPreviewView = undefined;
         // Ask Pi for the plain path and range instead of a second disclosure hint.
         const skill = name === "read" && /(?:^|[/\\])SKILL\.md$/.test(safeTarget(name, args) ?? "");

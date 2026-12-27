@@ -76,6 +76,7 @@ export function openPicker(
   function backdrop(lines: string[], width: number, height: number) {
     const base = lines.slice();
     for (let i = Math.max(0, base.length - height); i < base.length; i++) {
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: Strip ANSI styling from the selected row.
       base[i] = theme.fg("dim", base[i].replace(/\x1b\[[\d;:]*m/g, ""));
     }
     return composite.call(screen, base, width, height);
@@ -211,7 +212,8 @@ export function openPicker(
     if (current?.exchange) return preview(current.exchange, width, height, theme, current.writing);
     if (!t.path) return [dim("Preview unavailable")];
     if (saved?.id !== t.id) {
-      const selected = (saved = { id: t.id });
+      const selected = { id: t.id };
+      saved = selected;
       savedExchange(t.path).then(
         (exchange) => {
           if (!closed && saved === selected) {

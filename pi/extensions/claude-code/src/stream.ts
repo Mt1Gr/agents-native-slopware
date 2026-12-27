@@ -1,4 +1,5 @@
 import {
+  type Api,
   type AssistantMessage,
   type AssistantMessageEventStream,
   calculateCost,
@@ -94,7 +95,7 @@ function parseArguments(raw: string, fallback: ToolCall["arguments"]): ToolCall[
   }
 }
 
-function updateUsage(output: AssistantMessage, model: Model<any>, usage: Partial<NativeUsage> | undefined): void {
+function updateUsage(output: AssistantMessage, model: Model<Api>, usage: Partial<NativeUsage> | undefined): void {
   if (!usage) return;
   if (typeof usage.input_tokens === "number") output.usage.input = usage.input_tokens;
   if (typeof usage.output_tokens === "number") output.usage.output = usage.output_tokens;
@@ -168,7 +169,7 @@ class EventTranslator {
   private sawContentEvent = false;
 
   constructor(
-    private readonly model: Model<any>,
+    private readonly model: Model<Api>,
     private readonly output: AssistantMessage,
     private readonly stream: AssistantMessageEventStream,
     private readonly piNames: Map<string, string>,
@@ -342,7 +343,7 @@ export function normalizeError(error: unknown): string {
 }
 
 export function streamClaudeCode(
-  model: Model<any>,
+  model: Model<Api>,
   sourceContext: TranscriptContext,
   options?: SimpleStreamOptions,
 ): AssistantMessageEventStream {

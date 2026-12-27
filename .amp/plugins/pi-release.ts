@@ -13,7 +13,11 @@ export function releaseHandler(directory, secret) {
     const digest = createHmac("sha256", secret).update(event.body).digest();
     if (!timingSafeEqual(digest, Buffer.from(signature.slice(7), "hex"))) return;
 
-    let data;
+    let data: {
+      action?: unknown;
+      repository?: { full_name?: unknown };
+      release?: { draft?: unknown; prerelease?: unknown; tag_name?: unknown };
+    };
     try {
       data = JSON.parse(new TextDecoder().decode(event.body));
     } catch {

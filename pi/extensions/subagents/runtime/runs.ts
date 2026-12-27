@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
-import { finish, read, save, stopping } from "./store.ts";
+import { finish, type Pulse, read, save, stopping } from "./store.ts";
 import { liveSessions } from "./tmux.ts";
 
 export function inventory(root: string, live?: Set<string>, now = Date.now()) {
@@ -15,9 +15,9 @@ export function inventory(root: string, live?: Set<string>, now = Date.now()) {
     if (!job) continue;
     const pulse = read(dir, "pulse");
     let result = read(dir, "result");
-    let attention;
-    let blocked;
-    let contact;
+    let attention: string | undefined;
+    let blocked: Pulse["blocked"];
+    let contact: Pulse["contact"];
     if (!result) {
       sessions ??= liveSessions();
       const child = read(dir, "pending");

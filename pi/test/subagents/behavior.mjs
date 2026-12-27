@@ -59,6 +59,7 @@ test("detached Pi does not inherit a Herdr pane from an existing tmux server", a
   response.say("Yielding.");
   const child = await pi.input("CHECK_PANE");
   child.call("bash", {
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: Inspect the child shell's environment.
     command: 'printf "%s" "${PI_TASK_RUN##*/}:${HERDR_ENV+set}:${HERDR_PANE_ID+set}:${HERDR_SOCKET_PATH+set}"',
   });
   const data = await pi.tool();

@@ -51,7 +51,7 @@ export default function uiPrompt(pi: ExtensionAPI) {
       // before wrapping Omarchy's original rows, without rendering it onscreen.
       if (omarchy) ctx.ui.setFooter(undefined);
       const nativeFooter = omarchy ? dock.children[0] : footer;
-      ctx.ui.setFooter((_, theme, data) => {
+      ctx.ui.setFooter((_, _theme, data) => {
         project.branch = () => data.getGitBranch();
         return {
           invalidate() {

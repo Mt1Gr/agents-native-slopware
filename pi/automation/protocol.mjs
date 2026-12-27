@@ -14,6 +14,7 @@ export function text(value, max) {
     typeof value === "string" &&
     value.trim().length > 0 &&
     value.length <= max &&
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: Reject protocol controls except tabs and newlines.
     !/[\x00-\x08\x0b-\x1f\x7f]/.test(value)
   );
 }
@@ -29,8 +30,7 @@ export function receive(socket, handle) {
   socket.setEncoding("utf8");
   socket.on("data", (chunk) => {
     buffer += chunk;
-    let end;
-    while ((end = buffer.indexOf("\n")) !== -1) {
+    for (let end = buffer.indexOf("\n"); end !== -1; end = buffer.indexOf("\n")) {
       const line = buffer.slice(0, end);
       buffer = buffer.slice(end + 1);
       if (Buffer.byteLength(line) > limit) return socket.destroy();

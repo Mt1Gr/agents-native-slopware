@@ -17,6 +17,7 @@ import {
 import { withoutCursor } from "../../tui/text.ts";
 import type { createSideAgent, watchMain } from "./agent.ts";
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: Remove terminal controls while preserving newlines.
 export const clean = (s: string) => stripTerminalSequences(s).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, " ");
 type Turn = { question: string; answer: string };
 export type Chat = {
@@ -72,7 +73,8 @@ export function panel(
     chat.current = turn;
     chat.error = chat.scroll = undefined;
     chat.editor.disableSubmit = true;
-    const controller = (chat.running = new AbortController());
+    const controller = new AbortController();
+    chat.running = controller;
     try {
       turn.answer = await chat.ask(question, controller.signal, (text) => {
         turn.answer = text;

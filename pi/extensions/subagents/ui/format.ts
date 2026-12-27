@@ -3,6 +3,7 @@ import { stripTerminalSequences, Text, truncateToWidth } from "@earendil-works/p
 import type { summary } from "../runtime/runs.ts";
 
 export type { Run } from "../runtime/runs.ts";
+// biome-ignore lint/suspicious/noControlCharactersInRegex: Remove terminal controls while preserving newlines.
 export const clean = (s: string) => stripTerminalSequences(s).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, " ");
 export const line = (s: string) => clean(s).replace(/\s+/gu, " ").trim();
 

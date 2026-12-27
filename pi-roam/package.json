@@ -3,7 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc -p . && biome lint plugins config test && for plugin in plugins/*/plugin.json; do pi-roam plugin check \"${plugin%/*}\" || exit 1; done",
+    "lint": "biome lint --diagnostic-level=warn --error-on-warnings .",
+    "format": "biome format --write .",
+    "fix": "biome check --write --diagnostic-level=warn --error-on-warnings .",
+    "check": "biome check --diagnostic-level=warn --error-on-warnings . && tsc -p . && for plugin in plugins/*/plugin.json; do pi-roam plugin check \"${plugin%/*}\" || exit 1; done",
     "test:upgrade": "npm run check && npm test && npm run test:browser",
     "test": "node --test 'plugins/*/test/*.test.mjs' 'config/*.test.mjs'",
     "test:browser": "node --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 test/browser.mjs"

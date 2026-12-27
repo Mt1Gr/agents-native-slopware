@@ -2,19 +2,44 @@
   "name": "agents-native-slopware",
   "private": true,
   "license": "MIT",
-  "workspaces": ["pi", "pi/vendor/pi-intercom", "pi/extensions/web", "pi/extensions/schedule", "pi/extensions/background", "pi/extensions/duckdb", "pi/extensions/desktop", "skills/testing-with-playwright/scripts"],
+  "workspaces": [
+    "pi",
+    "pi/vendor/pi-intercom",
+    "pi/extensions/web",
+    "pi/extensions/schedule",
+    "pi/extensions/background",
+    "pi/extensions/duckdb",
+    "pi/extensions/desktop",
+    "skills/testing-with-playwright/scripts"
+  ],
   "overrides": {
-    "linkedom": { "htmlparser2": "11.0.0" }
+    "linkedom": {
+      "htmlparser2": "11.0.0"
+    }
   },
   "pi": {
-    "extensions": ["./pi/extensions"],
-    "prompts": ["./pi/prompts"],
-    "skills": ["./skills", "./node_modules/pi-intercom/skills"]
+    "extensions": [
+      "./pi/extensions"
+    ],
+    "prompts": [
+      "./pi/prompts"
+    ],
+    "skills": [
+      "./skills",
+      "./node_modules/pi-intercom/skills"
+    ]
   },
   "scripts": {
+    "lint": "biome lint --diagnostic-level=warn --error-on-warnings .",
+    "format": "biome format --write .",
+    "check": "biome check --diagnostic-level=warn --error-on-warnings .",
+    "fix": "biome check --write --diagnostic-level=warn --error-on-warnings .",
     "test": "npm test --workspaces --if-present",
     "test:install": "npm run test:install --workspace pi",
     "check:web": "npm run check:web --workspace pi",
     "test:live": "npm run test:live --workspace pi --"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12"
   }
 }

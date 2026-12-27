@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "pi": {
-    "extensions": ["./index.ts"]
+    "extensions": [
+      "./index.ts"
+    ]
   },
   "optionalDependencies": {
     "agent-desktop": "1.4.1"

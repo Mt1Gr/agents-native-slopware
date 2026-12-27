@@ -5,26 +5,28 @@ import { test } from "node:test";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 import notify from "../../extensions/notify/index.ts";
 
-test("Notify defers to direct Herdr and Rex sessions but keeps the fallback behind tmux", t => {
+test("Notify defers to direct Herdr and Rex sessions but keeps the fallback behind tmux", (t) => {
   const original = process.env;
-  t.after(() => { process.env = original; });
-  const sendsPreview = env => {
+  t.after(() => {
+    process.env = original;
+  });
+  const sendsPreview = (env) => {
     process.env = env;
     const handlers = new Map();
-    notify({on: (name, fn) => handlers.set(name, fn)});
+    notify({ on: (name, fn) => handlers.set(name, fn) });
     return handlers.has("agent_settled");
   };
-  for (const env of [{HC_TERMINAL_ID: "t1"}, {REX_BLOCK: "b1"}]) {
+  for (const env of [{ HC_TERMINAL_ID: "t1" }, { REX_BLOCK: "b1" }]) {
     assert.equal(sendsPreview(env), false);
-    assert.equal(sendsPreview({...env, TMUX: "nested"}), true);
-    assert.equal(sendsPreview({...env, PI_PROGRAM_STATUS: "0"}), true);
+    assert.equal(sendsPreview({ ...env, TMUX: "nested" }), true);
+    assert.equal(sendsPreview({ ...env, PI_PROGRAM_STATUS: "0" }), true);
   }
-  assert.equal(sendsPreview({PI_NOTIFY: "never"}), false);
-  assert.equal(sendsPreview({PI_TASK_RUN: "child", PI_NOTIFY: "always"}), false);
+  assert.equal(sendsPreview({ PI_NOTIFY: "never" }), false);
+  assert.equal(sendsPreview({ PI_TASK_RUN: "child", PI_NOTIFY: "always" }), false);
 });
 
-test("Pi notifies only after settling and strips terminal controls", async t => {
-  const pi = await sandbox(t, {extensions: [resolve(import.meta.dirname, "../../extensions/notify/index.ts")]});
+test("Pi notifies only after settling and strips terminal controls", async (t) => {
+  const pi = await sandbox(t, { extensions: [resolve(import.meta.dirname, "../../extensions/notify/index.ts")] });
   const log = join(pi.dir, "terminal");
   pi.tm("parent", "pipe-pane", "cat > terminal");
   const notifications = () => {
@@ -41,10 +43,10 @@ test("Pi notifies only after settling and strips terminal controls", async t => 
   assert.deepEqual(notifications(), ["\x1b]777;notify;π;Finished work ]bad\x07"]);
 });
 
-test("PI_NOTIFY=always keeps previews alongside native program status", async t => {
+test("PI_NOTIFY=always keeps previews alongside native program status", async (t) => {
   const pi = await sandbox(t, {
     env: { PI_PROGRAM_STATUS: "1", PI_NOTIFY: "always" },
-    extensions: [resolve(import.meta.dirname, "../../extensions/notify/index.ts")]
+    extensions: [resolve(import.meta.dirname, "../../extensions/notify/index.ts")],
   });
   pi.tm("parent", "pipe-pane", "cat > terminal");
   pi.start.say("Finished.");

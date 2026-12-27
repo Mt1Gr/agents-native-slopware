@@ -19,7 +19,7 @@ const service = `
   process.send('ready');`;
 
 for (const cut of ["before authorization", "before send", "before push", "after push"]) {
-  test(`SIGKILL ${cut}: never replay a shipping attempt`, { timeout: 15000 }, async t => {
+  test(`SIGKILL ${cut}: never replay a shipping attempt`, { timeout: 15000 }, async (t) => {
     const dir = mkdtempSync(join(tmpdir(), "pi-crash-"));
     const path = join(dir, "scheduler.sock");
     const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: "pipe" }).trim();
@@ -35,10 +35,15 @@ for (const cut of ["before authorization", "before send", "before push", "after 
     });
     async function open() {
       child = spawn(process.execPath, ["--input-type=module", "-e", service, dir, path], {
-        cwd: resolve(import.meta.dirname, "../../automation"), stdio: ["ignore", "ignore", "inherit", "ipc"],
+        cwd: resolve(import.meta.dirname, "../../automation"),
+        stdio: ["ignore", "ignore", "inherit", "ipc"],
       });
       await once(child, "message");
-      socket = client(path, () => {}, () => {});
+      socket = client(
+        path,
+        () => {},
+        () => {},
+      );
       const token = await socket.request("hello", { session: "A", file: join(dir, "a.jsonl"), cwd: dir, tree: dir });
       request = (op, data) => socket.request(op, { token, key: "job", ...data });
     }
@@ -51,10 +56,20 @@ for (const cut of ["before authorization", "before send", "before push", "after 
       }
     }
     await open();
-    await request("create", { prompt: `Push ${sha} to remote.git main`, commit: sha, shipping: true, auto: false,
-      at: 60000, zone: "UTC", dependsOnCodeChanges: true, exact: false });
+    await request("create", {
+      prompt: `Push ${sha} to remote.git main`,
+      commit: sha,
+      shipping: true,
+      auto: false,
+      at: 60000,
+      zone: "UTC",
+      dependsOnCodeChanges: true,
+      exact: false,
+    });
     const job = await due();
-    let grants = 0, sends = 0, pushes = 0;
+    let grants = 0,
+      sends = 0,
+      pushes = 0;
     async function deliver(stop) {
       const grant = await request("run", { revision: job.revision, confirmed: true });
       assert.ok(grant.attempt);
@@ -87,7 +102,7 @@ for (const cut of ["before authorization", "before send", "before push", "after 
   });
 }
 
-test("SIGKILL during a trusted command parks the assignment instead of repeating it", { timeout: 15000 }, async t => {
+test("SIGKILL during a trusted command parks the assignment instead of repeating it", { timeout: 15000 }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "pi-command-"));
   writeCapabilities(dir, { schedule: false, background: true });
   const path = join(dir, "scheduler.sock");
@@ -115,16 +130,42 @@ test("SIGKILL during a trusted command parks the assignment instead of repeating
   });
   async function open() {
     child = spawn(process.execPath, ["--input-type=module", "-e", script, dir, path, command], {
-      cwd: resolve(import.meta.dirname, "../../automation"), stdio: ["ignore", "ignore", "inherit", "ipc"],
+      cwd: resolve(import.meta.dirname, "../../automation"),
+      stdio: ["ignore", "ignore", "inherit", "ipc"],
     });
     await once(child, "message");
-    socket = client(path, () => {}, () => {});
-    const token = await socket.request("hello", { session: "A", file: join(dir, "a.jsonl"), cwd: dir, tree: dir, profile: dir });
+    socket = client(
+      path,
+      () => {},
+      () => {},
+    );
+    const token = await socket.request("hello", {
+      session: "A",
+      file: join(dir, "a.jsonl"),
+      cwd: dir,
+      tree: dir,
+      profile: dir,
+    });
     return (action, data) => socket.request("background", { token, action, api: 2, ...data });
   }
   const start = await open();
-  const { id } = await start("start", { key: "launch", plan: { name: "Test", prompt: "Run once", model: "one", provider: "faux",
-    base: git("rev-parse", "HEAD"), commands: [command], minutes: 1, maxTurns: 3, profile: dir, exact: false, zone: "UTC", at: 0 } });
+  const { id } = await start("start", {
+    key: "launch",
+    plan: {
+      name: "Test",
+      prompt: "Run once",
+      model: "one",
+      provider: "faux",
+      base: git("rev-parse", "HEAD"),
+      commands: [command],
+      minutes: 1,
+      maxTurns: 3,
+      profile: dir,
+      exact: false,
+      zone: "UTC",
+      at: 0,
+    },
+  });
   const receipt = join(dir, id, "receipt");
   while (!existsSync(receipt)) await sleep(10);
   child.kill("SIGKILL");
@@ -138,7 +179,7 @@ test("SIGKILL during a trusted command parks the assignment instead of repeating
 });
 
 for (const cut of ["before", "after"]) {
-  test(`SIGKILL ${cut} admission reconciles the receipt before checking expiry`, { timeout: 15000 }, async t => {
+  test(`SIGKILL ${cut} admission reconciles the receipt before checking expiry`, { timeout: 15000 }, async (t) => {
     const dir = mkdtempSync(join(tmpdir(), "pi-dispatch-"));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     const script = `
@@ -163,13 +204,15 @@ for (const cut of ["before", "after"]) {
       time = 119999;
       await bridge.drain();`;
     const child = spawn(process.execPath, ["--input-type=module", "-e", script, dir, cut], {
-      cwd: resolve(import.meta.dirname, "../../automation"), stdio: ["ignore", "ignore", "inherit"],
+      cwd: resolve(import.meta.dirname, "../../automation"),
+      stdio: ["ignore", "ignore", "inherit"],
     });
     assert.deepEqual(await once(child, "exit"), [null, "SIGKILL"]);
     const { openJobs } = await import("../../extensions/schedule/jobs.mjs");
     const { supervisor } = await import("../../extensions/background/supervisor.mjs");
     const { dispatch } = await import("../../automation/dispatch.mjs");
-    const now = () => 120000, changed = () => {};
+    const now = () => 120000,
+      changed = () => {};
     const jobs = await openJobs(join(dir, "jobs.sqlite"), changed, now);
     const agents = supervisor(dir, changed, now);
     try {
@@ -187,6 +230,9 @@ for (const cut of ["before", "after"]) {
         assert.deepEqual(agents.admit(intent), prior);
         assert.throws(() => agents.admit({ ...intent, approval: intent.approval + 1 }), /mismatch/);
       }
-    } finally { await agents.close(); await jobs.close(); }
+    } finally {
+      await agents.close();
+      await jobs.close();
+    }
   });
 }

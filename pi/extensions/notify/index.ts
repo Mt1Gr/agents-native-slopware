@@ -7,11 +7,18 @@ export default function notify(pi: ExtensionAPI) {
   if (mode === "never" || (mode !== "always" && usesProgramStatus())) return;
 
   let preview = "";
-  pi.on("agent_start", () => { preview = ""; });
+  pi.on("agent_start", () => {
+    preview = "";
+  });
   pi.on("message_end", ({ message }) => {
     if (message.role !== "assistant") return;
-    preview = message.stopReason === "error" ? "Run failed" : message.content
-      .filter(part => part.type === "text").map(part => part.text).join(" ");
+    preview =
+      message.stopReason === "error"
+        ? "Run failed"
+        : message.content
+            .filter((part) => part.type === "text")
+            .map((part) => part.text)
+            .join(" ");
   });
   pi.on("agent_settled", ({ aborted }, ctx) => {
     if (aborted || ctx.mode !== "tui") return;

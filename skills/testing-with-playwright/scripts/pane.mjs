@@ -1,19 +1,21 @@
-import { execFile } from 'node:child_process';
-import { access, constants, mkdir, mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { delimiter, isAbsolute, join, resolve } from 'node:path';
-import { promisify } from 'node:util';
+import { execFile } from "node:child_process";
+import { access, constants, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { delimiter, isAbsolute, join, resolve } from "node:path";
+import { promisify } from "node:util";
 
 const execute = promisify(execFile);
 
 async function executable(name) {
-  for (const dir of (process.env.PATH || '').split(delimiter)) {
+  for (const dir of (process.env.PATH || "").split(delimiter)) {
     if (!isAbsolute(dir)) continue;
     const file = resolve(dir, name);
     try {
       await access(file, constants.X_OK);
       if ((await stat(file)).isFile()) return file;
-    } catch { /* Not executable here. */ }
+    } catch {
+      /* Not executable here. */
+    }
   }
 }
 
@@ -51,57 +53,90 @@ trap 'rm -rf "$runtime"' EXIT
 
 export async function launchPane(url, dir) {
   const { TMUX, STY, HERDR_PANE_ID, HERDR_BIN_PATH, HC_TERMINAL_ID, REX_BLOCK, REX_BIN_DIR } = process.env;
-  if (TMUX || STY || process.platform === 'win32') return false;
-  const anchors = [HERDR_PANE_ID, HC_TERMINAL_ID, REX_BLOCK].filter(id => id?.trim());
+  if (TMUX || STY || process.platform === "win32") return false;
+  const anchors = [HERDR_PANE_ID, HC_TERMINAL_ID, REX_BLOCK].filter((id) => id?.trim());
   if (anchors.length !== 1) return false;
   const [anchor] = anchors;
-  const viewer = await executable('terminal-browser');
-  if (!viewer) throw new Error('Offer to install Terminal Browser (terminal-browser 0.19.0) on PATH for future splits.');
-  const host = anchor === HERDR_PANE_ID ? HERDR_BIN_PATH || 'herdr'
-    : anchor === HC_TERMINAL_ID ? 'herdr-app' : REX_BIN_DIR ? join(REX_BIN_DIR, 'rex') : 'rex';
+  const viewer = await executable("terminal-browser");
+  if (!viewer)
+    throw new Error("Offer to install Terminal Browser (terminal-browser 0.19.0) on PATH for future splits.");
+  const host =
+    anchor === HERDR_PANE_ID
+      ? HERDR_BIN_PATH || "herdr"
+      : anchor === HC_TERMINAL_ID
+        ? "herdr-app"
+        : REX_BIN_DIR
+          ? join(REX_BIN_DIR, "rex")
+          : "rex";
   const bin = await executable(host);
   if (!bin) return false;
   if (!/^https?:\/\//i.test(url) || !URL.canParse(url) || /[\r\n\0]/.test(url + viewer)) {
-    throw new Error('Browser pane requires a valid HTTP(S) URL and single-line viewer path.');
+    throw new Error("Browser pane requires a valid HTTP(S) URL and single-line viewer path.");
   }
 
   let pane;
   if (anchor === HERDR_PANE_ID) {
-    const config = process.env.HERDR_CONFIG_PATH || join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'herdr', 'config.toml');
-    const settings = await readFile(config, 'utf8').catch(() => '');
+    const config =
+      process.env.HERDR_CONFIG_PATH ||
+      join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "herdr", "config.toml");
+    const settings = await readFile(config, "utf8").catch(() => "");
     if (!/^\s*kitty_graphics\s*=\s*true\s*(?:#.*)?$/m.test(settings)) {
-      throw new Error('Offer to enable kitty_graphics = true under [terminal] in Herdr and restart it for future splits.');
+      throw new Error(
+        "Offer to enable kitty_graphics = true under [terminal] in Herdr and restart it for future splits.",
+      );
     }
   }
   if (anchor === HC_TERMINAL_ID) {
-    const { spaces } = JSON.parse(await run(bin, 'ls'));
-    pane = spaces?.flatMap(space => space.tabs ?? []).flatMap(tab => tab.terminals ?? [])
-      .find(t => t.terminal === anchor)?.pane;
+    const { spaces } = JSON.parse(await run(bin, "ls"));
+    pane = spaces
+      ?.flatMap((space) => space.tabs ?? [])
+      .flatMap((tab) => tab.terminals ?? [])
+      .find((t) => t.terminal === anchor)?.pane;
     if (!pane?.trim()) return false;
   }
 
-  const home = await mkdtemp(resolve(dir, 'viewer-'));
-  const state = join(home, 'state', 'terminal-browser');
+  const home = await mkdtemp(resolve(dir, "viewer-"));
+  const state = join(home, "state", "terminal-browser");
   await mkdir(state, { recursive: true });
   // Even `open` links skills on first use and tries to edit Herdr's config.
-  await writeFile(join(state, 'skills-choice'), 'no\n');
-  await writeFile(join(home, 'herdr.toml'), '[experimental]\nkitty_graphics = true\n');
-  await writeFile(join(home, 'target'), `${viewer}\n${url}\n`, { mode: 0o600 });
-  const script = join(home, 'open.sh');
+  await writeFile(join(state, "skills-choice"), "no\n");
+  await writeFile(join(home, "herdr.toml"), "[experimental]\nkitty_graphics = true\n");
+  await writeFile(join(home, "target"), `${viewer}\n${url}\n`, { mode: 0o600 });
+  const script = join(home, "open.sh");
   await writeFile(script, launcher, { mode: 0o600 });
-  const argv = ['/bin/sh', script];
+  const argv = ["/bin/sh", script];
   const narrow = Number(process.stdout.columns || process.env.COLUMNS || 160) < 140;
-  const direction = narrow ? 'down' : 'right';
+  const direction = narrow ? "down" : "right";
   if (anchor === HERDR_PANE_ID) {
-    const split = await run(bin, 'pane', 'split', '--current', '--direction', direction, '--no-focus',
-      '--env', `PI_BROWSER_LAUNCH=${script}`);
+    const split = await run(
+      bin,
+      "pane",
+      "split",
+      "--current",
+      "--direction",
+      direction,
+      "--no-focus",
+      "--env",
+      `PI_BROWSER_LAUNCH=${script}`,
+    );
     const id = JSON.parse(split).result?.pane?.pane_id;
-    if (!id || id === anchor) throw new Error('Herdr split did not return a new pane ID.');
-    await run(bin, 'pane', 'run', id, 'exec /bin/sh "$PI_BROWSER_LAUNCH"');
+    if (!id || id === anchor) throw new Error("Herdr split did not return a new pane ID.");
+    await run(bin, "pane", "run", id, 'exec /bin/sh "$PI_BROWSER_LAUNCH"');
   } else if (pane) {
-    await run(bin, 'do', 'pane.split', '--direction', direction, '--pane', pane, '--argv', JSON.stringify(argv));
+    await run(bin, "do", "pane.split", "--direction", direction, "--pane", pane, "--argv", JSON.stringify(argv));
   } else {
-    await run(bin, 'split', '--block', anchor, '--split', narrow ? 'below' : 'right', '--shell=none', '--focus=false', '--', ...argv);
+    await run(
+      bin,
+      "split",
+      "--block",
+      anchor,
+      "--split",
+      narrow ? "below" : "right",
+      "--shell=none",
+      "--focus=false",
+      "--",
+      ...argv,
+    );
   }
   return true;
 }

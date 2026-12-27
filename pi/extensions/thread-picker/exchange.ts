@@ -1,19 +1,34 @@
 import { renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
-import { parseSessionEntries, parseSkillBlock, type ExtensionAPI, type FileEntry, type SessionEntry } from "@earendil-works/pi-coding-agent";
+import {
+  parseSessionEntries,
+  parseSkillBlock,
+  type ExtensionAPI,
+  type FileEntry,
+  type SessionEntry,
+} from "@earendil-works/pi-coding-agent";
 import { line } from "../../tui/text.ts";
 
 export type Exchange = { question: string; answer: string };
 export type Thread = {
-  id: string; title: string; project: string; branch?: string; path?: string; modified: number;
+  id: string;
+  title: string;
+  project: string;
+  branch?: string;
+  path?: string;
+  modified: number;
   writing?: boolean;
   exchange?: Exchange;
 };
 
-export function text(message: Extract<SessionEntry, {type: "message"}>["message"]) {
+export function text(message: Extract<SessionEntry, { type: "message" }>["message"]) {
   if (message.role !== "user" && message.role !== "assistant") return "";
-  return typeof message.content === "string" ? message.content :
-    message.content.filter(c => c.type === "text").map(c => c.text).join("\n");
+  return typeof message.content === "string"
+    ? message.content
+    : message.content
+        .filter((c) => c.type === "text")
+        .map((c) => c.text)
+        .join("\n");
 }
 
 export function questionText(input: string) {
@@ -54,7 +69,9 @@ export async function savedExchange(path: string) {
       if (entry.type === "message" && entry.message.role === "user") break;
     }
     return latest(branch.reverse());
-  } finally { await file.close(); }
+  } finally {
+    await file.close();
+  }
 }
 
 // A streaming reply isn't in the session file yet. Publish a bounded snapshot
@@ -69,32 +86,36 @@ export function publish(pi: ExtensionAPI, marker: string) {
     if (!current) return;
     const snapshot = JSON.stringify(current);
     try {
-      writeFileSync(marker + ".tmp", snapshot, {mode: 0o600});
+      writeFileSync(marker + ".tmp", snapshot, { mode: 0o600 });
       renameSync(marker + ".tmp", marker);
     } catch {
       // A preview is optional. Retry on the next update, even outside Pi's event handlers.
-      try { unlinkSync(marker + ".tmp"); } catch { /* Missing or still unwritable. */ }
+      try {
+        unlinkSync(marker + ".tmp");
+      } catch {
+        /* Missing or still unwritable. */
+      }
     }
   }
-  pi.on("session_info_changed", ({name}) => {
+  pi.on("session_info_changed", ({ name }) => {
     if (!current) return;
     current.title = line(name) || "New session";
     flush();
   });
-  pi.on("message_start", ({message}) => {
+  pi.on("message_start", ({ message }) => {
     if (!current) return;
     partial = "";
     if (message.role !== "user") return;
     if (current.exchange) {
       const question = questionText(text(message));
       if (current.title === "New session") current.title = question.slice(0, 200);
-      current.exchange = {question, answer: ""};
+      current.exchange = { question, answer: "" };
     }
     current.writing = true;
     current.modified = Date.now();
     flush();
   });
-  pi.on("message_update", ({assistantMessageEvent: event}) => {
+  pi.on("message_update", ({ assistantMessageEvent: event }) => {
     if (!current?.exchange || event.type !== "text_delta") return;
     partial = (partial + event.delta).slice(-5000);
     current.modified = Date.now();
@@ -105,7 +126,7 @@ export function publish(pi: ExtensionAPI, marker: string) {
       flush();
     }, 150);
   });
-  pi.on("message_end", ({message}) => {
+  pi.on("message_end", ({ message }) => {
     if (!current || message.role !== "assistant") return;
     if (current.exchange) {
       current.exchange.answer = line(text(message).slice(-5000)) || current.exchange.answer;
@@ -124,7 +145,11 @@ export function publish(pi: ExtensionAPI, marker: string) {
     current.writing = false;
     flush();
   });
-  pi.on("session_shutdown", () => { clearTimeout(timer); timer = undefined; current = undefined; });
+  pi.on("session_shutdown", () => {
+    clearTimeout(timer);
+    timer = undefined;
+    current = undefined;
+  });
   return (thread: Thread, branch: SessionEntry[]) => {
     current = thread;
     if (thread.path) thread.exchange = latest(branch);

@@ -1,7 +1,17 @@
 import { execFile, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
-import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { VERSION, type ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -24,10 +34,12 @@ function quote(value: string) {
 // Packaged Pi is its own executable. Ask Node for the path behind any version-manager shim.
 async function resolveNode(): Promise<string> {
   try {
-    const { stdout } = await execute("node", ["-p", "JSON.stringify([process.execPath, process.versions.node])"], { timeout: 15000 });
+    const { stdout } = await execute("node", ["-p", "JSON.stringify([process.execPath, process.versions.node])"], {
+      timeout: 15000,
+    });
     const [path, version] = JSON.parse(stdout);
     const [major, minor] = version.split(".").map(Number);
-    if (isAbsolute(path) && (major > 22 || major === 22 && minor >= 19)) return path;
+    if (isAbsolute(path) && (major > 22 || (major === 22 && minor >= 19))) return path;
   } catch (cause) {
     throw new Error("Could not run node. Make sure Node 22.19+ is on Pi's PATH.", { cause });
   }
@@ -48,11 +60,22 @@ async function enable(capability: Capability | "both", upgrade: boolean) {
     try {
       execFileSync("flock", ["-n", "3"], { stdio: ["ignore", "ignore", "ignore", lock] });
     } catch (error) {
-      if (upgrade || !existsSync(socketPath)) throw new Error("Automation storage is still in use. Retry setup.", { cause: error });
-      const peer = client(socketPath, () => {}, () => {});
+      if (upgrade || !existsSync(socketPath))
+        throw new Error("Automation storage is still in use. Retry setup.", { cause: error });
+      const peer = client(
+        socketPath,
+        () => {},
+        () => {},
+      );
       try {
         // A separate setup session must not impersonate the foreground session.
-        const token = await peer.request("hello", { session: randomUUID(), temporary: true, cwd: state, tree: state, file: "/dev/null" });
+        const token = await peer.request("hello", {
+          session: randomUUID(),
+          temporary: true,
+          cwd: state,
+          tree: state,
+          file: "/dev/null",
+        });
         await peer.request("enable", { token, capability });
         return;
       } finally {
@@ -75,7 +98,7 @@ async function enable(capability: Capability | "both", upgrade: boolean) {
 
 export async function setup(ctx: ExtensionContext, capability: Capability, bothLoaded: boolean) {
   const [piMajor, piMinor] = VERSION.split(".").map(Number);
-  if (process.platform !== "linux" || piMajor < 1 || piMajor === 1 && piMinor < 10) {
+  if (process.platform !== "linux" || piMajor < 1 || (piMajor === 1 && piMinor < 10)) {
     throw new Error("Pi automation requires Linux, Node 22.19+ and Pi 1.10+.");
   }
   const node = await resolveNode();
@@ -99,9 +122,14 @@ WantedBy=default.target
   const label = capability === "schedule" ? "Schedule" : "Background";
   const action = `Enable ${label}`;
   const both = "Enable both";
-  const warning = upgrade ? `\nStops the old service and backs up closed state to ${state}-backup-… before upgrading.` : "";
-  const choice = await choose(ctx, `Enable Pi ${label} for this user?${warning}\n${unit}\n${contents}\nSocket: ${socketPath}\nState: ${state}`,
-    ["Back", action, ...(bothLoaded ? [both] : [])]);
+  const warning = upgrade
+    ? `\nStops the old service and backs up closed state to ${state}-backup-… before upgrading.`
+    : "";
+  const choice = await choose(
+    ctx,
+    `Enable Pi ${label} for this user?${warning}\n${unit}\n${contents}\nSocket: ${socketPath}\nState: ${state}`,
+    ["Back", action, ...(bothLoaded ? [both] : [])],
+  );
   if (choice !== action && !(bothLoaded && choice === both)) return false;
   if ((existsSync(unit) ? managedUnit() : undefined) !== before) throw new Error("Unit changed. Retry setup.");
   if (upgrade) await ctl("stop", name);

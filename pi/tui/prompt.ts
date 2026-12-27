@@ -10,6 +10,9 @@ export function contribute<T>(pi: ExtensionAPI, ui: ExtensionUIContext, channel:
   publish();
   return {
     inline: () => !!part.editor && part.editor === ui.getEditorComponent(),
-    dispose() { unsubscribe(); pi.events.emit(channel, undefined); },
+    dispose() {
+      unsubscribe();
+      pi.events.emit(channel, undefined);
+    },
   };
 }

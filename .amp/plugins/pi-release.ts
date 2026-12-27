@@ -20,8 +20,14 @@ export function releaseHandler(directory, secret) {
       return;
     }
     const release = data?.release;
-    if (data?.action !== "published" || data.repository?.full_name !== "earendil-works/pi" ||
-        release?.draft !== false || release.prerelease !== false || typeof release.tag_name !== "string") return;
+    if (
+      data?.action !== "published" ||
+      data.repository?.full_name !== "earendil-works/pi" ||
+      release?.draft !== false ||
+      release.prerelease !== false ||
+      typeof release.tag_name !== "string"
+    )
+      return;
     const version = /^v((?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8}))$/.exec(release.tag_name)?.[1];
     if (!version) return;
 
@@ -30,10 +36,13 @@ export function releaseHandler(directory, secret) {
     if (pending.has(version)) return pending.get(version);
     ctx.signal.throwIfAborted();
     // Amp queues non-steering messages behind the current turn. Only acknowledge after enqueue.
-    const queued = ctx.thread.appendUserMessage({
-      type: "user-message",
-      content: `Pi ${version} release. Skip if .amp/in/orb-backup/pi-releases/${version}.done exists. Handle releases serially here, even if several arrive together. Verify this exact stable version of @earendil-works/pi-coding-agent, pi-ai and pi-tui on npm against earendil-works/pi. Test the latest repository code with these exact dev pins and refreshed lockfile in an isolated local Git checkout (npm install --ignore-scripts, verify installed versions). Check schedule dependencies and the version-specific minimatch override. Run npm test, npm run check:web, npm run test:install against committed candidate files, and npm run test:live. Reproduce any incompatibility, apply focused fixes and regression tests in this workspace and rerun. Preserve newer pins on late deliveries. Report this version, coverage, unverified paths, patches and blockers in this thread. On success record the result in .amp/in/orb-backup/pi-releases/${version}.done. Leave blocked work open. Do not push, archive or start another thread.`,
-    }).then(() => writeFileSync(receipt, event.id)).finally(() => pending.delete(version));
+    const queued = ctx.thread
+      .appendUserMessage({
+        type: "user-message",
+        content: `Pi ${version} release. Skip if .amp/in/orb-backup/pi-releases/${version}.done exists. Handle releases serially here, even if several arrive together. Verify this exact stable version of @earendil-works/pi-coding-agent, pi-ai and pi-tui on npm against earendil-works/pi. Test the latest repository code with these exact dev pins and refreshed lockfile in an isolated local Git checkout (npm install --ignore-scripts, verify installed versions). Check schedule dependencies and the version-specific minimatch override. Run npm test, npm run check:web, npm run test:install against committed candidate files, and npm run test:live. Reproduce any incompatibility, apply focused fixes and regression tests in this workspace and rerun. Preserve newer pins on late deliveries. Report this version, coverage, unverified paths, patches and blockers in this thread. On success record the result in .amp/in/orb-backup/pi-releases/${version}.done. Leave blocked work open. Do not push, archive or start another thread.`,
+      })
+      .then(() => writeFileSync(receipt, event.id))
+      .finally(() => pending.delete(version));
     pending.set(version, queued);
     return queued;
   };

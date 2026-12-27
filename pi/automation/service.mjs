@@ -18,16 +18,20 @@ export async function serve(dir, path, now = Date.now, runtime) {
     throw new Error("Cannot lock schedule storage. Is another scheduler running?", { cause: error });
   }
   const peers = new Map();
-  let queue = Promise.resolve(), closing = false, queued = false;
+  let queue = Promise.resolve(),
+    closing = false,
+    queued = false;
   let jobs, agents, adapter, same, scheduleRow, removing;
   let enabled = readCapabilities(dir) ?? { schedule: true, background: false };
   function wake() {
     if (closing || queued || !adapter) return;
     queued = true;
-    queue = queue.then(async () => {
-      queued = false;
-      if (!closing && !removing) await adapter?.drain();
-    }).catch(error => console.error("Dispatch paused:", error.message));
+    queue = queue
+      .then(async () => {
+        queued = false;
+        if (!closing && !removing) await adapter?.drain();
+      })
+      .catch((error) => console.error("Dispatch paused:", error.message));
   }
   function changed() {
     for (const [socket, peer] of peers) if (peer.owner) send(socket, { changed: true, enabled });
@@ -53,19 +57,21 @@ export async function serve(dir, path, now = Date.now, runtime) {
     agents?.pump();
     await adapter?.drain();
   }
-  try { await open(enabled); }
-  catch (error) {
+  try {
+    await open(enabled);
+  } catch (error) {
     await agents?.close();
     await jobs?.close();
     closeSync(lock);
     throw error;
   }
-  const unique = owner => [...peers.values()].filter(p => p.owner?.session === owner.session).length === 1;
+  const unique = (owner) => [...peers.values()].filter((p) => p.owner?.session === owner.session).length === 1;
 
   async function request(peer, msg) {
     const { op, session, cwd, file, tree } = msg;
     if (op === "hello" && !peer.owner) {
-      if (!text(session, 128) || ![cwd, file, tree].every(p => text(p, 4096) && isAbsolute(p))) throw new Error("Invalid session");
+      if (!text(session, 128) || ![cwd, file, tree].every((p) => text(p, 4096) && isAbsolute(p)))
+        throw new Error("Invalid session");
       peer.owner = { session, cwd, file, tree };
       peer.profile = msg.profile;
       peer.temporary = msg.temporary;
@@ -83,7 +89,10 @@ export async function serve(dir, path, now = Date.now, runtime) {
     if (op === "enable") {
       const { capability } = msg;
       if (!["schedule", "background", "both"].includes(capability)) throw Error("Unknown capability");
-      const flags = { schedule: enabled.schedule || capability !== "background", background: enabled.background || capability !== "schedule" };
+      const flags = {
+        schedule: enabled.schedule || capability !== "background",
+        background: enabled.background || capability !== "schedule",
+      };
       await open(flags);
       writeCapabilities(dir, flags);
       enabled = flags;
@@ -92,8 +101,10 @@ export async function serve(dir, path, now = Date.now, runtime) {
     }
     if (op === "uninstall") {
       const { capability } = msg;
-      if (!["schedule", "background"].includes(capability) || !enabled[capability]) throw Error("Update Pi and select an enabled capability");
-      if (capability === "schedule" && [...peers.values()].some(p => p.attempts.size)) throw Error("Finish active reminders first");
+      if (!["schedule", "background"].includes(capability) || !enabled[capability])
+        throw Error("Update Pi and select an enabled capability");
+      if (capability === "schedule" && [...peers.values()].some((p) => p.attempts.size))
+        throw Error("Finish active reminders first");
       if (capability === "background") agents.revoke();
       await adapter?.revoke();
       if (capability === "schedule") await jobs.revoke();
@@ -105,8 +116,14 @@ export async function serve(dir, path, now = Date.now, runtime) {
       writeCapabilities(dir, flags);
       enabled = flags;
       adapter = undefined;
-      if (!flags.schedule) { await jobs.close(); jobs = undefined; }
-      if (!flags.background) { await agents.close(); agents = undefined; }
+      if (!flags.schedule) {
+        await jobs.close();
+        jobs = undefined;
+      }
+      if (!flags.background) {
+        await agents.close();
+        agents = undefined;
+      }
       changed();
       return { last: false };
     }
@@ -115,19 +132,28 @@ export async function serve(dir, path, now = Date.now, runtime) {
       if (!enabled.background) throw Error("Run /background setup first");
       if (!adapter && msg.action === "schedule") throw Error("Run /schedules setup first");
       // A cancellation ordered before the timer must not dispatch the job itself.
-      if (["start", "follow", "answer", "schedule", "edit", "review", "model", "retry"].includes(msg.action)) await adapter?.drain();
+      if (["start", "follow", "answer", "schedule", "edit", "review", "model", "retry"].includes(msg.action))
+        await adapter?.drain();
       return (adapter ?? agents).request(peer, msg, unique(peer.owner));
     }
     if (!enabled.schedule) throw Error("Run /schedules setup first");
     if (op === "list") {
       const snapshot = await jobs.list();
-      const all = msg.focus ? snapshot.filter(j => !j.agent && same(j, peer.owner) && ["due", "waiting", "review"].includes(j.status)) : snapshot;
+      const all = msg.focus
+        ? snapshot.filter((j) => !j.agent && same(j, peer.owner) && ["due", "waiting", "review"].includes(j.status))
+        : snapshot;
       // Creation order is append-only, so a change of deadline cannot shift a page.
       const offset = msg.offset ?? 0;
       if (!Number.isSafeInteger(offset) || offset < 0) throw new Error("Invalid page");
-      const page = all.slice(offset, offset + 12).map(({ fingerprint, task, ...job }) =>
-        job.agent ? scheduleRow(job, agents?.get(job.agent, peer)) : job);
-      return { unique: unique(peer.owner), jobs: page, more: offset + page.length < all.length, background: enabled.background ? 2 : 0 };
+      const page = all
+        .slice(offset, offset + 12)
+        .map(({ fingerprint, task, ...job }) => (job.agent ? scheduleRow(job, agents?.get(job.agent, peer)) : job));
+      return {
+        unique: unique(peer.owner),
+        jobs: page,
+        more: offset + page.length < all.length,
+        background: enabled.background ? 2 : 0,
+      };
     }
     if (peer.temporary) throw Error("Session reminders need a saved Pi session");
     if (!["cancel", "finish"].includes(op) && !unique(peer.owner)) throw new Error("Close duplicate Pi sessions first");
@@ -139,11 +165,11 @@ export async function serve(dir, path, now = Date.now, runtime) {
   }
 
   // Order disconnects, cancellation and grant receipts across every connection.
-  const server = createServer(socket => {
+  const server = createServer((socket) => {
     const peer = { token: randomUUID(), attempts: new Set() };
     peers.set(socket, peer);
     socket.on("error", () => socket.destroy());
-    receive(socket, msg => {
+    receive(socket, (msg) => {
       queue = queue.then(async () => {
         if (socket.destroyed) return;
         try {
@@ -166,15 +192,26 @@ export async function serve(dir, path, now = Date.now, runtime) {
   server.listen(path);
   await once(server, "listening");
   // Linux monotonic timers pause during suspend. Recheck wall time after wake.
-  function resume() { jobs?.resume(); wake(); }
+  function resume() {
+    jobs?.resume();
+    wake();
+  }
   const timer = setInterval(resume, 5000);
   return {
-    resume() { resume(); agents?.pump(); },
+    resume() {
+      resume();
+      agents?.pump();
+    },
     async close() {
       closing = true;
       clearInterval(timer);
       server.close();
-      await Promise.all([...peers.keys()].map(socket => { socket.destroy(); return once(socket, "close"); }));
+      await Promise.all(
+        [...peers.keys()].map((socket) => {
+          socket.destroy();
+          return once(socket, "close");
+        }),
+      );
       await queue;
       await agents?.close();
       await jobs?.close();

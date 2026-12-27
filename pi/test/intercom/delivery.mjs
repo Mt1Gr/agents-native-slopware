@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { until } from "../subagents/support/pi.mjs";
 import { receiver } from "./support/receiver.mjs";
 
-test("busy peer gets exactly one continuation after the last turn", async t => {
+test("busy peer gets exactly one continuation after the last turn", async (t) => {
   const pi = await receiver(t);
   assert.ok(pi.send("PEER_LAST").delivered);
   pi.start.say("Initial work finished.");
@@ -16,7 +16,7 @@ test("busy peer gets exactly one continuation after the last turn", async t => {
   await pi.quiet();
 });
 
-test("human-first delivers a keyboard steer and follow-up before a held peer", async t => {
+test("human-first delivers a keyboard steer and follow-up before a held peer", async (t) => {
   const pi = await receiver(t, { humanFirst: true });
   assert.ok(pi.send("HELD_PEER").delivered);
   pi.keys("HUMAN_STEER", "Enter");
@@ -33,11 +33,11 @@ test("human-first delivers a keyboard steer and follow-up before a held peer", a
   await pi.quiet();
 });
 
-test("follow-up waits through a tool turn while a later steer reaches it", async t => {
+test("follow-up waits through a tool turn while a later steer reaches it", async (t) => {
   const pi = await receiver(t);
   assert.ok(pi.send("DEFERRED_PEER", "--follow-up").delivered);
   assert.ok(pi.send("STEER_NOW").delivered);
-  pi.start.call("bash", {command:"echo intermediate"});
+  pi.start.call("bash", { command: "echo intermediate" });
   const middle = await pi.next();
   assert.match(middle.input, /STEER_NOW/);
   assert.doesNotMatch(JSON.stringify(middle.messages), /DEFERRED_PEER/);
@@ -48,7 +48,7 @@ test("follow-up waits through a tool turn while a later steer reaches it", async
   await pi.quiet();
 });
 
-test("no-wake reaches the next human turn; replies-only denies the same send", async t => {
+test("no-wake reaches the next human turn; replies-only denies the same send", async (t) => {
   const pi = await receiver(t);
   pi.start.say("Ready.");
   await until("ready", () => pi.pane().includes("Ready."));
@@ -65,7 +65,7 @@ test("no-wake reaches the next human turn; replies-only denies the same send", a
   turn.say("Checked.");
 });
 
-test("a provider error gives the unread peer one continuation, never a loop", async t => {
+test("a provider error gives the unread peer one continuation, never a loop", async (t) => {
   const pi = await receiver(t);
   assert.ok(pi.send("ERROR_PEER").delivered);
   pi.start.fail();
@@ -75,19 +75,30 @@ test("a provider error gives the unread peer one continuation, never a loop", as
   await pi.quiet();
 });
 
-test("two independent Pi sessions exchange a live ask and reply", async t => {
+test("two independent Pi sessions exchange a live ask and reply", async (t) => {
   const pi = await receiver(t);
   pi.start.say("Ready.");
   await until("ready", () => pi.pane().includes("Ready."));
-  pi.tm("parent", "new-session", "-d", "-s", "sender", "-c", pi.dir,
-    "pi", "--model", "fixture/alternate", "Ask about the release");
+  pi.tm(
+    "parent",
+    "new-session",
+    "-d",
+    "-s",
+    "sender",
+    "-c",
+    pi.dir,
+    "pi",
+    "--model",
+    "fixture/alternate",
+    "Ask about the release",
+  );
   const sender = await pi.input("Ask about the release");
   sender.call("intercom", { action: "ask", to: pi.id, message: "Which release?" });
   const question = await pi.next();
   assert.equal(question.model, "fake", question.input);
   assert.match(question.input, /Which release\?/);
   question.call("intercom", { action: "reply", message: "RELEASE_17" });
-  const answer = await pi.next("answer in asking Pi", r => r.model === "alternate");
+  const answer = await pi.next("answer in asking Pi", (r) => r.model === "alternate");
   assert.equal(answer.role, "tool");
   assert.match(answer.input, /RELEASE_17/);
   answer.say("Got it.");

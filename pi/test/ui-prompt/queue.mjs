@@ -7,13 +7,17 @@ const project = resolve(import.meta.dirname, "../../extensions/ui-prompt/index.t
 const omarchy = resolve(import.meta.dirname, "omarchy.ts");
 
 for (const [name, extensions] of Object.entries({ Pi: [project], Omarchy: [project, omarchy] })) {
-  test(`${name}: follow-ups keep their position and draft when the turn finishes during editing`,
-    t => checkEdit(t, extensions));
+  test(`${name}: follow-ups keep their position and draft when the turn finishes during editing`, (t) =>
+    checkEdit(t, extensions));
 }
 
 async function checkEdit(t, extensions) {
-  const pi = await sandbox(t, { subagents: false, extensions, settings: { followUpMode: "all", tuiMode: "fullscreen" },
-    keybindings: { "app.message.dequeue": ["alt+q"] } });
+  const pi = await sandbox(t, {
+    subagents: false,
+    extensions,
+    settings: { followUpMode: "all", tuiMode: "fullscreen" },
+    keybindings: { "app.message.dequeue": ["alt+q"] },
+  });
   const send = (...keys) => pi.tm("parent", "send-keys", ...keys);
   const pane = () => pi.tm("parent", "capture-pane", "-p");
   for (const [i, text] of ["Check logs", "Check logs", "Report results"].entries()) {
@@ -45,7 +49,7 @@ async function checkEdit(t, extensions) {
   await until("draft focused", () => pane().includes("Draft for later!?"));
 }
 
-test("the selected follow-up stays visible when the queue is taller than the picker", async t => {
+test("the selected follow-up stays visible when the queue is taller than the picker", async (t) => {
   const pi = await sandbox(t, { subagents: false, extensions: [project], settings: { tuiMode: "fullscreen" } });
   const tm = (...args) => pi.tm("parent", ...args);
   const pane = () => tm("capture-pane", "-p");
@@ -61,7 +65,7 @@ test("the selected follow-up stays visible when the queue is taller than the pic
   await until("last selection above draft", () => /→ 12\. Inspect payment 12[\s\S]*Draft/.test(pane()));
 });
 
-test("Page Up and Down edit a long pasted follow-up, not the fullscreen transcript", async t => {
+test("Page Up and Down edit a long pasted follow-up, not the fullscreen transcript", async (t) => {
   const pi = await sandbox(t, { subagents: false, extensions: [project], settings: { tuiMode: "fullscreen" } });
   const tm = (...args) => pi.tm("parent", ...args);
   const pane = () => tm("capture-pane", "-p");
@@ -87,7 +91,7 @@ test("Page Up and Down edit a long pasted follow-up, not the fullscreen transcri
   request.say("Done");
 });
 
-test("steering keeps its native batching while a follow-up is being edited", async t => {
+test("steering keeps its native batching while a follow-up is being edited", async (t) => {
   const pi = await sandbox(t, { subagents: false, extensions: [project], settings: { steeringMode: "all" } });
   const send = (...keys) => pi.tm("parent", "send-keys", ...keys);
   const pane = () => pi.tm("parent", "capture-pane", "-p");
@@ -102,9 +106,10 @@ test("steering keeps its native batching while a follow-up is being edited", asy
   pi.start.say("Ready");
   const steering = await pi.next("steering before saving", () => true);
   assert.equal(steering.messages.at(-3).role, "assistant");
-  assert.deepEqual(steering.messages.slice(-2).map(m => m.content), [
-    [{ type: "text", text: "Use fixtures" }], [{ type: "text", text: "Skip production" }],
-  ]);
+  assert.deepEqual(
+    steering.messages.slice(-2).map((m) => m.content),
+    [[{ type: "text", text: "Use fixtures" }], [{ type: "text", text: "Skip production" }]],
+  );
   assert.match(pane(), /clear to remove/);
   send("End", " twice", "Enter");
   await until("saved", () => pane().includes("Follow-up: Run tests twice"));
@@ -112,9 +117,13 @@ test("steering keeps its native batching while a follow-up is being edited", asy
   (await pi.input("Run tests twice")).say("Done");
 });
 
-test("cancel and remove one follow-up without disturbing steering", async t => {
-  const pi = await sandbox(t, { subagents: false, extensions: [project], settings: { theme: "light" },
-    keybindings: { "app.message.dequeue": ["ctrl+g"] } });
+test("cancel and remove one follow-up without disturbing steering", async (t) => {
+  const pi = await sandbox(t, {
+    subagents: false,
+    extensions: [project],
+    settings: { theme: "light" },
+    keybindings: { "app.message.dequeue": ["ctrl+g"] },
+  });
   const send = (...keys) => pi.tm("parent", "send-keys", ...keys);
   const pane = () => pi.tm("parent", "capture-pane", "-p");
   send("Steer now", "Enter");

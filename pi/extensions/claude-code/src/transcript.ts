@@ -410,10 +410,7 @@ function nativeSystemBlocks(message: SystemMessage): Array<Record<string, unknow
  * Build Anthropic's cache-preserving native representation of transcript tool changes.
  * The placeholder keeps deferred-tool prompt scaffolding stable from the first request.
  */
-export function prepareNativeTranscript(
-  messages: Message[],
-  supported: boolean,
-): NativeTranscriptPlan | undefined {
+export function prepareNativeTranscript(messages: Message[], supported: boolean): NativeTranscriptPlan | undefined {
   const initial = getInitialSystemMessage(messages);
   const initialTools = initial?.toolsAdded ?? [];
   if (!supported || initialTools.length === 0 || hasToolRedefinitions(messages)) return undefined;

@@ -1,16 +1,31 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { cleanup, diff, prepareWorkspace, workspaceTools } from "../../extensions/background/workspace.mjs";
 
 function git(cwd, ...args) {
-  return execFileSync("git", ["-c", "commit.gpgSign=false", "-c", "user.name=Test", "-c", "user.email=test@example.org", ...args], {
-    cwd, encoding: "utf8", env: { PATH: process.env.PATH },
-  }).trim();
+  return execFileSync(
+    "git",
+    ["-c", "commit.gpgSign=false", "-c", "user.name=Test", "-c", "user.email=test@example.org", ...args],
+    {
+      cwd,
+      encoding: "utf8",
+      env: { PATH: process.env.PATH },
+    },
+  ).trim();
 }
 
 function fixture(t, edit = true) {
@@ -30,20 +45,31 @@ function fixture(t, edit = true) {
   job.cwd = prepareWorkspace(job, dir);
   const events = [];
   const tools = workspaceTools(job, {
-    begin(description) { events.push(description); return events.length; },
-    end(id) { events.push(id); },
-    async approve(command, signal) { events.push([command, signal]); return command === "pwd"; },
+    begin(description) {
+      events.push(description);
+      return events.length;
+    },
+    end(id) {
+      events.push(id);
+    },
+    async approve(command, signal) {
+      events.push([command, signal]);
+      return command === "pwd";
+    },
   });
   async function call(name, args, abortSignal) {
-    const result = await tools.find(tool => tool.name === name).execute(args, {}, { abortSignal });
+    const result = await tools.find((tool) => tool.name === name).execute(args, {}, { abortSignal });
     return result.output[0].text;
   }
   return { dir, job, call, events, tools };
 }
 
-test("read-only folders expose only scoped read and literal search", async t => {
+test("read-only folders expose only scoped read and literal search", async (t) => {
   const { dir, job, call, tools } = fixture(t, false);
-  assert.deepEqual(tools.map(tool => tool.name), ["read", "search"]);
+  assert.deepEqual(
+    tools.map((tool) => tool.name),
+    ["read", "search"],
+  );
   assert.equal(await call("read", { path: "file" }), "original\n");
   writeFileSync(join(dir, "private"), "original outside");
   symlinkSync(dir, join(job.cwd, "link"));
@@ -56,7 +82,7 @@ test("read-only folders expose only scoped read and literal search", async t => 
   assert.throws(() => cleanup(job));
 });
 
-test("detached work survives resume; cleanup requires preserved changes and commits", async t => {
+test("detached work survives resume; cleanup requires preserved changes and commits", async (t) => {
   const { dir, job, call, events } = fixture(t);
   const { cwd, tree } = job;
   await call("edit", { path: "file", oldText: "original", newText: "revision" });
@@ -78,7 +104,7 @@ test("detached work survives resume; cleanup requires preserved changes and comm
   assert.equal(existsSync(cwd), false);
 });
 
-test("cleanup refuses ignored files and unrelated linked worktrees", t => {
+test("cleanup refuses ignored files and unrelated linked worktrees", (t) => {
   const { dir, job } = fixture(t);
   writeFileSync(join(job.tree, ".git", "info", "exclude"), "ignored\n");
   writeFileSync(join(job.cwd, "ignored"), "preserve me");
@@ -89,7 +115,7 @@ test("cleanup refuses ignored files and unrelated linked worktrees", t => {
   assert.ok(existsSync(cwd));
 });
 
-test("writes reject links and Git paths; large previews stay bounded", async t => {
+test("writes reject links and Git paths; large previews stay bounded", async (t) => {
   const { job, call } = fixture(t);
   symlinkSync(job.tree, join(job.cwd, "link"));
   symlinkSync(join(job.tree, "file"), join(job.cwd, "alias"));
@@ -104,7 +130,7 @@ test("writes reject links and Git paths; large previews stay bounded", async t =
   }
 });
 
-test("only exact commands bypass approval, with restricted environment and cancellation", async t => {
+test("only exact commands bypass approval, with restricted environment and cancellation", async (t) => {
   const { job, call, events } = fixture(t);
   const controller = new AbortController();
   const command = 'printf "%s" "${HOME-unset}"';

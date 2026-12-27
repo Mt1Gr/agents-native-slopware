@@ -5,8 +5,7 @@ import { spawnSync } from "node:child_process";
 import { save, finish, type TaskSpec } from "./store.ts";
 
 function tmux(...args: string[]) {
-  const p = spawnSync("tmux", ["-L", "pi-tasks", "-f", "/dev/null", ...args],
-    { encoding: "utf8", timeout: 2000 });
+  const p = spawnSync("tmux", ["-L", "pi-tasks", "-f", "/dev/null", ...args], { encoding: "utf8", timeout: 2000 });
   if (p.error) throw p.error;
   return p;
 }
@@ -17,10 +16,28 @@ export function launch(root: string, spec: TaskSpec, bridge: string) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const session = "task-" + id;
   // Strip the parent pane after tmux merges its cached server environment.
-  const args = ["env", "-u", "HERDR_ENV", "-u", "HERDR_PANE_ID", "-u", "HERDR_SOCKET_PATH",
-    "-u", "PI_SUBAGENT_ORCHESTRATOR_TARGET", "-u", "PI_INTERCOM_STABLE_ID",
-    "pi", "-e", bridge, "--name", spec.name,
-    "--model", spec.model, "--thinking", spec.thinking];
+  const args = [
+    "env",
+    "-u",
+    "HERDR_ENV",
+    "-u",
+    "HERDR_PANE_ID",
+    "-u",
+    "HERDR_SOCKET_PATH",
+    "-u",
+    "PI_SUBAGENT_ORCHESTRATOR_TARGET",
+    "-u",
+    "PI_INTERCOM_STABLE_ID",
+    "pi",
+    "-e",
+    bridge,
+    "--name",
+    spec.name,
+    "--model",
+    spec.model,
+    "--thinking",
+    spec.thinking,
+  ];
   if (spec.resume) args.push("--session", spec.resume);
   else {
     args.push("--session-dir", dir);
@@ -29,10 +46,23 @@ export function launch(root: string, spec: TaskSpec, bridge: string) {
   save(dir, "job", { ...spec, id, session, started: Date.now() });
   try {
     // Multiple argv elements: tmux execs directly. No shell interpolation of prompts.
-    const p = tmux("new-session", "-d", "-s", session, "-c", spec.cwd,
-      "-e", "PI_TASK_RUN=" + dir, "-e", "PI_CODING_AGENT_DIR=" + spec.agentDir, ...args);
+    const p = tmux(
+      "new-session",
+      "-d",
+      "-s",
+      session,
+      "-c",
+      spec.cwd,
+      "-e",
+      "PI_TASK_RUN=" + dir,
+      "-e",
+      "PI_CODING_AGENT_DIR=" + spec.agentDir,
+      ...args,
+    );
     if (p.status !== 0) throw Error(p.stderr || "tmux startup failed");
-  } catch (e) { finish(dir, "failed", String(e)); }
+  } catch (e) {
+    finish(dir, "failed", String(e));
+  }
   return id;
 }
 
@@ -43,7 +73,7 @@ export function liveSessions() {
   return new Set(p.stdout.trim().split("\n"));
 }
 
-export function stop(run: {session: string; dir: string}) {
+export function stop(run: { session: string; dir: string }) {
   // Pi can settle the aborted child before kill-session returns to the parent.
   save(run.dir, "stopping", Date.now());
   try {

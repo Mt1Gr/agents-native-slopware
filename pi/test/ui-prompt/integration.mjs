@@ -7,7 +7,7 @@ import { sandbox, until } from "../subagents/support/pi.mjs";
 const project = resolve(import.meta.dirname, "../../extensions/ui-prompt/index.ts");
 const omarchy = resolve(import.meta.dirname, "omarchy.ts");
 for (const [name, extensions] of Object.entries({ stock: [], path: [project] })) {
-  test(`${name}: Up recalls submitted prompts in order after /reload`, async t => {
+  test(`${name}: Up recalls submitted prompts in order after /reload`, async (t) => {
     const pi = await sandbox(t, { subagents: false, extensions, prompt: "Start session" });
     const tm = (...args) => pi.tm("parent", ...args);
     const pane = () => tm("capture-pane", "-p");
@@ -27,7 +27,7 @@ for (const [name, extensions] of Object.entries({ stock: [], path: [project] }))
   });
 }
 
-test("UI Prompt alone activates when switching to fullscreen without reload", async t => {
+test("UI Prompt alone activates when switching to fullscreen without reload", async (t) => {
   const pi = await sandbox(t, { subagents: false, extensions: [project], settings: { tuiMode: "regular" } });
   const tm = (...args) => pi.tm("parent", ...args);
   const pane = () => tm("capture-pane", "-p");
@@ -52,19 +52,33 @@ test("UI Prompt alone activates when switching to fullscreen without reload", as
 });
 
 for (const [name, extensions] of Object.entries({
-  Pi: [project], "Omarchy first": [omarchy, project], "Omarchy last": [project, omarchy],
+  Pi: [project],
+  "Omarchy first": [omarchy, project],
+  "Omarchy last": [project, omarchy],
 })) {
-  test(`${name}: clicking the project toggles the worktree path without disturbing the draft`, t => checkPath(t, extensions));
+  test(`${name}: clicking the project toggles the worktree path without disturbing the draft`, (t) =>
+    checkPath(t, extensions));
 }
 
 async function checkPath(t, extensions) {
-  const pi = await sandbox(t, {extensions});
+  const pi = await sandbox(t, { extensions });
   pi.start.say("Ready.");
   const repo = join(pi.dir, "emakombo");
   const path = ".herdr/worktrees/emakombo/feat-mcp-agg-orders-domain";
   const git = (...args) => execFileSync("git", ["-C", pi.dir, ...args]);
   git("init", "-q", "emakombo");
-  git("-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-qm", "start");
+  git(
+    "-C",
+    repo,
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.org",
+    "commit",
+    "--allow-empty",
+    "-qm",
+    "start",
+  );
   git("-C", repo, "worktree", "add", "-q", "-b", "feat/mcp-sku-exclusions-domain", join(pi.dir, path));
   const tm = (...args) => pi.tm("parent", ...args);
   tm("new-window", "-c", join(pi.dir, path), "pi", "--model", "fixture/fake", "--name", "IT-167");
@@ -81,7 +95,7 @@ async function checkPath(t, extensions) {
   assert.match(pane(), /IT-167 ─\nkeep this draft\n\n\n─+\n/);
   function click(label) {
     const lines = tm("capture-pane", "-p").split("\n");
-    const row = lines.findIndex(line => line.startsWith("──") && line.includes(label));
+    const row = lines.findIndex((line) => line.startsWith("──") && line.includes(label));
     const x = lines[row].indexOf(label) + 2;
     const y = 24 - lines.length + row + 1;
     tm("send-keys", "-l", `\x1b[<0;${x};${y}M\x1b[<0;${x};${y}m`);

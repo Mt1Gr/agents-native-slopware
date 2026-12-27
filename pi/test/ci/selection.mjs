@@ -6,9 +6,23 @@ import { runtimeFiles, select } from "../selection.mjs";
 test("Side changes cover both pickers and installation without unrelated deadlines", () => {
   const { files, web } = select(["pi/extensions/side/reference.ts", "pi/test/side/popup.mjs", "pi/README.md"]);
   assert.equal(web, false);
-  assert.deepEqual(new Set(files), new Set(["install", "side/agent", "side/popup", "skill-picker/integration",
-    "thread-picker/integration", "ui-prompt/integration", "ui-prompt/queue", "subagents/panel"]));
-  assert.deepEqual(runtimeFiles(files, "bun"), files.filter(name => name !== "side/agent"));
+  assert.deepEqual(
+    new Set(files),
+    new Set([
+      "install",
+      "side/agent",
+      "side/popup",
+      "skill-picker/integration",
+      "thread-picker/integration",
+      "ui-prompt/integration",
+      "ui-prompt/queue",
+      "subagents/panel",
+    ]),
+  );
+  assert.deepEqual(
+    runtimeFiles(files, "bun"),
+    files.filter((name) => name !== "side/agent"),
+  );
 });
 
 test("task changes reach both UI extensions without making features depend on decorators", () => {
@@ -17,7 +31,7 @@ test("task changes reach both UI extensions without making features depend on de
     assert.ok(files.includes(name), name);
   }
   const transcript = select(["pi/extensions/ui-transcript/extensions.ts"]);
-  assert.ok(transcript.files.every(name => name === "install" || name.startsWith("ui-transcript/")));
+  assert.ok(transcript.files.every((name) => name === "install" || name.startsWith("ui-transcript/")));
 });
 
 test("web tests, web production code and mixed Node-only changes have distinct costs", () => {
@@ -37,9 +51,20 @@ test("web tests, web production code and mixed Node-only changes have distinct c
 });
 
 test("missing history, shared inputs and unknown owners select every suite", () => {
-  const all = new Set(["install", ...globSync("*/*.mjs", { cwd: new URL("../", import.meta.url) }).map(path => path.slice(0, -4))]);
-  for (const path of [undefined, "pi/test/subagents/support/pi.mjs", "pi/program-status.ts", "package-lock.json",
-    "pi/extensions/web/package.json", ".github/workflows/pi.yml", "pi/extensions/new/index.ts", "pi/test/side/deleted.mjs"]) {
+  const all = new Set([
+    "install",
+    ...globSync("*/*.mjs", { cwd: new URL("../", import.meta.url) }).map((path) => path.slice(0, -4)),
+  ]);
+  for (const path of [
+    undefined,
+    "pi/test/subagents/support/pi.mjs",
+    "pi/program-status.ts",
+    "package-lock.json",
+    "pi/extensions/web/package.json",
+    ".github/workflows/pi.yml",
+    "pi/extensions/new/index.ts",
+    "pi/test/side/deleted.mjs",
+  ]) {
     const { files, web } = select(path && ["pi/extensions/notify/index.ts", path]);
     assert.equal(web, true, path);
     assert.deepEqual(new Set(files), all, path);

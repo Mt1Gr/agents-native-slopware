@@ -114,7 +114,9 @@ function commandCandidates(command: string, env: Record<string, string | undefin
 
   const extensions =
     process.platform === "win32"
-      ? (envValue(env, "PATHEXT") || ".COM;.EXE;.BAT;.CMD").split(";").flatMap((suffix) => [suffix, suffix.toLowerCase()])
+      ? (envValue(env, "PATHEXT") || ".COM;.EXE;.BAT;.CMD")
+          .split(";")
+          .flatMap((suffix) => [suffix, suffix.toLowerCase()])
       : [""];
   const candidates: string[] = [];
   for (const directory of (envValue(env, "PATH") || "").split(delimiter)) {
@@ -156,7 +158,8 @@ function claudeEnvironment(env: Record<string, string | undefined>): Record<stri
   for (const [key, value] of Object.entries(env)) {
     if (value === undefined) continue;
     // Windows environment names are case-insensitive, so strip every spelling.
-    const apiKey = process.platform === "win32" ? key.toUpperCase() === "ANTHROPIC_API_KEY" : key === "ANTHROPIC_API_KEY";
+    const apiKey =
+      process.platform === "win32" ? key.toUpperCase() === "ANTHROPIC_API_KEY" : key === "ANTHROPIC_API_KEY";
     if (!apiKey) output[key] = value;
   }
   const configDir = envValue(output, "PI_CLAUDE_CODE_CONFIG_DIR");
@@ -278,10 +281,7 @@ const readyStatusCache = new Map<string, { command: string; expires: number }>()
  * briefly because a fresh worker is spawned after every tool call, and an
  * extra `claude auth status` process on each of those turns adds latency.
  */
-async function readyClaudeCommand(
-  envInput: Record<string, string | undefined>,
-  signal?: AbortSignal,
-): Promise<string> {
+async function readyClaudeCommand(envInput: Record<string, string | undefined>, signal?: AbortSignal): Promise<string> {
   const env = claudeEnvironment(envInput);
   const key = JSON.stringify([
     configuredCommand(env),
@@ -399,7 +399,8 @@ export async function discoverClaudeModels(
     const exitCode = await childExit(child);
     signal?.throwIfAborted();
     if (timedOut) throw new Error("Claude Code model discovery timed out");
-    if (exitCode !== 0) throw new Error(`Claude Code model discovery failed${stderr ? `: ${stderr.trim().slice(-500)}` : ""}`);
+    if (exitCode !== 0)
+      throw new Error(`Claude Code model discovery failed${stderr ? `: ${stderr.trim().slice(-500)}` : ""}`);
     if (!models?.length) throw new Error("Claude Code returned no selectable models");
     return models;
   } catch (error) {
@@ -438,11 +439,7 @@ function powershellLiteral(value: string): string {
  * PowerShell. The script text travels as `-EncodedCommand` so the Windows
  * command line parser never sees the scripts' arguments.
  */
-function spawnPowerShellScript(
-  command: string,
-  args: string[],
-  options: Parameters<typeof spawn>[2],
-): ChildProcess {
+function spawnPowerShellScript(command: string, args: string[], options: Parameters<typeof spawn>[2]): ChildProcess {
   const shell = resolvePowerShell(options?.env ?? process.env);
   // `-Command` collapses a script's exit code to 0 or 1, so forward it explicitly.
   const script = [
@@ -464,11 +461,7 @@ function spawnPowerShellScript(
  * escaped once and passed verbatim; `.ps1` needs a PowerShell host. Native
  * executables (and every POSIX command) are spawned directly.
  */
-export function spawnCommand(
-  command: string,
-  args: string[],
-  options: Parameters<typeof spawn>[2],
-): ChildProcess {
+export function spawnCommand(command: string, args: string[], options: Parameters<typeof spawn>[2]): ChildProcess {
   if (process.platform !== "win32") return spawn(command, args, options);
   if (/\.(?:cmd|bat)$/iu.test(command)) {
     const comspec = envValue(options?.env ?? {}, "COMSPEC") || process.env.COMSPEC || "cmd.exe";
@@ -578,7 +571,9 @@ function processEnvironment(
   const env = claudeEnvironment({ ...process.env, ...input });
   const conflicts = conflictingEnvironment(env);
   if (conflicts.length) {
-    throw new Error(`Claude Code subscription provider refuses conflicting auth/backend overrides: ${conflicts.join(", ")}`);
+    throw new Error(
+      `Claude Code subscription provider refuses conflicting auth/backend overrides: ${conflicts.join(", ")}`,
+    );
   }
   delete env.CLAUDE_CODE_EXTRA_BODY;
   Object.assign(env, {
@@ -638,7 +633,9 @@ function nativeErrorText(event: Extract<NativeOutputEvent, { type: "assistant" }
   const messageError = (event.message as Record<string, unknown>).error;
   if (!event.error && !messageError) return undefined;
   return event.message.content
-    .filter((block): block is Extract<(typeof event.message.content)[number], { type: "text" }> => block.type === "text")
+    .filter(
+      (block): block is Extract<(typeof event.message.content)[number], { type: "text" }> => block.type === "text",
+    )
     .map((block) => block.text)
     .join("\n");
 }
@@ -698,9 +695,7 @@ function contentText(content: unknown): string {
 
 function setCacheBreakpoint(message: NativeRequestMessage): void {
   if (typeof message.content === "string") {
-    message.content = [
-      { type: "text", text: message.content, cache_control: { type: "ephemeral", ttl: "1h" } },
-    ];
+    message.content = [{ type: "text", text: message.content, cache_control: { type: "ephemeral", ttl: "1h" } }];
     return;
   }
   if (!Array.isArray(message.content) || message.content.length === 0) return;
@@ -1129,7 +1124,11 @@ class ClaudeProcess {
     try {
       await Promise.all([
         writeFile(toolsPath, JSON.stringify(input.manifest), "utf8"),
-        writeFile(settingsPath, JSON.stringify({ env: { CLAUDE_CODE_EXTRA_BODY: JSON.stringify(input.extraBody) } }), "utf8"),
+        writeFile(
+          settingsPath,
+          JSON.stringify({ env: { CLAUDE_CODE_EXTRA_BODY: JSON.stringify(input.extraBody) } }),
+          "utf8",
+        ),
         writeFile(systemPath, input.systemPrompt, "utf8"),
       ]);
 
@@ -1547,12 +1546,7 @@ export async function runClaudeRequest(input: RunClaudeInput): Promise<RunClaude
   try {
     const output = await acquired.worker.run(input, acquired.continuation);
     const stable = acquired.worker.commit(input, output.message);
-    if (
-      stable &&
-      acquired.retained &&
-      acquired.sessionId &&
-      processCache.get(acquired.sessionId) === acquired.worker
-    ) {
+    if (stable && acquired.retained && acquired.sessionId && processCache.get(acquired.sessionId) === acquired.worker) {
       acquired.worker.busy = false;
       acquired.worker.armExpiryTimer(() => {
         void expireProcess(acquired.sessionId!, acquired.worker);

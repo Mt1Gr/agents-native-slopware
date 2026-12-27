@@ -7,14 +7,20 @@ export default function peers(pi: ExtensionAPI) {
     handler: async (_, ctx) => {
       for (let i = 1; i <= 8; i++) {
         const client = new IntercomClient();
-        await client.connect({ name: `Peer ${i}`, cwd: `/project/${i}`, model: "fake",
-          pid: process.pid, startedAt: Date.now(), lastActivity: Date.now() });
+        await client.connect({
+          name: `Peer ${i}`,
+          cwd: `/project/${i}`,
+          model: "fake",
+          pid: process.pid,
+          startedAt: Date.now(),
+          lastActivity: Date.now(),
+        });
         clients.push(client);
       }
       ctx.ui.notify("Peers connected", "info");
     },
   });
   pi.on("session_shutdown", async () => {
-    await Promise.all(clients.map(client => client.disconnect()));
+    await Promise.all(clients.map((client) => client.disconnect()));
   });
 }

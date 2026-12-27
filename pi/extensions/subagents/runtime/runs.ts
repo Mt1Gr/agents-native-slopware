@@ -24,13 +24,19 @@ export function inventory(root: string, live?: Set<string>, now = Date.now()) {
       const missing = !sessions.has(job.session) && now - job.started > 5000;
       if ((child || missing) && !stopping(dir, now)) {
         if (child) save(dir, "result", child, true);
-        else finish(dir, "interrupted", "tmux session disappeared without a result. Inspect partial changes before resuming.");
+        else
+          finish(
+            dir,
+            "interrupted",
+            "tmux session disappeared without a result. Inspect partial changes before resuming.",
+          );
         result = read(dir, "result");
       } else if (now - (pulse?.heartbeat ?? job.started) > 30_000) {
         attention = "missing heartbeat";
       } else if (pulse?.blocked) {
         blocked = pulse.blocked;
-        attention = blocked === "permission" ? "needs permission" : blocked === "auth" ? "needs sign-in" : "needs input";
+        attention =
+          blocked === "permission" ? "needs permission" : blocked === "auth" ? "needs sign-in" : "needs input";
       } else if (pulse?.contact?.expires) {
         if (now < pulse.contact.expires && read(dir, `reply-${pulse.contact.id}`) === undefined) {
           contact = pulse.contact;
@@ -42,7 +48,7 @@ export function inventory(root: string, live?: Set<string>, now = Date.now()) {
     }
     runs.push({ ...job, dir, pulse, result, attention, blocked, contact });
   }
-  return runs.sort((a,b) => a.started - b.started);
+  return runs.sort((a, b) => a.started - b.started);
 }
 
 export type Run = ReturnType<typeof inventory>[number];
@@ -63,19 +69,28 @@ export function savedSession(run: Run) {
 
 export function summary(run: Run) {
   const { id, name, model, session, pulse, result, attention, blocked } = run;
-  return { id, name, model: pulse?.model ?? model, session, childId: pulse?.childId,
+  return {
+    id,
+    name,
+    model: pulse?.model ?? model,
+    session,
+    childId: pulse?.childId,
     state: result?.state ?? (blocked ? "blocked" : pulse ? "running" : "starting"),
-    blocked, blockedSince: blocked ? pulse?.blockedSince : undefined,
+    blocked,
+    blockedSince: blocked ? pulse?.blockedSince : undefined,
     attach: blocked ? `tmux -L pi-tasks attach -t ${session}` : undefined,
     contact: run.contact,
-    tool: pulse?.tool, attention, text: result?.text?.slice(-6000) };
+    tool: pulse?.tool,
+    attention,
+    text: result?.text?.slice(-6000),
+  };
 }
 
 // Send only after the parent settles. A successful send is not an acknowledgement:
 // verify that the notice actually entered a model turn before retiring it.
 export function pending(runs: Run[], branch: SessionEntry[]) {
   const seen = new Set<string>();
-  const outcomes = new Map(runs.map(run => [run.id, run.result?.state]));
+  const outcomes = new Map(runs.map((run) => [run.id, run.result?.state]));
   const edited = new Set<string>();
   let response: "answered" | "aborted" | undefined;
   for (let i = branch.length - 1; i >= 0; --i) {
@@ -90,11 +105,22 @@ export function pending(runs: Run[], branch: SessionEntry[]) {
     }
     if (!response) continue;
     if (e.type === "context_edit" && response !== "aborted") edited.add(e.targetId);
-    if (e.type === "custom_message" && e.customType === "pi-tasks" &&
-        e.details && typeof e.details === "object" && "keys" in e.details && Array.isArray(e.details.keys))
+    if (
+      e.type === "custom_message" &&
+      e.customType === "pi-tasks" &&
+      e.details &&
+      typeof e.details === "object" &&
+      "keys" in e.details &&
+      Array.isArray(e.details.keys)
+    )
       for (const key of e.details.keys) seen.add(key);
-    if (e.type === "message" && e.message.role === "toolResult" &&
-        e.message.toolName === "task_status" && !e.message.isError && !edited.has(e.id)) {
+    if (
+      e.type === "message" &&
+      e.message.role === "toolResult" &&
+      e.message.toolName === "task_status" &&
+      !e.message.isError &&
+      !edited.has(e.id)
+    ) {
       const { details } = e.message;
       // A wait can return a mix of terminal and still-running rows.
       for (const row of Array.isArray(details) ? details : [details]) {
@@ -106,8 +132,13 @@ export function pending(runs: Run[], branch: SessionEntry[]) {
   }
   const notices = [];
   for (const run of runs) {
-    const kind = run.result ? "done" : run.blocked ? `blocked-${run.pulse?.blockedSince ?? 0}` :
-      run.contact ? `contact-${run.contact.id}` : run.attention;
+    const kind = run.result
+      ? "done"
+      : run.blocked
+        ? `blocked-${run.pulse?.blockedSince ?? 0}`
+        : run.contact
+          ? `contact-${run.contact.id}`
+          : run.attention;
     if (!kind || read(run.dir, `acked-${kind}`)) continue;
     const key = run.id + ":" + kind;
     if (seen.has(key)) save(run.dir, `acked-${kind}`, true);

@@ -7,5 +7,9 @@ export function withoutCursor(row: string) {
 }
 
 export function line(value: unknown) {
-  return typeof value === "string" ? stripTerminalSequences(value).replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim() : "";
+  return typeof value === "string"
+    ? stripTerminalSequences(value)
+        .replace(/[\s\p{Cc}\p{Cf}]+/gu, " ")
+        .trim()
+    : "";
 }

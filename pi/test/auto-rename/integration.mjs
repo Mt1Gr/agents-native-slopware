@@ -4,12 +4,13 @@ import { resolve } from "node:path";
 import { test } from "node:test";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 
-test("Pi names the session before the first reply and /auto-rename uses the conversation", async t => {
+test("Pi names the session before the first reply and /auto-rename uses the conversation", async (t) => {
   const pi = await sandbox(t, {
-    subagents: false, prompt: "Fix login",
+    subagents: false,
+    prompt: "Fix login",
     extensions: [resolve(import.meta.dirname, "../../extensions/auto-rename/index.ts")],
   });
-  const send = text => pi.tm("parent", "send-keys", text, "Enter");
+  const send = (text) => pi.tm("parent", "send-keys", text, "Enter");
   const pane = () => pi.tm("parent", "capture-pane", "-p");
   const second = await pi.input("Fix login");
   const [agent, title] = pi.start.names.length ? [pi.start, second] : [second, pi.start];
@@ -41,8 +42,11 @@ test("Pi names the session before the first reply and /auto-rename uses the conv
   const result = await pi.tool();
   assert.ok(result.input.includes(name));
   const [file] = globSync(`${pi.dir}/sessions/**/*.jsonl`);
-  const entries = readFileSync(file, "utf8").trim().split("\n").map(line => JSON.parse(line));
-  assert.equal(entries.findLast(entry => entry.type === "session_info")?.name, name);
+  const entries = readFileSync(file, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  assert.equal(entries.findLast((entry) => entry.type === "session_info")?.name, name);
   result.say("Renamed.");
   assert.equal(pi.queue.length, 0);
 });

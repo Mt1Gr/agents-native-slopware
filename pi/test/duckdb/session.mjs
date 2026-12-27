@@ -9,8 +9,12 @@ async function setup(t) {
   const cwd = await mkdtemp(join(tmpdir(), "pi-duckdb-test-"));
   let tool, shutdown;
   duckdb({
-    registerTool(definition) { tool = definition; },
-    on(event, handler) { if (event === "session_shutdown") shutdown = handler; },
+    registerTool(definition) {
+      tool = definition;
+    },
+    on(event, handler) {
+      if (event === "session_shutdown") shutdown = handler;
+    },
     getActiveTools: () => ["bash", "duckdb"],
   });
   t.after(async () => {
@@ -22,7 +26,7 @@ async function setup(t) {
   return { cwd, sql };
 }
 
-test("relative reads and exports use the Pi project even when the host cwd differs", async t => {
+test("relative reads and exports use the Pi project even when the host cwd differs", async (t) => {
   const { cwd, sql } = await setup(t);
   const host = process.cwd();
   const other = await mkdtemp(join(tmpdir(), "pi-duckdb-host-"));
@@ -40,12 +44,14 @@ test("relative reads and exports use the Pi project even when the host cwd diffe
   }
 });
 
-test("queued deadlines and cancellation settle before the active query and never write", async t => {
+test("queued deadlines and cancellation settle before the active query and never write", async (t) => {
   const { sql } = await setup(t);
   await sql("create temp table events(id int)");
   const order = [];
-  const running = sql("select sum(i) from range(1000000000000) r(i)", { timeoutMs: 700 })
-    .then(result => { order.push("running"); return result; });
+  const running = sql("select sum(i) from range(1000000000000) r(i)", { timeoutMs: 700 }).then((result) => {
+    order.push("running");
+    return result;
+  });
   const abort = new AbortController();
   const cancelled = sql("insert into events values (1)", {}, abort.signal);
   const expired = sql("insert into events values (2)", { timeoutMs: 40 });

@@ -19,14 +19,17 @@ export default function uiPrompt(pi: ExtensionAPI) {
   pi.on("resources_discover", async ({ reason }, ctx) => {
     if (ctx.mode !== "tui") return;
     let terminal: TUI | undefined;
-    ctx.ui.setWidget("ui-prompt", tui => {
+    ctx.ui.setWidget("ui-prompt", (tui) => {
       terminal = tui;
       return new Container();
     });
     ctx.ui.setWidget("ui-prompt", undefined);
     if (!terminal) return;
-    const omarchy = terminal.children.some(c => c instanceof Container &&
-      c.children.some(child => child instanceof CustomEditor && child.constructor.name === "PlaceEditor"));
+    const omarchy = terminal.children.some(
+      (c) =>
+        c instanceof Container &&
+        c.children.some((child) => child instanceof CustomEditor && child.constructor.name === "PlaceEditor"),
+    );
     if (omarchy && terminal.mode !== "fullscreen") return;
     if (!omarchy && ctx.ui.getEditorComponent()) return;
 
@@ -43,7 +46,7 @@ export default function uiPrompt(pi: ExtensionAPI) {
       disconnect?.();
       const { parts, dispose } = contributions(pi, factory);
       // Omarchy reserves 20 columns for Pi's spinner and scroll indicator, plus three for padding.
-      const room = (width: number) => omarchy ? Math.max(1, width - 23) : width - 5;
+      const room = (width: number) => (omarchy ? Math.max(1, width - 23) : width - 5);
       // Only Pi's built-in footer exposes the session. Restore it synchronously
       // before wrapping Omarchy's original rows, without rendering it onscreen.
       if (omarchy) ctx.ui.setFooter(undefined);
@@ -51,7 +54,9 @@ export default function uiPrompt(pi: ExtensionAPI) {
       ctx.ui.setFooter((_, theme, data) => {
         project.branch = () => data.getGitBranch();
         return {
-          invalidate() { footer.invalidate(); },
+          invalidate() {
+            footer.invalidate();
+          },
           render(width) {
             const lines = footer.render(width);
             if (tui.mode !== "fullscreen" || ctx.ui.getEditorComponent() !== factory) return lines;
@@ -70,8 +75,11 @@ export default function uiPrompt(pi: ExtensionAPI) {
           if (queue && keys.matches(data, "app.message.dequeue")) {
             const edit = queue.edit();
             if (edit) {
-              editing = edit.catch(error => ctx.ui.notify(String(error), "error"))
-                .finally(() => { editing = undefined; });
+              editing = edit
+                .catch((error) => ctx.ui.notify(String(error), "error"))
+                .finally(() => {
+                  editing = undefined;
+                });
               return;
             }
           }
@@ -92,7 +100,8 @@ export default function uiPrompt(pi: ExtensionAPI) {
 
         protected renderTopBorder(width: number, hidden: number) {
           this.end = 0;
-          if (tui.mode !== "fullscreen" || width < 6 || (hidden && !omarchy)) return super.renderTopBorder(width, hidden);
+          if (tui.mode !== "fullscreen" || width < 6 || (hidden && !omarchy))
+            return super.renderTopBorder(width, hidden);
           const { text, clickWidth } = project.render(room(width));
           this.start = width - visibleWidth(text) - 2;
           this.end = this.start + clickWidth;
@@ -115,7 +124,13 @@ export default function uiPrompt(pi: ExtensionAPI) {
         }
 
         handleMouse(event: TuiMouseEvent) {
-          if (event.type === "click" && event.button === "left" && event.y === 0 && event.x >= this.start && event.x < this.end) {
+          if (
+            event.type === "click" &&
+            event.button === "left" &&
+            event.y === 0 &&
+            event.x >= this.start &&
+            event.x < this.end
+          ) {
             project.toggle();
             return { handled: true, render: true };
           }
@@ -126,7 +141,11 @@ export default function uiPrompt(pi: ExtensionAPI) {
       }
       const editor = new ProjectEditor(tui, theme, keys, { embedWorkingStatus: omarchy });
       queue = nativeFooter instanceof FooterComponent ? followUps(nativeFooter, tui, ctx, keys, editor) : undefined;
-      disconnect = () => { queue?.dispose(); queue = undefined; dispose(); };
+      disconnect = () => {
+        queue?.dispose();
+        queue = undefined;
+        dispose();
+      };
       if (reason === "reload") restorePromptHistory(editor, ctx);
       return editor;
     });

@@ -4,7 +4,7 @@ import { spec } from "node:test/reporters";
 import { runtimeFiles, select } from "./selection.mjs";
 
 const selected = process.env.PI_TEST_FILES ? JSON.parse(process.env.PI_TEST_FILES) : select().files;
-const files = runtimeFiles(selected, process.env.PI_RUNTIME).map(name => `pi/test/${name}.mjs`);
+const files = runtimeFiles(selected, process.env.PI_RUNTIME).map((name) => `pi/test/${name}.mjs`);
 const tests = run({ files, concurrency: 5 });
 
 const timings = [];
@@ -16,12 +16,17 @@ tests.on("test:summary", ({ file, success, counts, duration_ms }) => {
   if (!success) process.exitCode = 1;
   if (!process.env.GITHUB_STEP_SUMMARY) return;
   timings.sort((a, b) => b[1] - a[1]);
-  appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
-    `### Pi extensions (${process.env.PI_RUNTIME}): ${(duration_ms / 1000).toFixed(1)}s`,
-    `${counts.passed}/${counts.tests} passed, ${counts.skipped} skipped.`, "",
-    "Slowest passing tests | Seconds", "--- | ---:",
-    ...timings.slice(0, 10).map(([name, ms]) => `${name.replaceAll("|", "\\|")} | ${(ms / 1000).toFixed(2)}`),
-    "",
-  ].join("\n"));
+  appendFileSync(
+    process.env.GITHUB_STEP_SUMMARY,
+    [
+      `### Pi extensions (${process.env.PI_RUNTIME}): ${(duration_ms / 1000).toFixed(1)}s`,
+      `${counts.passed}/${counts.tests} passed, ${counts.skipped} skipped.`,
+      "",
+      "Slowest passing tests | Seconds",
+      "--- | ---:",
+      ...timings.slice(0, 10).map(([name, ms]) => `${name.replaceAll("|", "\\|")} | ${(ms / 1000).toFixed(2)}`),
+      "",
+    ].join("\n"),
+  );
 });
 tests.compose(spec).pipe(process.stdout);

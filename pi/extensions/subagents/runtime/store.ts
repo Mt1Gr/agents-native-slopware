@@ -45,8 +45,11 @@ type Records = {
 };
 
 export function read<K extends keyof Records>(dir: string, key: K): Records[K] | undefined {
-  try { return JSON.parse(readFileSync(join(dir, key + ".json"), "utf8")); }
-  catch (e) { if (!(e instanceof Error && "code" in e && e.code === "ENOENT")) throw e; }
+  try {
+    return JSON.parse(readFileSync(join(dir, key + ".json"), "utf8"));
+  } catch (e) {
+    if (!(e instanceof Error && "code" in e && e.code === "ENOENT")) throw e;
+  }
 }
 
 // The child, stop command and crash detector race to publish one immutable outcome.
@@ -55,9 +58,15 @@ export function save<K extends keyof Records>(dir: string, key: K, data: Records
   const temp = file + "." + randomUUID();
   writeFileSync(temp, JSON.stringify(data), { mode: 0o600 });
   if (!once) return renameSync(temp, file);
-  try { linkSync(temp, file); return true; }
-  catch (e) { if (!(e instanceof Error && "code" in e && e.code === "EEXIST")) throw e; return false; }
-  finally { unlinkSync(temp); }
+  try {
+    linkSync(temp, file);
+    return true;
+  } catch (e) {
+    if (!(e instanceof Error && "code" in e && e.code === "EEXIST")) throw e;
+    return false;
+  } finally {
+    unlinkSync(temp);
+  }
 }
 
 export function stopping(dir: string, now: number) {

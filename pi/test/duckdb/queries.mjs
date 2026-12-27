@@ -6,7 +6,7 @@ import { sandbox, until } from "../subagents/support/pi.mjs";
 
 const extensions = [resolve(import.meta.dirname, "../../extensions/duckdb/index.ts")];
 
-test("DuckDB preserves exact values, bounds streamed results and recovers after errors", async t => {
+test("DuckDB preserves exact values, bounds streamed results and recovers after errors", async (t) => {
   const pi = await sandbox(t, { extensions, subagents: false });
   let next = pi.start;
   async function sql(query, options = {}, error) {
@@ -16,7 +16,10 @@ test("DuckDB preserves exact values, bounds streamed results and recovers after 
     return JSON.parse(next.input);
   }
   const exact = await sql("select 9007199254740993 as id, 4.300::decimal(10,3) as id, ';' as txt;");
-  assert.deepEqual(exact.columns.map(c => c.name), ["id", "id", "txt"]);
+  assert.deepEqual(
+    exact.columns.map((c) => c.name),
+    ["id", "id", "txt"],
+  );
   assert.deepEqual(exact.rows, [["9007199254740993", "4.300", ";"]]);
   assert.equal((await sql("from range(100)")).truncated, false);
   const limited = await sql("from range(10000000)", { maxRows: 2 });

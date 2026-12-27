@@ -7,12 +7,17 @@ import { str } from "@earendil-works/pi-schema";
 import { text } from "../../automation/protocol.mjs";
 
 const schedules = defineDoc({
-  kind: "schedule.jobs", version: 1, scope: "conversation", history: "latest", fork: "initial",
-  initial: () => ({ jobs: [] }), checkpointWhen: () => true,
+  kind: "schedule.jobs",
+  version: 1,
+  scope: "conversation",
+  history: "latest",
+  fork: "initial",
+  initial: () => ({ jobs: [] }),
+  checkpointWhen: () => true,
 });
 const stop = defineSignal({ name: "schedule.stop", version: 1, schema: str() });
 const done = { status: "terminal", outcome: { status: "completed", result: null } };
-export const pending = job => ["scheduled", "due", "waiting"].includes(job.status);
+export const pending = (job) => ["scheduled", "due", "waiting"].includes(job.status);
 export const ordered = (a, b) => a.at - b.at || a.order - b.order;
 export const same = (a, b) => a.session === b.session && a.file === b.file && a.cwd === b.cwd;
 export const missed = (job, now) => job.exact && now >= job.at + 60000;
@@ -30,15 +35,24 @@ function hold(job) {
 // Never dispatch in a Durable phase: a crash can replay the whole phase.
 export async function openJobs(path, changed, now = Date.now) {
   const deadline = defineTask({
-    name: "schedule.deadline", version: 1, initial: () => ({ phase: "sleep" }),
+    name: "schedule.deadline",
+    version: 1,
+    initial: () => ({ phase: "sleep" }),
     phases: {
-      sleep: (task, runtime, ctx) => runtime.commit(() => ({
-        status: "sleeping", until: task.input.at, signals: [stop.key("stop")], checkpoint: { phase: "due" },
-      }), ctx),
+      sleep: (task, runtime, ctx) =>
+        runtime.commit(
+          () => ({
+            status: "sleeping",
+            until: task.input.at,
+            signals: [stop.key("stop")],
+            checkpoint: { phase: "due" },
+          }),
+          ctx,
+        ),
       due: async (task, runtime, ctx) => {
-        await runtime.commit(async tx => {
+        await runtime.commit(async (tx) => {
           const { jobs } = await tx.doc(schedules, runtime.conversationId);
-          const job = jobs.find(j => j.task === task.id);
+          const job = jobs.find((j) => j.task === task.id);
           if (job?.status === "scheduled") update(job, { status: "due" });
           return done;
         }, ctx);
@@ -49,14 +63,18 @@ export async function openJobs(path, changed, now = Date.now) {
   });
   const registry = createRegistry();
   registry.install({ name: "schedule", tasks: [deadline] });
-  const harness = await Harness.open(await openNodeSqliteStorage(path), { registry, models: createModels(), now }, context);
+  const harness = await Harness.open(
+    await openNodeSqliteStorage(path),
+    { registry, models: createModels(), now },
+    context,
+  );
   const root = await harness.root(context);
-  const commit = fn => root.commit(async tx => fn((await tx.doc(schedules, root.id)).jobs, tx), context);
+  const commit = (fn) => root.commit(async (tx) => fn((await tx.doc(schedules, root.id)).jobs, tx), context);
   const list = async () => (await harness.snapshot(schedules, root.id, context)).jobs;
   const arm = (tx, at) => tx.createTask(deadline, { at }, { ownership: { kind: "conversation" } });
 
   async function interrupt(attempts) {
-    await commit(jobs => {
+    await commit((jobs) => {
       for (const job of jobs) {
         if (job.status === "running" && (!attempts || attempts.has(job.attempt))) update(job, { status: "review" });
       }
@@ -68,13 +86,18 @@ export async function openJobs(path, changed, now = Date.now) {
   async function action(owner, message, attempts) {
     const { op, key, revision, at } = message;
     return commit(async (jobs, tx) => {
-      const job = jobs.find(j => !j.agent && j.key === key);
+      const job = jobs.find((j) => !j.agent && j.key === key);
       // A service predating recurrence must reject the request, not silently run it once.
       if (op === "create" || op === "repeat") {
         const { prompt, zone, exact, auto, dependsOnCodeChanges, shipping, commit = null } = message;
-        if (!text(key, 128) || !text(prompt, 4096) || !text(zone, 100) ||
+        if (
+          !text(key, 128) ||
+          !text(prompt, 4096) ||
+          !text(zone, 100) ||
           (shipping ? !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit) : commit !== null) ||
-          ![exact, auto, dependsOnCodeChanges, shipping].every(b => typeof b === "boolean") || (auto && shipping)) {
+          ![exact, auto, dependsOnCodeChanges, shipping].every((b) => typeof b === "boolean") ||
+          (auto && shipping)
+        ) {
           throw new Error("Invalid schedule");
         }
         new Intl.DateTimeFormat("en", { timeZone: zone });
@@ -111,8 +134,14 @@ export async function openJobs(path, changed, now = Date.now) {
           // Skip missed slots without drifting by the duration of each run.
           const interval = job.everyMinutes * 60000;
           const next = job.at + Math.max(1, Math.floor((now() - job.at) / interval) + 1) * interval;
-          update(job, { status: "scheduled", at: next, task: await arm(tx, next), attempt: null, started: null,
-            anchor: text(message.anchor, 128) ? message.anchor : null });
+          update(job, {
+            status: "scheduled",
+            at: next,
+            task: await arm(tx, next),
+            attempt: null,
+            started: null,
+            anchor: text(message.anchor, 128) ? message.anchor : null,
+          });
         }
         return;
       }
@@ -134,8 +163,13 @@ export async function openJobs(path, changed, now = Date.now) {
           update(job, { task, at, zone: message.zone, status: "scheduled", anchor: null });
           return job.revision;
         }
-        update(job, { task, at, status: "scheduled", auto: !job.shipping && message.auto === true,
-          anchor: text(message.anchor, 128) ? message.anchor : null });
+        update(job, {
+          task,
+          at,
+          status: "scheduled",
+          auto: !job.shipping && message.auto === true,
+          anchor: text(message.anchor, 128) ? message.anchor : null,
+        });
         return;
       }
       if (job.status === "scheduled" || job.at > now()) throw new Error("Not due");
@@ -144,18 +178,28 @@ export async function openJobs(path, changed, now = Date.now) {
         return;
       }
       if (op !== "run") throw new Error("Invalid decision");
-      if (message.confirmed !== true && (!job.auto || !job.anchor || job.anchor !== message.anchor || missed(job, now()))) {
+      if (
+        message.confirmed !== true &&
+        (!job.auto || !job.anchor || job.anchor !== message.anchor || missed(job, now()))
+      ) {
         throw new Error("Approval required");
       }
-      const conflicts = other => same(job, other) || (job.dependsOnCodeChanges && other.dependsOnCodeChanges && job.tree === other.tree);
-      const busy = jobs.some(j => conflicts(j) && ["running", "review"].includes(j.status));
-      const earlier = jobs.some(j => pending(j) && same(job, j) && ordered(j, job) < 0);
+      const conflicts = (other) =>
+        same(job, other) || (job.dependsOnCodeChanges && other.dependsOnCodeChanges && job.tree === other.tree);
+      const busy = jobs.some((j) => conflicts(j) && ["running", "review"].includes(j.status));
+      const earlier = jobs.some((j) => pending(j) && same(job, j) && ordered(j, job) < 0);
       if (busy || earlier) {
         hold(job);
         return { blocked: true };
       }
       for (const other of jobs) {
-        if (other.key !== key && pending(other) && other.at <= now() && conflicts(other) && other.status !== "waiting") {
+        if (
+          other.key !== key &&
+          pending(other) &&
+          other.at <= now() &&
+          conflicts(other) &&
+          other.status !== "waiting"
+        ) {
           hold(other);
         }
       }
@@ -169,17 +213,26 @@ export async function openJobs(path, changed, now = Date.now) {
   async function schedule({ agent, approval, at, zone, exact }, reason) {
     if (!reason) checkTiming({ at, zone, exact }, now());
     return commit(async (jobs, tx) => {
-      const prior = jobs.find(j => j.agent === agent);
+      const prior = jobs.find((j) => j.agent === agent);
       if (prior && prior.status !== "review") throw Error("Trigger already exists");
-      const trigger = { agent, approval, at, zone, exact, dispatch: randomUUID(), reason: reason ?? null,
-        status: reason ? "review" : "scheduled", task: reason ? null : await arm(tx, at) };
+      const trigger = {
+        agent,
+        approval,
+        at,
+        zone,
+        exact,
+        dispatch: randomUUID(),
+        reason: reason ?? null,
+        status: reason ? "review" : "scheduled",
+        task: reason ? null : await arm(tx, at),
+      };
       if (prior) update(prior, trigger);
       else jobs.push({ ...trigger, order: jobs.length, revision: 1 });
     });
   }
   async function transition(trigger, status, reason = null) {
     await commit(async (jobs, tx) => {
-      const job = jobs.find(j => j.dispatch === trigger.dispatch);
+      const job = jobs.find((j) => j.dispatch === trigger.dispatch);
       if (!job || !["scheduled", "due", "dispatching", "review"].includes(job.status)) throw Error("Trigger changed");
       if (job.status === "scheduled") await tx.signal(job.task, stop, "stop", status);
       update(job, { status, reason });
@@ -187,16 +240,23 @@ export async function openJobs(path, changed, now = Date.now) {
     changed();
   }
   return {
-    schedule, transition,
-    startNow: (trigger, approval) => commit(jobs => {
-      const job = jobs.find(j => j.dispatch === trigger.dispatch);
-      if (job?.status !== "review") throw Error("Trigger changed");
-      update(job, { status: "due", approval, dispatch: randomUUID(), reason: null, at: now(), exact: false });
-    }),
-    action, list, interrupt, resume: () => harness.resume(), close: () => harness.close(context),
-    revoke: () => commit(jobs => {
-      for (const job of jobs) if (!job.agent && pending(job)) update(job, { auto: false });
-    }),
+    schedule,
+    transition,
+    startNow: (trigger, approval) =>
+      commit((jobs) => {
+        const job = jobs.find((j) => j.dispatch === trigger.dispatch);
+        if (job?.status !== "review") throw Error("Trigger changed");
+        update(job, { status: "due", approval, dispatch: randomUUID(), reason: null, at: now(), exact: false });
+      }),
+    action,
+    list,
+    interrupt,
+    resume: () => harness.resume(),
+    close: () => harness.close(context),
+    revoke: () =>
+      commit((jobs) => {
+        for (const job of jobs) if (!job.agent && pending(job)) update(job, { auto: false });
+      }),
   };
 }
 
@@ -207,5 +267,6 @@ export function checkTiming({ at, zone, exact }, now) {
 }
 
 function checkTime(at, now) {
-  if (!Number.isSafeInteger(at) || at <= now || at % 60000 || at > 8640000000000000) throw new Error("Choose a future minute");
+  if (!Number.isSafeInteger(at) || at <= now || at % 60000 || at > 8640000000000000)
+    throw new Error("Choose a future minute");
 }

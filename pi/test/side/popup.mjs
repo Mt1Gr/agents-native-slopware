@@ -5,26 +5,38 @@ import { test } from "node:test";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 
 async function setup(t, extensions = ["side"], settings = {}, keybindings) {
-  const pi = await sandbox(t, { subagents: false, prompt: "Review retries", keybindings,
-    extensions: extensions.map(name => resolve(import.meta.dirname, name.endsWith(".ts") ? name : `../../extensions/${name}/index.ts`)), settings,
+  const pi = await sandbox(t, {
+    subagents: false,
+    prompt: "Review retries",
+    keybindings,
+    extensions: extensions.map((name) =>
+      resolve(import.meta.dirname, name.endsWith(".ts") ? name : `../../extensions/${name}/index.ts`),
+    ),
+    settings,
   });
   pi.tm("parent", "resize-window", "-t", "main", "-x", "144", "-y", "24");
   const pane = () => pi.tm("parent", "capture-pane", "-p", "-t", "main");
   const keys = (...args) => pi.tm("parent", "send-keys", "-t", "main", ...args);
-  const see = text => until(text, () => pane().includes(text));
+  const see = (text) => until(text, () => pane().includes(text));
   function frame() {
     const lines = pane().split("\n");
     const columns = Number(pi.tm("parent", "display-message", "-p", "#{pane_width}"));
     const divider = lines.at(-1).indexOf("│");
     // The driver trims the first row's leading spaces.
-    assert.ok(lines.slice(1).every(row => /[│├┤┼]/.test(row[divider])), pane());
+    assert.ok(
+      lines.slice(1).every((row) => /[│├┤┼]/.test(row[divider])),
+      pane(),
+    );
     return { width: columns - divider, height: lines.length };
   }
   return { ...pi, pane, keys, see, frame };
 }
 
-test("a deferred skill conflict preserves the newer draft", async t => {
-  const pi = await setup(t, ["skill-picker"], { skills: [resolve(import.meta.dirname, "../../../skills")], compaction: { keepRecentTokens: 1 } });
+test("a deferred skill conflict preserves the newer draft", async (t) => {
+  const pi = await setup(t, ["skill-picker"], {
+    skills: [resolve(import.meta.dirname, "../../../skills")],
+    compaction: { keepRecentTokens: 1 },
+  });
   pi.start.say("Ready.");
   await pi.see("Ready.");
   pi.keys("/compact", "Enter");
@@ -38,9 +50,10 @@ test("a deferred skill conflict preserves the newer draft", async t => {
   assert.match(pi.pane(), /\$github then \$commit please\s+Keep this draft/);
 });
 
-test("Side respects hook-only policies and runs nested tools in its own session", async t => {
-  const pi = await setup(t, ["side", "identity.ts", "policy.ts", "subagents", "background", "schedule"],
-    { defaultTools: ["+codemode", "+tool_search"] });
+test("Side respects hook-only policies and runs nested tools in its own session", async (t) => {
+  const pi = await setup(t, ["side", "identity.ts", "policy.ts", "subagents", "background", "schedule"], {
+    defaultTools: ["+codemode", "+tool_search"],
+  });
   writeFileSync(resolve(pi.dir, "sample.txt"), "original");
   pi.start.say("Ready.");
   await pi.see("Ready.");
@@ -67,7 +80,7 @@ test("Side respects hook-only policies and runs nested tools in its own session"
   assert.equal(readFileSync(resolve(pi.dir, "shutdown.txt"), "utf8"), "closed");
 });
 
-test("Side ignores hidden input while the terminal is too narrow", async t => {
+test("Side ignores hidden input while the terminal is too narrow", async (t) => {
   const pi = await setup(t, ["side"], { tuiMode: "fullscreen" });
   pi.start.say("Ready.");
   await pi.see("Ready.");
@@ -75,7 +88,7 @@ test("Side ignores hidden input while the terminal is too narrow", async t => {
   await pi.see("esc hide");
   pi.keys("Keep draft");
   await pi.see("Keep draft");
-  const resize = width => pi.tm("parent", "resize-window", "-t", "main", "-x", width, "-y", "24");
+  const resize = (width) => pi.tm("parent", "resize-window", "-t", "main", "-x", width, "-y", "24");
   resize("57");
   await pi.see("│ Resize");
   pi.keys("hidden", "M-t", "Escape");
@@ -86,7 +99,7 @@ test("Side ignores hidden input while the terminal is too narrow", async t => {
   assert.doesNotMatch(pi.pane(), /hidden/);
 });
 
-test("Side sees live Bash output across its own tools without changing queued messages", async t => {
+test("Side sees live Bash output across its own tools without changing queued messages", async (t) => {
   const pi = await setup(t, ["side", "identity.ts", "ui-prompt"], { tuiMode: "fullscreen" });
   pi.start.call("bash", { command: "echo phase-$((6*7)); while ! test -f ready; do sleep .1; done; echo finished" });
   await pi.see("phase-42");
@@ -118,7 +131,7 @@ test("Side sees live Bash output across its own tools without changing queued me
   const continued = await pi.tool();
   assert.match(continued.input, /private file/);
   assert.doesNotMatch(JSON.stringify(continued.messages), /Main tool activity|Afterwards/);
-  assert.ok(continued.messages.some(m => m.role === "tool" && JSON.stringify(m).includes("phase-42")));
+  assert.ok(continued.messages.some((m) => m.role === "tool" && JSON.stringify(m).includes("phase-42")));
   continued.say("Private answer.");
   await pi.see("Private answer.");
   main.say("Steered.");
@@ -127,7 +140,7 @@ test("Side sees live Bash output across its own tools without changing queued me
   queued.say("Done.");
 });
 
-test("hide preserves drafts, Stop and Retry isolate cancelled text, and New confirms discard", async t => {
+test("hide preserves drafts, Stop and Retry isolate cancelled text, and New confirms discard", async (t) => {
   const pi = await setup(t);
   const { keys, see, pane } = pi;
   pi.start.say("Ready.");
@@ -161,7 +174,7 @@ test("hide preserves drafts, Stop and Retry isolate cancelled text, and New conf
   assert.doesNotMatch(pane(), /Recovered/);
 });
 
-test("a multiline draft leaves the streaming answer visible in a short pane", async t => {
+test("a multiline draft leaves the streaming answer visible in a short pane", async (t) => {
   const pi = await setup(t, ["side"], { tuiMode: "regular", quietStartup: true });
   pi.start.say("Ready.");
   await pi.see("Ready.");
@@ -181,7 +194,7 @@ test("a multiline draft leaves the streaming answer visible in a short pane", as
   q.say(" over time.");
 });
 
-test("a wrapped append warning fits without moving the footer", async t => {
+test("a wrapped append warning fits without moving the footer", async (t) => {
   const pi = await setup(t);
   pi.start.say("Ready.");
   await pi.see("Ready.");
@@ -203,46 +216,48 @@ test("a wrapped append warning fits without moving the footer", async t => {
   assert.match(pi.pane(), /\/compact.*then retry\..*alt\+a/s);
 });
 
-for (const part of ["editor", "footer", "wrapper", "reload"]) test(`Side and Tasks follow the active editor: ${part}`, async t => {
-  const pi = await setup(t, ["side", "subagents", "ui-prompt", "replace.ts"], {
-    tuiMode: "fullscreen", compaction: { keepRecentTokens: 1 },
+for (const part of ["editor", "footer", "wrapper", "reload"])
+  test(`Side and Tasks follow the active editor: ${part}`, async (t) => {
+    const pi = await setup(t, ["side", "subagents", "ui-prompt", "replace.ts"], {
+      tuiMode: "fullscreen",
+      compaction: { keepRecentTokens: 1 },
+    });
+    pi.start.call("task", { name: "billing", prompt: "Review billing." });
+    const reply = await pi.tool();
+    await pi.input("Review billing.");
+    reply.say("Review started.");
+    await pi.see("Review started.");
+    if (part === "reload") {
+      const settings = resolve(pi.dir, "settings.json");
+      const config = JSON.parse(readFileSync(settings, "utf8"));
+      config.extensions = config.extensions.filter((path) => !path.includes("ui-prompt"));
+      writeFileSync(settings, JSON.stringify(config));
+      pi.keys("/reload", "Enter");
+      await pi.see("Reloaded keybindings");
+      await pi.see("Tasks 1 active");
+    } else {
+      pi.keys(`/replace ${part}`, "Enter");
+      await pi.see(`Installed ${part}`);
+    }
+    assert.equal(pi.pane().match(/Tasks 1 active/g)?.length, 1);
+    if (part === "wrapper") assert.doesNotMatch(pi.pane(), /^~$/m);
+    pi.keys("/side Why jitter?", "Enter");
+    (await pi.input("Why jitter?")).say("Spread retries.");
+    await pi.see("alt+a Append");
+    pi.keys("M-a");
+    await pi.see("▸ Side");
+    pi.keys("Down");
+    await pi.see("› billing");
+    pi.keys("Continue");
+    await pi.see("Continue");
+    pi.keys("Enter");
+    const main = await pi.input("Continue");
+    assert.match(JSON.stringify(main.messages), /Spread retries/);
+    main.say("Done.");
+    await pi.see("Done.");
   });
-  pi.start.call("task", {name: "billing", prompt: "Review billing."});
-  const reply = await pi.tool();
-  await pi.input("Review billing.");
-  reply.say("Review started.");
-  await pi.see("Review started.");
-  if (part === "reload") {
-    const settings = resolve(pi.dir, "settings.json");
-    const config = JSON.parse(readFileSync(settings, "utf8"));
-    config.extensions = config.extensions.filter(path => !path.includes("ui-prompt"));
-    writeFileSync(settings, JSON.stringify(config));
-    pi.keys("/reload", "Enter");
-    await pi.see("Reloaded keybindings");
-    await pi.see("Tasks 1 active");
-  } else {
-    pi.keys(`/replace ${part}`, "Enter");
-    await pi.see(`Installed ${part}`);
-  }
-  assert.equal(pi.pane().match(/Tasks 1 active/g)?.length, 1);
-  if (part === "wrapper") assert.doesNotMatch(pi.pane(), /^~$/m);
-  pi.keys("/side Why jitter?", "Enter");
-  (await pi.input("Why jitter?")).say("Spread retries.");
-  await pi.see("alt+a Append");
-  pi.keys("M-a");
-  await pi.see("▸ Side");
-  pi.keys("Down");
-  await pi.see("› billing");
-  pi.keys("Continue");
-  await pi.see("Continue");
-  pi.keys("Enter");
-  const main = await pi.input("Continue");
-  assert.match(JSON.stringify(main.messages), /Spread retries/);
-  main.say("Done.");
-  await pi.see("Done.");
-});
 
-test("clicking either editor moves typing between drafts without hiding Side", async t => {
+test("clicking either editor moves typing between drafts without hiding Side", async (t) => {
   const pi = await setup(t, ["side", "ui-prompt"], { tuiMode: "fullscreen" });
   pi.start.say("Ready.");
   await pi.see("Ready.");
@@ -252,13 +267,19 @@ test("clicking either editor moves typing between drafts without hiding Side", a
   await pi.see("Why retry?");
   function click(x) {
     const rows = pi.pane().split("\n");
-    const y = rows.findIndex(row => row.includes("retry?")) + 1;
+    const y = rows.findIndex((row) => row.includes("retry?")) + 1;
     pi.keys("-l", `\x1b[<0;${x};${y}M\x1b[<0;${x};${y}m`);
   }
   click(10);
   pi.keys("Add tests");
   await until("main draft", () => /Add tests +│ +› Why retry\?/.test(pi.pane()));
-  click(pi.pane().split("\n").find(row => row.includes("retry?")).indexOf("retry?") + 1);
+  click(
+    pi
+      .pane()
+      .split("\n")
+      .find((row) => row.includes("retry?"))
+      .indexOf("retry?") + 1,
+  );
   pi.keys("not ");
   await pi.see("Why not retry?");
   click(20);
@@ -268,12 +289,12 @@ test("clicking either editor moves typing between drafts without hiding Side", a
   await pi.see("Why not retry?");
 });
 
-test("footer actions work and scrolling survives hide and resize", async t => {
+test("footer actions work and scrolling survives hide and resize", async (t) => {
   const pi = await setup(t, ["side", "ui-prompt"]);
   const { keys, see, pane } = pi;
   function click(label) {
     const lines = pane().split("\n").reverse();
-    const i = lines.findIndex(line => line.includes(label));
+    const i = lines.findIndex((line) => line.includes(label));
     assert.ok(i >= 0, label);
     const x = lines[i].indexOf(label) + 1;
     const y = Number(pi.tm("parent", "display-message", "-p", "#{pane_height}")) - i;
@@ -309,7 +330,7 @@ test("footer actions work and scrolling survives hide and resize", async t => {
   await see("▸ Side");
 });
 
-test("Append adds only new answers without sending a prompt or activating mentions", async t => {
+test("Append adds only new answers without sending a prompt or activating mentions", async (t) => {
   const pi = await setup(t, ["side", "ui-prompt", "thread-picker", "skill-picker"]);
   pi.start.say("Ready.");
   await pi.see("Ready.");
@@ -335,7 +356,7 @@ test("Append adds only new answers without sending a prompt or activating mentio
   main.say("Done.");
 });
 
-test("Append accounts for the retained summary before the first post-compaction reply", async t => {
+test("Append accounts for the retained summary before the first post-compaction reply", async (t) => {
   const pi = await setup(t, ["side"], { compaction: { keepRecentTokens: 1, reserveTokens: 512 } });
   pi.start.say("Ready.");
   const path = resolve(pi.dir, "models.json");
@@ -355,7 +376,7 @@ test("Append accounts for the retained summary before the first post-compaction 
   await pi.see("Not enough room");
 });
 
-test("a failed append stays available for retry", async t => {
+test("a failed append stays available for retry", async (t) => {
   const pi = await setup(t);
   pi.start.say("Ready.");
   await pi.see("Ready.");
@@ -378,7 +399,7 @@ test("a failed append stays available for retry", async t => {
   assert.equal(readFileSync(file, "utf8").match(/Spread retries/g)?.length, 1);
 });
 
-test("Append waits for a busy main turn without steering or requesting another turn", async t => {
+test("Append waits for a busy main turn without steering or requesting another turn", async (t) => {
   const pi = await setup(t);
   pi.start.stream("Reviewing.");
   await pi.see("Reviewing.");
@@ -401,7 +422,7 @@ test("Append waits for a busy main turn without steering or requesting another t
   next.say("OK.");
 });
 
-test("Open Pi saves a resumable Side session without main or unfinished drafts", async t => {
+test("Open Pi saves a resumable Side session without main or unfinished drafts", async (t) => {
   const pi = await setup(t);
   pi.start.say("Ready.");
   const dir = resolve(pi.dir, "Sam's $work");
@@ -418,7 +439,7 @@ test("Open Pi saves a resumable Side session without main or unfinished drafts",
   pi.keys("C-u", "M-p");
   await pi.see("Side saved.");
   const command = pi.pane().match(/pi --session .+/)[0];
-  const saved = globSync(`${dir}/*.jsonl`).find(file => readFileSync(file, "utf8").includes("Randomize delays."));
+  const saved = globSync(`${dir}/*.jsonl`).find((file) => readFileSync(file, "utf8").includes("Randomize delays."));
   const history = readFileSync(saved, "utf8");
   assert.doesNotMatch(history, /Private main answer|Review retries|Side conversation begins|draft/);
   assert.match(history, /toolResult/);

@@ -14,7 +14,9 @@ import { serve } from "../../automation/service.mjs";
 import { writeCapabilities } from "../../automation/capabilities.mjs";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 
-const question = reply(fauxToolCall("ask_supervisor", { question: "Include generated files?" }), { stopReason: "toolUse" });
+const question = reply(fauxToolCall("ask_supervisor", { question: "Include generated files?" }), {
+  stopReason: "toolUse",
+});
 async function fixture(t, responses, schedule = true) {
   const dir = await mkdtemp(join(tmpdir(), "pi-bg-"));
   writeCapabilities(dir, { schedule, background: true });
@@ -26,29 +28,83 @@ async function fixture(t, responses, schedule = true) {
   models.setProvider(faux.provider);
   models.settleCredentialWrites = async () => {};
   let now = Date.now();
-  const start = () => serve(dir, path, () => now, { openRunner, subscriptionModels: async () => models,
-    choices: async () => models.getModels().map(m => ({ provider: m.provider, model: m.id })) });
+  const start = () =>
+    serve(dir, path, () => now, {
+      openRunner,
+      subscriptionModels: async () => models,
+      choices: async () => models.getModels().map((m) => ({ provider: m.provider, model: m.id })),
+    });
   let service = await start();
-  t.after(async () => { await service.close(); await rm(dir, { recursive: true, force: true }); });
+  t.after(async () => {
+    await service.close();
+    await rm(dir, { recursive: true, force: true });
+  });
   async function peer(session) {
-    const socket = client(path, () => {}, () => {});
-    const token = await socket.request("hello", { session, tree: dir, cwd: dir, file: join(dir, session), profile: dir });
+    const socket = client(
+      path,
+      () => {},
+      () => {},
+    );
+    const token = await socket.request("hello", {
+      session,
+      tree: dir,
+      cwd: dir,
+      file: join(dir, session),
+      profile: dir,
+    });
     const request = (op, data) => socket.request(op, { token, ...data });
-    const agent = (action, j, data) => request("background", { api: 2, action, agent: j?.id, revision: j?.revision, ...data });
+    const agent = (action, j, data) =>
+      request("background", { api: 2, action, agent: j?.id, revision: j?.revision, ...data });
     return Object.assign(agent, { request });
   }
-  const plan = { name: "Review", prompt: "Read the parser", provider: "faux", model: "one", minutes: 1, maxTurns: 5,
-    profile: dir, commands: [], base: null, zone: "UTC", at: 0, exact: false };
+  const plan = {
+    name: "Review",
+    prompt: "Read the parser",
+    provider: "faux",
+    model: "one",
+    minutes: 1,
+    maxTurns: 5,
+    profile: dir,
+    commands: [],
+    base: null,
+    zone: "UTC",
+    at: 0,
+    exact: false,
+  };
   async function interactive(names = ["schedule", "background"]) {
-    const pi = await sandbox(t, { subagents: false, env: { XDG_RUNTIME_DIR: dir },
-      extensions: names.map(name => resolve(import.meta.dirname, `../../extensions/${name}/index.ts`)) });
+    const pi = await sandbox(t, {
+      subagents: false,
+      env: { XDG_RUNTIME_DIR: dir },
+      extensions: names.map((name) => resolve(import.meta.dirname, `../../extensions/${name}/index.ts`)),
+    });
     const tm = (...keys) => pi.tm("parent", ...keys);
     tm("resize-window", "-x", "110", "-y", "36");
-    return { ...pi, send: (...keys) => tm("send-keys", ...keys),
-      see: text => until(text, () => tm("capture-pane", "-p").includes(text)) };
+    return {
+      ...pi,
+      send: (...keys) => tm("send-keys", ...keys),
+      see: (text) => until(text, () => tm("capture-pane", "-p").includes(text)),
+    };
   }
-  return { plan, peer, interactive, faux, models, now, advance(at) { now = at; }, wake(at) { now = at; service.resume(); },
-    async restart(beforeOpen) { await service.close(); beforeOpen?.(dir); service = await start(); } };
+  return {
+    plan,
+    peer,
+    interactive,
+    faux,
+    models,
+    now,
+    advance(at) {
+      now = at;
+    },
+    wake(at) {
+      now = at;
+      service.resume();
+    },
+    async restart(beforeOpen) {
+      await service.close();
+      beforeOpen?.(dir);
+      service = await start();
+    },
+  };
 }
 
 async function pendingQuestion(t) {
@@ -65,10 +121,19 @@ async function pendingQuestion(t) {
   return { pi, wake, get: () => observer("get", job) };
 }
 
-test("automatic supervision cannot write in the foreground project even with a forged tool call", async t => {
+test("automatic supervision cannot write in the foreground project even with a forged tool call", async (t) => {
   const { pi, wake, get } = await pendingQuestion(t);
-  wake.toolDelta([{ index: 0, id: "unexpected", type: "function",
-    function: { name: "write", arguments: JSON.stringify({ path: "unapproved.txt", content: "unexpected" }) } }], true);
+  wake.toolDelta(
+    [
+      {
+        index: 0,
+        id: "unexpected",
+        type: "function",
+        function: { name: "write", arguments: JSON.stringify({ path: "unapproved.txt", content: "unexpected" }) },
+      },
+    ],
+    true,
+  );
   await until("event handled", async () => !(await get()).uncertain || pi.queue.length);
   if (wake.names.includes("write")) await pi.tool();
   await assert.rejects(access(join(pi.dir, "unapproved.txt")), { code: "ENOENT" });
@@ -80,7 +145,7 @@ test("automatic supervision cannot write in the foreground project even with a f
   await pi.receipt(ordinary, "manual tools still work");
 });
 
-test("a later foreground turn cannot use delivered event metadata to bypass confirmation", async t => {
+test("a later foreground turn cannot use delivered event metadata to bypass confirmation", async (t) => {
   const { pi, wake, get } = await pendingQuestion(t);
   wake.say("Need a decision");
   await until("notification received", async () => !(await get()).uncertain);
@@ -88,7 +153,10 @@ test("a later foreground turn cannot use delivered event metadata to bypass conf
   pi.send("Discuss excluding generated files", "Enter");
   const turn = await pi.input("Discuss excluding generated files");
   turn.call("background_agent", { action: "feedback", agent: id, event, revision, prompt: "Exclude generated files" });
-  await until("confirmation or tool result", () => pi.tm("parent", "capture-pane", "-p").includes("Send feedback") || pi.queue.length);
+  await until(
+    "confirmation or tool result",
+    () => pi.tm("parent", "capture-pane", "-p").includes("Send feedback") || pi.queue.length,
+  );
   assert.equal((await get()).status, "waiting");
   await pi.see("Send feedback");
   pi.send("Down", "Enter");
@@ -96,7 +164,7 @@ test("a later foreground turn cannot use delivered event metadata to bypass conf
   await until("confirmed answer", async () => (await get()).result === "Reviewed");
 });
 
-test("closed supervision events cannot authorize an answer at the service", async t => {
+test("closed supervision events cannot authorize an answer at the service", async (t) => {
   const f = await fixture(t, [question, reply("Unexpected")]);
   const a = await f.peer("a");
   const job = await a("start", null, { key: "expired", plan: f.plan });
@@ -104,11 +172,14 @@ test("closed supervision events cannot authorize an answer at the service", asyn
   const delivered = await a("delivered", await a("get", job));
   await a("received", delivered);
   const current = await a("get", job);
-  await assert.rejects(a("answer", current, { automatic: true, event: current.event, question: current.question.id, value: "Yes" }), /Stale/);
+  await assert.rejects(
+    a("answer", current, { automatic: true, event: current.event, question: current.question.id, value: "Yes" }),
+    /Stale/,
+  );
   assert.equal((await a("get", job)).status, "waiting");
 });
 
-test("background details reflow while open and keep the full task reachable", async t => {
+test("background details reflow while open and keep the full task reachable", async (t) => {
   const f = await fixture(t, []);
   const a = await f.peer("observer");
   const prompt = "First check\n" + "Review branch\n".repeat(22) + "Last check";
@@ -137,7 +208,7 @@ test("background details reflow while open and keep the full task reachable", as
   await pi.see("Last check");
 });
 
-test("Background alone runs immediate work and refuses a delayed start", async t => {
+test("Background alone runs immediate work and refuses a delayed start", async (t) => {
   const f = await fixture(t, [reply("Parser checked")], false);
   const a = await f.peer("observer");
   await assert.rejects(a("schedule", null, { key: "later", plan: f.plan }), /schedules setup/);
@@ -153,7 +224,7 @@ test("Background alone runs immediate work and refuses a delayed start", async t
   assert.equal((await a("get", job)).result, "Parser checked");
 });
 
-test("cancelling at the deadline before the timer fires never admits the job", async t => {
+test("cancelling at the deadline before the timer fires never admits the job", async (t) => {
   const f = await fixture(t, [reply("Unexpected launch")]);
   const a = await f.peer("a");
   const at = Math.ceil(f.now / 60000) * 60000 + 60000;
@@ -166,7 +237,7 @@ test("cancelling at the deadline before the timer fires never admits the job", a
   assert.equal(f.faux.state.callCount, 0);
 });
 
-test("a held start can be cancelled while Schedule is disabled", async t => {
+test("a held start can be cancelled while Schedule is disabled", async (t) => {
   const f = await fixture(t, []);
   const a = await f.peer("a");
   const at = Math.ceil(f.now / 60000) * 60000 + 60000;
@@ -185,9 +256,10 @@ test("a held start can be cancelled while Schedule is disabled", async t => {
   assert.equal(f.faux.state.callCount, 0);
 });
 
-test("time edits and takeover preserve approval, cancellation cannot stop an admitted run", async t => {
+test("time edits and takeover preserve approval, cancellation cannot stop an admitted run", async (t) => {
   const f = await fixture(t, [question]);
-  const a = await f.peer("a"), b = await f.peer("b");
+  const a = await f.peer("a"),
+    b = await f.peer("b");
   const at = Math.ceil(f.now / 60000) * 60000 + 60000;
   const plan = { ...f.plan, at };
   const cancelled = await a("schedule", null, { key: "cancelled", plan });
@@ -203,18 +275,30 @@ test("time edits and takeover preserve approval, cancellation cannot stop an adm
   f.wake(at + 60000);
   await until("agent waiting", async () => (await b("get", initial)).question);
   await assert.rejects(b("stop", approved), /changed/);
-  assert.deepEqual((await b.request("list")).jobs.map(j => j.status), ["cancelled", "dispatched"]);
+  assert.deepEqual(
+    (await b.request("list")).jobs.map((j) => j.status),
+    ["cancelled", "dispatched"],
+  );
   assert.equal(f.faux.state.callCount, 1);
   assert.deepEqual(await b.request("uninstall", { capability: "schedule" }), { last: false });
   await assert.rejects(b.request("uninstall", { capability: "background" }), /Stop active/);
   assert.equal((await b("get", initial)).status, "waiting");
 });
 
-test("removing Background preserves reminders and holds triggers across reinstall", async t => {
+test("removing Background preserves reminders and holds triggers across reinstall", async (t) => {
   const f = await fixture(t, [reply("Reviewed")]);
   const a = await f.peer("a");
   const at = Math.ceil(f.now / 60000) * 60000 + 60000;
-  await a.request("create", { key: "reminder", at, zone: "UTC", prompt: "Continue", exact: false, auto: false, shipping: false, dependsOnCodeChanges: false });
+  await a.request("create", {
+    key: "reminder",
+    at,
+    zone: "UTC",
+    prompt: "Continue",
+    exact: false,
+    auto: false,
+    shipping: false,
+    dependsOnCodeChanges: false,
+  });
   const j = await a("schedule", null, { key: "later", plan: { ...f.plan, at } });
   await a.request("uninstall", { capability: "background" });
   f.wake(at);
@@ -227,28 +311,52 @@ test("removing Background preserves reminders and holds triggers across reinstal
   await until("reviewed", async () => (await a("get", j)).result === "Reviewed");
 });
 
-test("legacy timers migrate once and remain held after restart", async t => {
+test("legacy timers migrate once and remain held after restart", async (t) => {
   const f = await fixture(t, []);
-  await f.restart(dir => {
+  await f.restart((dir) => {
     const db = new DatabaseSync(join(dir, "background.sqlite"));
-    db.prepare("INSERT INTO agents VALUES (?,?)").run("legacy", JSON.stringify({ ...f.plan, id: "legacy", tree: dir,
-      status: "scheduled", delayed: true, at: 60000, revision: 1, order: 0, history: [], effects: [], next: [] }));
+    db.prepare("INSERT INTO agents VALUES (?,?)").run(
+      "legacy",
+      JSON.stringify({
+        ...f.plan,
+        id: "legacy",
+        tree: dir,
+        status: "scheduled",
+        delayed: true,
+        at: 60000,
+        revision: 1,
+        order: 0,
+        history: [],
+        effects: [],
+        next: [],
+      }),
+    );
     db.close();
   });
   await f.restart();
   const a = await f.peer("a");
-  assert.deepEqual((await a.request("list")).jobs.map(j => j.status), ["review"]);
+  assert.deepEqual(
+    (await a.request("list")).jobs.map((j) => j.status),
+    ["review"],
+  );
   assert.match((await a("get", { id: "legacy" })).result, /Imported/);
   assert.equal(f.faux.state.callCount, 0);
 });
 
-test("schedule in Pi A, close it, recover a question and supervise from Pi B in another project", async t => {
-  const f = await fixture(t, [question, ctx => {
-    assert.equal(ctx.messages.at(-1).content[0].text, "Exclude generated files");
-    return reply("Reviewed parser");
-  }]);
+test("schedule in Pi A, close it, recover a question and supervise from Pi B in another project", async (t) => {
+  const f = await fixture(t, [
+    question,
+    (ctx) => {
+      assert.equal(ctx.messages.at(-1).content[0].text, "Exclude generated files");
+      return reply("Reviewed parser");
+    },
+  ]);
   const a = await f.interactive();
-  a.start.call("schedule", { prompt: "Inspect the parser. Exclude generated files.", when: "in 2 minutes", background: { name: "Parser audit", model: "faux/one" } });
+  a.start.call("schedule", {
+    prompt: "Inspect the parser. Exclude generated files.",
+    when: "in 2 minutes",
+    background: { name: "Parser audit", model: "faux/one" },
+  });
   await a.see("Schedule background agent");
   a.send("Down", "Enter");
   const result = await a.tool();
@@ -267,7 +375,10 @@ test("schedule in Pi A, close it, recover a question and supervise from Pi B in 
   b.send("Down", "Enter");
   (await b.tool()).say("Supervising");
   const wake = await b.input("Include generated files?");
-  assert.deepEqual(JSON.parse(wake.input), { goal: "Inspect the parser. Exclude generated files.", question: "Include generated files?" });
+  assert.deepEqual(JSON.parse(wake.input), {
+    goal: "Inspect the parser. Exclude generated files.",
+    question: "Include generated files?",
+  });
   assert.deepEqual(wake.names, ["answer"]);
   wake.call("answer", { text: "Exclude generated files" });
   await b.see("Automatic answer");
@@ -280,14 +391,19 @@ test("schedule in Pi A, close it, recover a question and supervise from Pi B in 
   assert.equal(f.faux.state.callCount, 2);
 });
 
-test("an editor becoming busy releases unsent events for the next idle check", async t => {
+test("an editor becoming busy releases unsent events for the next idle check", async (t) => {
   const f = await fixture(t, [question]);
   const a = await f.peer("a");
   const j = await a("start", null, { key: "notice", plan: f.plan });
   await until("question", async () => (await a("get", j)).question);
   const messages = [];
-  const check = ready => events({ sendMessage: msg => messages.push(msg) }, { ui: { setStatus() {} } },
-    { agent: (action, data) => a(action, null, data) }, ready);
+  const check = (ready) =>
+    events(
+      { sendMessage: (msg) => messages.push(msg) },
+      { ui: { setStatus() {} } },
+      { agent: (action, data) => a(action, null, data) },
+      ready,
+    );
   let calls = 0;
   await check(() => ++calls === 1);
   assert.equal(messages.length, 0);
@@ -297,8 +413,8 @@ test("an editor becoming busy releases unsent events for the next idle check", a
   assert.match(messages[0].content, /Include generated files/);
 });
 
-test("a recovered answer survives lost sign-in and resumes the same conversation", async t => {
-  const f = await fixture(t, [question, ctx => reply(ctx.messages.at(-1).content[0].text)]);
+test("a recovered answer survives lost sign-in and resumes the same conversation", async (t) => {
+  const f = await fixture(t, [question, (ctx) => reply(ctx.messages.at(-1).content[0].text)]);
   const a = await f.peer("a");
   const j = await a("start", null, { key: "auth", plan: f.plan });
   await until("question", async () => (await a("get", j)).question);
@@ -321,10 +437,11 @@ test("a recovered answer survives lost sign-in and resumes the same conversation
   assert.equal(f.faux.state.callCount, 2);
 });
 
-test("queued command decisions require inspection on restart, never a text reply", async t => {
+test("queued command decisions require inspection on restart, never a text reply", async (t) => {
   const command = "echo ran > receipt";
   const ask = reply(fauxToolCall("bash", { command }), { stopReason: "toolUse" });
-  const block = (_, { signal }) => new Promise(resolve => signal.addEventListener("abort", () => resolve(reply("Closed"))));
+  const block = (_, { signal }) =>
+    new Promise((resolve) => signal.addEventListener("abort", () => resolve(reply("Closed"))));
   const f = await fixture(t, [ask, ask, block, block, reply("Done"), reply("Done")]);
   const git = (...args) => execFileSync("git", args, { cwd: f.plan.profile, encoding: "utf8", stdio: "pipe" }).trim();
   git("init", "-b", "main");
@@ -353,7 +470,7 @@ test("queued command decisions require inspection on restart, never a text reply
   }
 });
 
-test("a transient provider retry consumes no tool rounds", async t => {
+test("a transient provider retry consumes no tool rounds", async (t) => {
   const f = await fixture(t, [reply("", { stopReason: "error", errorMessage: "503 overloaded" }), reply("Done")]);
   const a = await f.peer("a");
   const j = await a("start", null, { key: "retry", plan: { ...f.plan, maxTurns: 1 } });
@@ -364,9 +481,10 @@ test("a transient provider retry consumes no tool rounds", async t => {
   assert.equal(f.faux.state.callCount, 2);
 });
 
-test("takeover rejects stale answers, switches model and deduplicates launches", async t => {
+test("takeover rejects stale answers, switches model and deduplicates launches", async (t) => {
   const f = await fixture(t, [question, (_ctx, _, state, model) => reply(model.id)]);
-  const a = await f.peer("a"), b = await f.peer("b");
+  const a = await f.peer("a"),
+    b = await f.peer("b");
   const data = { plan: f.plan, key: "launch" };
   const j = await a("start", null, data);
   assert.equal((await a("start", null, data)).id, j.id);
@@ -384,13 +502,16 @@ test("takeover rejects stale answers, switches model and deduplicates launches",
   assert.equal((await b("get", j)).result, "two");
 });
 
-test("a model change during a request only affects the next generation", async t => {
+test("a model change during a request only affects the next generation", async (t) => {
   const gate = Promise.withResolvers();
-  const f = await fixture(t, [async (_, __, state, model) => {
-    assert.equal(model.id, "one");
-    await gate.promise;
-    return reply(fauxToolCall("search", { query: "unused" }), { stopReason: "toolUse" });
-  }, (_, __, state, model) => reply(model.id)]);
+  const f = await fixture(t, [
+    async (_, __, state, model) => {
+      assert.equal(model.id, "one");
+      await gate.promise;
+      return reply(fauxToolCall("search", { query: "unused" }), { stopReason: "toolUse" });
+    },
+    (_, __, state, model) => reply(model.id),
+  ]);
   const a = await f.peer("a");
   const j = await a("start", null, { plan: f.plan, key: "switch" });
   await until("generation", () => f.faux.state.callCount === 1);
@@ -401,8 +522,9 @@ test("a model change during a request only affects the next generation", async t
   assert.equal((await a("get", j)).result, "two");
 });
 
-test("an older queued assignment gets the next slot before an exact start", async t => {
-  const first = Promise.withResolvers(), rest = Promise.withResolvers();
+test("an older queued assignment gets the next slot before an exact start", async (t) => {
+  const first = Promise.withResolvers(),
+    rest = Promise.withResolvers();
   const f = await fixture(t, [() => first.promise, () => rest.promise, () => rest.promise, reply("Exact")]);
   const a = await f.peer("a");
   const plan = { ...f.plan, minutes: 5 };
@@ -421,12 +543,14 @@ test("an older queued assignment gets the next slot before an exact start", asyn
   await until("exact claimed remaining slot", async () => (await a("get", exact)).result === "Exact");
 });
 
-test("two slots, missed minute, blocked time, stop and continuation after restart", async t => {
+test("two slots, missed minute, blocked time, stop and continuation after restart", async (t) => {
   const gate = Promise.withResolvers();
   const f = await fixture(t, [() => gate.promise, () => gate.promise, question, reply("Continued")]);
   const a = await f.peer("a");
-  const start = (key, options) => a(options?.at ? "schedule" : "start", null, { key, plan: { ...f.plan, minutes: 5, ...options } });
-  const first = await start("first"), second = await start("second");
+  const start = (key, options) =>
+    a(options?.at ? "schedule" : "start", null, { key, plan: { ...f.plan, minutes: 5, ...options } });
+  const first = await start("first"),
+    second = await start("second");
   const at = Math.ceil(f.now / 60000) * 60000 + 60000;
   const exact = await start("exact", { exact: true, at });
   const queued = await start("queued");

@@ -6,9 +6,16 @@
   "license": "MIT",
   "type": "module",
   "pi": {
-    "extensions": ["./extensions"],
-    "prompts": ["./prompts"],
-    "skills": ["../skills", "../node_modules/pi-intercom/skills"]
+    "extensions": [
+      "./extensions"
+    ],
+    "prompts": [
+      "./prompts"
+    ],
+    "skills": [
+      "../skills",
+      "../node_modules/pi-intercom/skills"
+    ]
   },
   "scripts": {
     "test": "node --test test/*/*.mjs && tsx --test test/web/*.test.ts",

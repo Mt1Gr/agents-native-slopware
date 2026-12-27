@@ -15,23 +15,25 @@ export default function subagents(pi: ExtensionAPI) {
   let session: ExtensionContext | undefined;
   let panel: ReturnType<typeof taskPanel> | undefined;
   let report: UpdateRuns | undefined;
-  const update: UpdateRuns = runs => {
+  const update: UpdateRuns = (runs) => {
     if (panel) panel.update(runs);
     else if (session && runs.length) {
       const ctx = session;
-      void getPanel(ctx).then(view => view?.update(runs)).catch(error => ctx.ui.notify(String(error), "error"));
+      void getPanel(ctx)
+        .then((view) => view?.update(runs))
+        .catch((error) => ctx.ui.notify(String(error), "error"));
     }
     report?.(runs);
   };
 
   const supervise = registerSupervisor(pi, update);
-  registerTools(pi, runs => {
+  registerTools(pi, (runs) => {
     supervise();
     update(runs);
   });
 
   const open = new WeakSet<object>();
-  pi.registerMessageRenderer<{preview?:string}>("pi-tasks", (msg, options, theme) => {
+  pi.registerMessageRenderer<{ preview?: string }>("pi-tasks", (msg, options, theme) => {
     if (options.expanded) open.delete(msg);
     if (options.expanded || !msg.details?.preview || typeof msg.content !== "string") return undefined;
     const preview = msg.details.preview;
@@ -39,15 +41,17 @@ export default function subagents(pi: ExtensionAPI) {
     const text = new Text("", options.outputPad, 0);
     function update() {
       const expanded = open.has(msg);
-      text.setText(theme.fg("accent", expanded ? "▾ Tasks  " : "▸ Tasks  ") + preview + (expanded ? "\n" + clean(content) : ""));
+      text.setText(
+        theme.fg("accent", expanded ? "▾ Tasks  " : "▸ Tasks  ") + preview + (expanded ? "\n" + clean(content) : ""),
+      );
     }
     update();
-    return new MouseRegion(text, event => {
-      if (event.type === "press" && event.button === "left" && event.y === 0) return {handled:true};
+    return new MouseRegion(text, (event) => {
+      if (event.type === "press" && event.button === "left" && event.y === 0) return { handled: true };
       if (event.type !== "click" || event.button !== "left") return;
       if (!open.delete(msg)) open.add(msg);
       update();
-      return {handled:true, render:true};
+      return { handled: true, render: true };
     });
   });
   pi.registerCommand("tasks", {
@@ -67,33 +71,38 @@ export default function subagents(pi: ExtensionAPI) {
   async function getPanel(ctx: ExtensionContext) {
     const { taskPanel } = await import("./ui/panel.ts");
     if (session !== ctx) return;
-    return panel ??= taskPanel(pi, ctx, async (run, prompt) => {
-      if (run.result) {
-        const { startTask } = await import("./launch.ts");
-        const resumed = startTask(ctx, { resume: run.id, prompt }, "user", update);
-        if (resumed.state === "failed") throw Error(resumed.text || "Resume failed.");
-        return resumed.id;
-      }
-      const runs = inventory(root(ctx));
-      const current = runs.find(r => r.id === run.id);
-      if (!current || current.result || questionId(current) !== questionId(run)) {
-        update(runs);
-        throw Error("Task changed. Check the current request.");
-      }
-      if (run.contact?.reason === "need_decision") {
-        reply(run.dir, run.contact, prompt);
-        update(inventory(root(ctx)));
+    return (panel ??= taskPanel(
+      pi,
+      ctx,
+      async (run, prompt) => {
+        if (run.result) {
+          const { startTask } = await import("./launch.ts");
+          const resumed = startTask(ctx, { resume: run.id, prompt }, "user", update);
+          if (resumed.state === "failed") throw Error(resumed.text || "Resume failed.");
+          return resumed.id;
+        }
+        const runs = inventory(root(ctx));
+        const current = runs.find((r) => r.id === run.id);
+        if (!current || current.result || questionId(current) !== questionId(run)) {
+          update(runs);
+          throw Error("Task changed. Check the current request.");
+        }
+        if (run.contact?.reason === "need_decision") {
+          reply(run.dir, run.contact, prompt);
+          update(inventory(root(ctx)));
+          return run.id;
+        }
+        const { steer } = await import("./runtime/steering.ts");
+        await steer(run.dir, prompt);
         return run.id;
-      }
-      const { steer } = await import("./runtime/steering.ts");
-      await steer(run.dir, prompt);
-      return run.id;
-    }, id => {
-      const dir = root(ctx);
-      const run = inventory(dir).find(r => r.id === id);
-      if (run && !run.result) stop(run);
-      update(inventory(dir));
-    });
+      },
+      (id) => {
+        const dir = root(ctx);
+        const run = inventory(dir).find((r) => r.id === id);
+        if (run && !run.result) stop(run);
+        update(inventory(dir));
+      },
+    ));
   }
   pi.on("session_shutdown", () => {
     report?.([]);

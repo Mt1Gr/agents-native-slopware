@@ -3,10 +3,14 @@ import { resolve } from "node:path";
 import { test } from "node:test";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 
-test("Intercom keeps the last peer visible and opens the selected recipient after resize", async t => {
-  const pi = await sandbox(t, { subagents: false, extensions: [
-    resolve(import.meta.dirname, "../../extensions/intercom/index.ts"), resolve(import.meta.dirname, "peers.ts"),
-  ] });
+test("Intercom keeps the last peer visible and opens the selected recipient after resize", async (t) => {
+  const pi = await sandbox(t, {
+    subagents: false,
+    extensions: [
+      resolve(import.meta.dirname, "../../extensions/intercom/index.ts"),
+      resolve(import.meta.dirname, "peers.ts"),
+    ],
+  });
   const send = (...keys) => pi.tm("parent", "send-keys", ...keys);
   const pane = () => pi.tm("parent", "capture-pane", "-p");
   pi.start.say("Ready.");

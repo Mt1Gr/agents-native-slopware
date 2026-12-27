@@ -23,7 +23,7 @@ function duplicateNames(items: AutocompleteItem[]) {
 function maskCode(text: string) {
   const blank = (code: string) => " ".repeat(code.length);
   let fence = "";
-  const lines = text.split("\n").map(line => {
+  const lines = text.split("\n").map((line) => {
     const marker = line.trimStart().match(/^(`{3,}|~{3,})/)?.[0];
     if (fence) {
       if (marker?.startsWith(fence) && marker === line.trim()) fence = "";
@@ -44,7 +44,9 @@ export default function skillPicker(pi: ExtensionAPI) {
       for (const name of readFileSync(history, "utf8").split("\n")) {
         if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
       }
-    } catch { /* Missing history starts alphabetically. */ }
+    } catch {
+      /* Missing history starts alphabetically. */
+    }
     return counts;
   }
 
@@ -53,7 +55,9 @@ export default function skillPicker(pi: ExtensionAPI) {
     if (/[\r\n]/.test(name)) return;
     try {
       appendFileSync(history, `${name}\n`, { mode: 0o600 });
-    } catch { /* A read-only profile must not prevent completion. */ }
+    } catch {
+      /* A read-only profile must not prevent completion. */
+    }
   }
 
   function suggest(prefix: string, slashItems?: AutocompleteItem[]) {
@@ -64,26 +68,28 @@ export default function skillPicker(pi: ExtensionAPI) {
       for (const name of ["debug", "arminsayshi", "dementedelves"]) reserved.add(name);
       for (const c of commands) if (c.source !== "prompt") reserved.add(c.name);
     }
-    const items = commands.flatMap(({ source, name, description }) => {
-      const skill = source === "skill";
-      if (!skill && (source !== "prompt" || !reserved || reserved.has(name) || !/^\S+$/.test(name))) return [];
-      const bare = skill ? name.slice("skill:".length) : name;
-      const label = skill ? `$${bare}` : `/${bare}`;
-      // Pi highlights the first value matching the typed prefix, regardless of label.
-      return [{ label, value: `$${bare} `, description, pickKey: skill ? bare : label }];
-    }).sort((a, b) => a.label.slice(1).localeCompare(b.label.slice(1)));
+    const items = commands
+      .flatMap(({ source, name, description }) => {
+        const skill = source === "skill";
+        if (!skill && (source !== "prompt" || !reserved || reserved.has(name) || !/^\S+$/.test(name))) return [];
+        const bare = skill ? name.slice("skill:".length) : name;
+        const label = skill ? `$${bare}` : `/${bare}`;
+        // Pi highlights the first value matching the typed prefix, regardless of label.
+        return [{ label, value: `$${bare} `, description, pickKey: skill ? bare : label }];
+      })
+      .sort((a, b) => a.label.slice(1).localeCompare(b.label.slice(1)));
     if (prefix === "$") {
       const counts = readCounts();
       items.sort((a, b) => (counts.get(b.pickKey) ?? 0) - (counts.get(a.pickKey) ?? 0));
     }
-    const matches = fuzzyFilter(items, prefix.slice(1), item => item.label.slice(1));
+    const matches = fuzzyFilter(items, prefix.slice(1), (item) => item.label.slice(1));
     return matches.length ? { prefix, items: matches } : null;
   }
 
   pi.on("session_start", (_, ctx) => {
     if (ctx.mode !== "tui") return;
 
-    ctx.ui.addAutocompleteProvider(current => ({
+    ctx.ui.addAutocompleteProvider((current) => ({
       triggerCharacters: [...(current.triggerCharacters ?? []), "$"],
       shouldTriggerFileCompletion: current.shouldTriggerFileCompletion?.bind(current),
       applyCompletion(lines, row, col, item, prefix) {
@@ -113,9 +119,9 @@ export default function skillPicker(pi: ExtensionAPI) {
         // Pi lists built-ins, templates, extensions, then skills. Keep a colliding
         // built-in (absent from getCommands) or extension, not the template row.
         const commands = pi.getCommands();
-        const templates = new Set(commands.filter(c => c.source === "prompt").map(c => c.name));
-        const hidden = new Set(commands.filter(c => c.source === "skill").map(c => c.name));
-        const keep = new Set(commands.filter(c => c.source === "extension").map(c => c.name));
+        const templates = new Set(commands.filter((c) => c.source === "prompt").map((c) => c.name));
+        const hidden = new Set(commands.filter((c) => c.source === "skill").map((c) => c.name));
+        const keep = new Set(commands.filter((c) => c.source === "extension").map((c) => c.name));
         const duplicates = duplicateNames(result.items);
         const items = result.items.filter(({ value }) => {
           if (templates.has(value) && !keep.has(value)) return !hidden.has(value) && duplicates.delete(value);
@@ -128,8 +134,14 @@ export default function skillPicker(pi: ExtensionAPI) {
   });
 
   pi.on("input", (event, ctx) => {
-    if (ctx.mode !== "tui" || event.source !== "interactive" || !event.text.includes("$") || command.test(event.text)) return;
-    const available = new Set(pi.getCommands().filter(c => c.source === "skill").map(c => c.name));
+    if (ctx.mode !== "tui" || event.source !== "interactive" || !event.text.includes("$") || command.test(event.text))
+      return;
+    const available = new Set(
+      pi
+        .getCommands()
+        .filter((c) => c.source === "skill")
+        .map((c) => c.name),
+    );
     const prose = maskCode(event.text);
     const selected = new Set<string>();
     const prompt = event.text.replace(mention, (token, name, offset) => {

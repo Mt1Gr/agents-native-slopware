@@ -10,7 +10,12 @@ export const state = join(process.env.XDG_STATE_HOME || join(homedir(), ".local/
 const limit = 1024 * 1024;
 
 export function text(value, max) {
-  return typeof value === "string" && value.trim().length > 0 && value.length <= max && !/[\x00-\x08\x0b-\x1f\x7f]/.test(value);
+  return (
+    typeof value === "string" &&
+    value.trim().length > 0 &&
+    value.length <= max &&
+    !/[\x00-\x08\x0b-\x1f\x7f]/.test(value)
+  );
 }
 
 export function send(socket, message) {
@@ -22,7 +27,7 @@ export function send(socket, message) {
 export function receive(socket, handle) {
   let buffer = "";
   socket.setEncoding("utf8");
-  socket.on("data", chunk => {
+  socket.on("data", (chunk) => {
     buffer += chunk;
     let end;
     while ((end = buffer.indexOf("\n")) !== -1) {
@@ -30,7 +35,11 @@ export function receive(socket, handle) {
       buffer = buffer.slice(end + 1);
       if (Buffer.byteLength(line) > limit) return socket.destroy();
       let message;
-      try { message = JSON.parse(line); } catch { return socket.destroy(); }
+      try {
+        message = JSON.parse(line);
+      } catch {
+        return socket.destroy();
+      }
       if (message?.version !== version) return socket.destroy();
       handle(message);
     }
@@ -43,7 +52,9 @@ export function client(path, changed, closed) {
   const requests = new Map();
   let serial = 0;
   let reason = "Automation disconnected. Check the assignment or reminder before trying again.";
-  socket.on("error", error => { reason = error.message; });
+  socket.on("error", (error) => {
+    reason = error.message;
+  });
   socket.on("close", () => {
     for (const { reject, timer } of requests.values()) {
       clearTimeout(timer);
@@ -52,7 +63,7 @@ export function client(path, changed, closed) {
     requests.clear();
     closed();
   });
-  receive(socket, message => {
+  receive(socket, (message) => {
     if (message.changed) return changed(message.enabled);
     const pending = requests.get(message.id);
     if (!pending) return;
@@ -67,7 +78,10 @@ export function client(path, changed, closed) {
       return new Promise((resolve, reject) => {
         if (socket.destroyed) return reject(new Error(reason));
         const id = ++serial;
-        const timer = setTimeout(() => socket.destroy(new Error("Automation timed out. Check the assignment or reminder.")), 10000);
+        const timer = setTimeout(
+          () => socket.destroy(new Error("Automation timed out. Check the assignment or reminder.")),
+          10000,
+        );
         requests.set(id, { resolve, reject, timer });
         send(socket, { ...data, id, op });
       });

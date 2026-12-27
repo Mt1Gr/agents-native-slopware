@@ -5,11 +5,35 @@ import { getAgentDir, parseSessionEntries, type ExtensionContext } from "@earend
 import { client, socketPath, unit } from "./protocol.mjs";
 
 export type Job = {
-  key: string; revision: number; order: number; session: string; cwd: string; file: string; tree: string;
-  prompt: string; at: number; zone: string; exact: boolean; shipping: boolean; commit: string | null;
-  dependsOnCodeChanges: boolean; auto: boolean; anchor: string | null;
-  status: "scheduled" | "due" | "waiting" | "running" | "finished" | "review" | "cancelled" | "dismissed" | "dispatched";
-  started?: number | null; agent?: string; everyMinutes?: number;
+  key: string;
+  revision: number;
+  order: number;
+  session: string;
+  cwd: string;
+  file: string;
+  tree: string;
+  prompt: string;
+  at: number;
+  zone: string;
+  exact: boolean;
+  shipping: boolean;
+  commit: string | null;
+  dependsOnCodeChanges: boolean;
+  auto: boolean;
+  anchor: string | null;
+  status:
+    | "scheduled"
+    | "due"
+    | "waiting"
+    | "running"
+    | "finished"
+    | "review"
+    | "cancelled"
+    | "dismissed"
+    | "dispatched";
+  started?: number | null;
+  agent?: string;
+  everyMinutes?: number;
 };
 
 export function git(cwd: string, ...args: string[]) {
@@ -17,8 +41,11 @@ export function git(cwd: string, ...args: string[]) {
 }
 
 function worktree(cwd: string) {
-  try { return realpathSync(git(cwd, "rev-parse", "--show-toplevel")); }
-  catch { return cwd; } // Outside Git, coordinate by folder.
+  try {
+    return realpathSync(git(cwd, "rev-parse", "--show-toplevel"));
+  } catch {
+    return cwd;
+  } // Outside Git, coordinate by folder.
 }
 
 export function identity(ctx: ExtensionContext) {
@@ -36,8 +63,12 @@ export function transcriptMatches(ctx: ExtensionContext, job: Job) {
   try {
     const saved = parseSessionEntries(readFileSync(job.file, "utf8"));
     const entries = ctx.sessionManager.getEntries();
-    return saved[0]?.type === "session" && saved[0].id === job.session && saved.length === entries.length + 1 &&
-      entries.every((entry, i) => entry.id === saved[i + 1]?.id);
+    return (
+      saved[0]?.type === "session" &&
+      saved[0].id === job.session &&
+      saved.length === entries.length + 1 &&
+      entries.every((entry, i) => entry.id === saved[i + 1]?.id)
+    );
   } catch {
     return false;
   }
@@ -52,34 +83,45 @@ export function connection(ctx: ExtensionContext, changed: () => void, disconnec
   let socket: ReturnType<typeof client> | undefined;
   let handshake: Promise<void> | undefined;
   let retry: NodeJS.Timeout | undefined;
-  let token = "", backoff = 250, stopped = false;
+  let token = "",
+    backoff = 250,
+    stopped = false;
   let enabled: Record<Capability, boolean> = { background: false, schedule: false };
   function start() {
     if (stopped || socket) return;
     clearTimeout(retry);
     if (!existsSync(socketPath)) return reconnect();
     tree = worktree(owner.cwd);
-    const peer = socket = client(socketPath, (flags: Record<Capability, boolean>) => {
-      // Another Pi session may have enabled or removed a capability.
-      if (!token || stopped || peer !== socket) return;
-      enabled = flags;
-      changed();
-    }, () => {
-      if (peer !== socket) return;
-      socket = undefined;
-      if (token && !stopped) disconnected();
-      token = "";
-      enabled = { background: false, schedule: false };
-      reconnect();
-    });
-    handshake = peer.request("hello", { ...owner, tree, profile: getAgentDir() }).then(async value => {
-      const capabilities = await peer.request("capabilities", { token: value });
-      if (stopped || peer !== socket) return;
-      enabled = capabilities;
-      token = value;
-      backoff = 250;
-      changed();
-    }).catch(() => { peer.close(); });
+    const peer = (socket = client(
+      socketPath,
+      (flags: Record<Capability, boolean>) => {
+        // Another Pi session may have enabled or removed a capability.
+        if (!token || stopped || peer !== socket) return;
+        enabled = flags;
+        changed();
+      },
+      () => {
+        if (peer !== socket) return;
+        socket = undefined;
+        if (token && !stopped) disconnected();
+        token = "";
+        enabled = { background: false, schedule: false };
+        reconnect();
+      },
+    ));
+    handshake = peer
+      .request("hello", { ...owner, tree, profile: getAgentDir() })
+      .then(async (value) => {
+        const capabilities = await peer.request("capabilities", { token: value });
+        if (stopped || peer !== socket) return;
+        enabled = capabilities;
+        token = value;
+        backoff = 250;
+        changed();
+      })
+      .catch(() => {
+        peer.close();
+      });
   }
   function reconnect() {
     if (stopped || !existsSync(unit)) return;
@@ -99,20 +141,38 @@ export function connection(ctx: ExtensionContext, changed: () => void, disconnec
   }
   async function requireEnabled(capability: Capability) {
     if (!token) await handshake;
-    if (!token || !enabled[capability]) throw Error(capability === "schedule" ? "Schedule is offline. Run /schedules setup first." : "Background is offline. Run /background setup first.");
+    if (!token || !enabled[capability])
+      throw Error(
+        capability === "schedule"
+          ? "Schedule is offline. Run /schedules setup first."
+          : "Background is offline. Run /background setup first.",
+      );
   }
   return {
-    owner, start, request, requireEnabled, capabilities,
-    get tree() { return tree; },
-    get enabled() { return enabled; },
+    owner,
+    start,
+    request,
+    requireEnabled,
+    capabilities,
+    get tree() {
+      return tree;
+    },
+    get enabled() {
+      return enabled;
+    },
     async agent(action: string, data = {}) {
       await requireEnabled("background");
       return request("background", { ...data, action, api: 2 });
     },
     sameTree: (expected = tree) => expected === tree && worktree(owner.cwd) === tree,
-    get handshake() { return handshake; },
-    get token() { return token; },
-    owns: (j: Pick<Job, "session" | "file" | "cwd">) => j.session === owner.session && j.file === owner.file && j.cwd === owner.cwd,
+    get handshake() {
+      return handshake;
+    },
+    get token() {
+      return token;
+    },
+    owns: (j: Pick<Job, "session" | "file" | "cwd">) =>
+      j.session === owner.session && j.file === owner.file && j.cwd === owner.cwd,
     async list(focus = false) {
       await requireEnabled("schedule");
       const jobs: Job[] = [];
@@ -122,6 +182,10 @@ export function connection(ctx: ExtensionContext, changed: () => void, disconnec
         if (!page.more) return { jobs: jobs.sort((a, b) => a.at - b.at || a.order - b.order), unique: page.unique };
       }
     },
-    close() { stopped = true; clearTimeout(retry); socket?.close(); },
+    close() {
+      stopped = true;
+      clearTimeout(retry);
+      socket?.close();
+    },
   };
 }

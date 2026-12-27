@@ -86,7 +86,9 @@ function parseArguments(raw: string, fallback: ToolCall["arguments"]): ToolCall[
   if (!raw.trim()) return fallback;
   try {
     const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as ToolCall["arguments"]) : fallback;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as ToolCall["arguments"])
+      : fallback;
   } catch {
     return fallback;
   }
@@ -97,7 +99,8 @@ function updateUsage(output: AssistantMessage, model: Model<any>, usage: Partial
   if (typeof usage.input_tokens === "number") output.usage.input = usage.input_tokens;
   if (typeof usage.output_tokens === "number") output.usage.output = usage.output_tokens;
   if (typeof usage.cache_read_input_tokens === "number") output.usage.cacheRead = usage.cache_read_input_tokens;
-  if (typeof usage.cache_creation_input_tokens === "number") output.usage.cacheWrite = usage.cache_creation_input_tokens;
+  if (typeof usage.cache_creation_input_tokens === "number")
+    output.usage.cacheWrite = usage.cache_creation_input_tokens;
   const oneHour = usage.cache_creation?.ephemeral_1h_input_tokens;
   if (typeof oneHour === "number") output.usage.cacheWrite1h = oneHour;
   const thinking = usage.output_tokens_details?.thinking_tokens;
@@ -149,7 +152,12 @@ function nativeContent(content: NativeContentBlock[], piNames: Map<string, strin
         redacted: true,
       });
     } else if (block.type === "tool_use") {
-      converted.push({ type: "toolCall", id: block.id, name: piToolName(block.name, piNames), arguments: block.input as never });
+      converted.push({
+        type: "toolCall",
+        id: block.id,
+        name: piToolName(block.name, piNames),
+        arguments: block.input as never,
+      });
     }
   }
   return converted;
@@ -170,7 +178,8 @@ class EventTranslator {
     switch (event.type) {
       case "message_start":
         if (event.message.id) this.output.responseId = event.message.id;
-        if (event.message.model && event.message.model !== this.model.id) this.output.responseModel = event.message.model;
+        if (event.message.model && event.message.model !== this.model.id)
+          this.output.responseModel = event.message.model;
         updateUsage(this.output, this.model, event.message.usage);
         break;
       case "content_block_start":
@@ -195,15 +204,13 @@ class EventTranslator {
     }
   }
 
-  finish(
-    message: NativeMessage,
-    usage: NativeUsage,
-    initialSystemMessages?: unknown[],
-  ): void {
+  finish(message: NativeMessage, usage: NativeUsage, initialSystemMessages?: unknown[]): void {
     const authoritative = nativeContent(message.content, this.piNames);
     if (!this.sawContentEvent) {
       this.emitComplete(authoritative);
-    } else if (JSON.stringify(comparableContent(this.output.content)) !== JSON.stringify(comparableContent(authoritative))) {
+    } else if (
+      JSON.stringify(comparableContent(this.output.content)) !== JSON.stringify(comparableContent(authoritative))
+    ) {
       throw new Error("Claude Code final response differs from its incremental stream");
     }
 
@@ -256,7 +263,10 @@ class EventTranslator {
     }
   }
 
-  private delta(nativeIndex: number, delta: Extract<AnthropicStreamEvent, { type: "content_block_delta" }>["delta"]): void {
+  private delta(
+    nativeIndex: number,
+    delta: Extract<AnthropicStreamEvent, { type: "content_block_delta" }>["delta"],
+  ): void {
     const contentIndex = this.nativeToContent.get(nativeIndex);
     if (contentIndex === undefined) return;
     const block = this.output.content[contentIndex] as IndexedBlock | undefined;
@@ -300,7 +310,8 @@ class EventTranslator {
       if (source.type === "text") {
         this.output.content.push({ ...source });
         this.stream.push({ type: "text_start", contentIndex, partial: this.output });
-        if (source.text) this.stream.push({ type: "text_delta", contentIndex, delta: source.text, partial: this.output });
+        if (source.text)
+          this.stream.push({ type: "text_delta", contentIndex, delta: source.text, partial: this.output });
         this.stream.push({ type: "text_end", contentIndex, content: source.text, partial: this.output });
       } else if (source.type === "thinking") {
         this.output.content.push({ ...source });
@@ -350,10 +361,7 @@ export function streamClaudeCode(
   void (async () => {
     try {
       const context = { ...sourceContext, messages: prepareMessages(sourceContext.messages, model) };
-      const nativeTranscript = prepareNativeTranscript(
-        context.messages,
-        supportsNativeToolChanges(model.id),
-      );
+      const nativeTranscript = prepareNativeTranscript(context.messages, supportsNativeToolChanges(model.id));
       const transcript = nativeTranscript ? context : collapseSystemMessages(context);
       const initialSystem = getInitialSystemMessage(transcript.messages);
       const systemPrompt = nativeTranscript
@@ -365,11 +373,7 @@ export function streamClaudeCode(
       const frames = prepareFrames(transcript.messages);
       const initialSystemMessages = getInitialSystemMessages(transcript.messages);
       const preparedTools = prepareTools(tools);
-      const extraBody = buildExtraBody(
-        model.id,
-        nativeTranscript?.requestTools ?? preparedTools.nativeTools,
-        options,
-      );
+      const extraBody = buildExtraBody(model.id, nativeTranscript?.requestTools ?? preparedTools.nativeTools, options);
       const translator = new EventTranslator(model, output, stream, preparedTools.piNames);
 
       stream.push({ type: "start", partial: output });

@@ -1,33 +1,67 @@
 import { readdirSync } from "node:fs";
 
 // Start the long, mostly waiting suites before the short CLI tests.
-const first = ["subagents/timers", "subagents/behavior", "ui-transcript/code-mode", "ui-transcript/scenarios",
-  "subagents/panel", "schedule/service", "install"];
-const suites = ["install", ...readdirSync(new URL("./", import.meta.url), { recursive: true })
-  .filter(path => /^[^/]+\/[^/]+\.mjs$/.test(path)).map(path => path.slice(0, -4))];
-const ordered = [...new Set([...first.filter(name => suites.includes(name)), ...suites])];
+const first = [
+  "subagents/timers",
+  "subagents/behavior",
+  "ui-transcript/code-mode",
+  "ui-transcript/scenarios",
+  "subagents/panel",
+  "schedule/service",
+  "install",
+];
+const suites = [
+  "install",
+  ...readdirSync(new URL("./", import.meta.url), { recursive: true })
+    .filter((path) => /^[^/]+\/[^/]+\.mjs$/.test(path))
+    .map((path) => path.slice(0, -4)),
+];
+const ordered = [...new Set([...first.filter((name) => suites.includes(name)), ...suites])];
 
 // These tests don't launch the selected Pi CLI.
 const nodeOnly = new Set([
-  "browser/startup", "ci/selection", "duckdb/session", "releases/webhook", "schedule/crash", "schedule/setup",
-  "side/agent", "subagents/supervision", "ui-transcript/rules",
+  "browser/startup",
+  "ci/selection",
+  "duckdb/session",
+  "releases/webhook",
+  "schedule/crash",
+  "schedule/setup",
+  "side/agent",
+  "subagents/supervision",
+  "ui-transcript/rules",
 ]);
 
 // Production imports propagate transitively. Tests that load several extensions
 // together are leaves: running a picker test doesn't mean its dependencies changed.
 const consumers = {
-  "auto-rename": [], background: [], browser: [], "claude-code": [], desktop: [], duckdb: [], intercom: [], notify: [], schedule: [],
-  side: ["skill-picker", "thread-picker", "ui-prompt"], "skill-picker": [],
-  subagents: ["ui-prompt", "ui-transcript"], "thinking-arrows": [], "thread-picker": [],
-  "ui-prompt": [], "ui-transcript": [], web: [],
+  "auto-rename": [],
+  background: [],
+  browser: [],
+  "claude-code": [],
+  desktop: [],
+  duckdb: [],
+  intercom: [],
+  notify: [],
+  schedule: [],
+  side: ["skill-picker", "thread-picker", "ui-prompt"],
+  "skill-picker": [],
+  subagents: ["ui-prompt", "ui-transcript"],
+  "thinking-arrows": [],
+  "thread-picker": [],
+  "ui-prompt": [],
+  "ui-transcript": [],
+  web: [],
 };
 const integrations = {
   background: ["schedule"],
-  browser: ["ui-transcript/scenarios"], web: ["ui-transcript/scenarios"],
-  intercom: ["subagents/behavior", "ui-transcript/scenarios"], notify: ["subagents/status"],
+  browser: ["ui-transcript/scenarios"],
+  web: ["ui-transcript/scenarios"],
+  intercom: ["subagents/behavior", "ui-transcript/scenarios"],
+  notify: ["subagents/status"],
   "ui-prompt": ["side/popup", "subagents/panel", "thread-picker/integration"],
   "skill-picker": ["side/popup", "thread-picker/integration"],
-  "thread-picker": ["side/popup"], subagents: ["notify", "thinking-arrows"],
+  "thread-picker": ["side/popup"],
+  subagents: ["notify", "thinking-arrows"],
 };
 
 export function select(paths) {
@@ -53,11 +87,13 @@ export function select(paths) {
     tests.add(name);
     for (const suite of integrations[name] ?? []) tests.add(suite);
   }
-  const files = ordered.filter(name => tests.has(name) || tests.has(name.split("/")[0]));
-  const reason = extensions.size ? `Affected extensions: ${[...extensions].join(", ")}` : "Test or webhook changes only";
+  const files = ordered.filter((name) => tests.has(name) || tests.has(name.split("/")[0]));
+  const reason = extensions.size
+    ? `Affected extensions: ${[...extensions].join(", ")}`
+    : "Test or webhook changes only";
   return { files, web, reason };
 }
 
 export function runtimeFiles(files, runtime) {
-  return runtime === "bun" ? files.filter(file => !nodeOnly.has(file)) : files;
+  return runtime === "bun" ? files.filter((file) => !nodeOnly.has(file)) : files;
 }

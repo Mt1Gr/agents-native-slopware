@@ -7,8 +7,13 @@ import { read, save } from "./store.ts";
 // Private, per-run mailbox for human steering. The bridge and timeout race
 // to unlink the request: only the winner can deliver or cancel the message.
 function claim(dir: string, key: string) {
-  try { unlinkSync(join(dir, key + ".json")); return true; }
-  catch (e) { if (!(e instanceof Error && "code" in e && e.code === "ENOENT")) throw e; return false; }
+  try {
+    unlinkSync(join(dir, key + ".json"));
+    return true;
+  } catch (e) {
+    if (!(e instanceof Error && "code" in e && e.code === "ENOENT")) throw e;
+    return false;
+  }
 }
 
 export async function steer(dir: string, message: string) {
@@ -46,7 +51,9 @@ export function receiveSteering(dir: string, send: (message: string) => void) {
     try {
       if (Date.now() >= request.expires) throw Error("Not sent: message expired.");
       send(request.message);
-    } catch (e) { error = String(e); }
+    } catch (e) {
+      error = String(e);
+    }
     save(dir, `receipt-${id}`, { error });
   }
 }

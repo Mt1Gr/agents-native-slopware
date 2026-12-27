@@ -1,5 +1,19 @@
 import { getMarkdownTheme, getSelectListTheme, keyText, type Theme } from "@earendil-works/pi-coding-agent";
-import { CURSOR_MARKER, Editor, getKeybindings, isKeyRelease, Markdown, matchesKey, stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import {
+  CURSOR_MARKER,
+  Editor,
+  getKeybindings,
+  isKeyRelease,
+  Markdown,
+  matchesKey,
+  stripTerminalSequences,
+  truncateToWidth,
+  visibleWidth,
+  wrapTextWithAnsi,
+  type Component,
+  type TUI,
+  type TuiMouseEvent,
+} from "@earendil-works/pi-tui";
 import { withoutCursor } from "../../tui/text.ts";
 import type { createSideAgent, watchMain } from "./agent.ts";
 
@@ -20,8 +34,12 @@ export type Chat = {
 type Action = { label: string; run: () => void };
 type Target = { x: number; y: number; width: number; run: (event: TuiMouseEvent) => void };
 
-export function panel(tui: TUI, theme: Theme,
-  previous: Chat | undefined, question: string, actions: {
+export function panel(
+  tui: TUI,
+  theme: Theme,
+  previous: Chat | undefined,
+  question: string,
+  actions: {
     calls: ReturnType<typeof watchMain>;
     isIdle(): boolean;
     createAgent(): Chat["ask"];
@@ -32,7 +50,8 @@ export function panel(tui: TUI, theme: Theme,
     update(): void;
     done(): void;
     dispose(): void;
-  }): Component & { focused: boolean; dispose(): void } {
+  },
+): Component & { focused: boolean; dispose(): void } {
   const border = (s: string) => theme.fg("borderMuted", s);
   const key = (s: string) => theme.fg("accent", s);
   const dim = (s: string) => theme.fg("dim", s);
@@ -40,8 +59,11 @@ export function panel(tui: TUI, theme: Theme,
   const targets: Target[] = [];
   let replies = new WeakMap<Turn, Markdown>();
   let active = previous ?? create();
-  let menu: Action[] = [], index = 0, notice = "";
-  let bottom = 0, page = 1;
+  let menu: Action[] = [],
+    index = 0,
+    notice = "";
+  let bottom = 0,
+    page = 1;
   let tooSmall = false;
 
   async function send(chat: Chat, question: string) {
@@ -50,9 +72,9 @@ export function panel(tui: TUI, theme: Theme,
     chat.current = turn;
     chat.error = chat.scroll = undefined;
     chat.editor.disableSubmit = true;
-    const controller = chat.running = new AbortController();
+    const controller = (chat.running = new AbortController());
     try {
-      turn.answer = await chat.ask(question, controller.signal, text => {
+      turn.answer = await chat.ask(question, controller.signal, (text) => {
         turn.answer = text;
         actions.update();
       });
@@ -69,7 +91,7 @@ export function panel(tui: TUI, theme: Theme,
   }
 
   function select(chat: Chat) {
-    chat.editor.onSubmit = text => void send(chat, text);
+    chat.editor.onSubmit = (text) => void send(chat, text);
     actions.select(chat);
     notice = "";
     menu = [];
@@ -89,7 +111,10 @@ export function panel(tui: TUI, theme: Theme,
     }
     if (!active.current && !active.turns.length && !active.editor.getText()) return replace();
     index = 0;
-    menu = [{ label: "Keep chat", run: () => {} }, { label: "Discard & start new", run: replace }];
+    menu = [
+      { label: "Keep chat", run: () => {} },
+      { label: "Discard & start new", run: replace },
+    ];
   }
 
   select(active);
@@ -129,16 +154,22 @@ export function panel(tui: TUI, theme: Theme,
   }
 
   function activity() {
-    const running = [...actions.calls.values()].filter(call => call.state === "running");
+    const running = [...actions.calls.values()].filter((call) => call.state === "running");
     const call = running.at(-1);
     if (!call) return [dim(actions.isIdle() ? "Main · idle" : "Main · working")];
     const args = call.args as { command?: string; path?: string };
     const detail = args?.command ?? args?.path;
     const title = call.tool === "bash" ? "$" : call.tool;
     const description = detail ? `${title} ${clean(String(detail)).replace(/\s+/g, " ")}` : title;
-    const output = clean(call.output ?? "").trim().split("\n").at(-1);
-    return [key("Main") + dim(` · running${running.length > 1 ? ` (${running.length})` : ""}`),
-      description, dim(output?.trim() ?? "")];
+    const output = clean(call.output ?? "")
+      .trim()
+      .split("\n")
+      .at(-1);
+    return [
+      key("Main") + dim(` · running${running.length > 1 ? ` (${running.length})` : ""}`),
+      description,
+      dim(output?.trim() ?? ""),
+    ];
   }
 
   function history(width: number) {
@@ -201,7 +232,7 @@ export function panel(tui: TUI, theme: Theme,
     handleMouse(event) {
       if (event.type === "wheel") scroll(event.wheelDelta ?? 0);
       if (event.type === "click" && event.button === "left") {
-        const target = targets.find(t => event.y === t.y && event.x >= t.x && event.x < t.x + t.width);
+        const target = targets.find((t) => event.y === t.y && event.x >= t.x && event.x < t.x + t.width);
         tui.setFocus(this);
         target?.run(event);
       }
@@ -210,16 +241,20 @@ export function panel(tui: TUI, theme: Theme,
     render(width) {
       targets.length = 0;
       const height = tui.terminal.rows;
-      const cancel = keyText("tui.select.cancel").split("/")[0].replace(/^escape$/, "esc");
+      const cancel = keyText("tui.select.cancel")
+        .split("/")[0]
+        .replace(/^escape$/, "esc");
       tooSmall = width < 20 || height < 7;
-      if (tooSmall) return Array.from({ length: height }, (_, i) =>
-        truncateToWidth(i === 0 ? `│ ${cancel} hide` : i === 1 ? "│ Resize" : "│", width));
+      if (tooSmall)
+        return Array.from({ length: height }, (_, i) =>
+          truncateToWidth(i === 0 ? `│ ${cancel} hide` : i === 1 ? "│ Resize" : "│", width),
+        );
       const pad = width < 44 ? 2 : 3;
       const room = width - 2 * pad + 1;
       const inset = " ".repeat(pad - 1);
       // Match Pi's editor and the widgets and footer below it, including UI Prompt's padded rows.
       const mainWidth = tui.terminal.columns - (tui.mode === "fullscreen" ? width : 0);
-      const [editorRows, below, footer] = tui.children.slice(-3).map(c => c.render(mainWidth).length);
+      const [editorRows, below, footer] = tui.children.slice(-3).map((c) => c.render(mainWidth).length);
       const tail = Math.max(1, Math.min(below + footer, height - 6));
       const mainTop = height - tail - editorRows;
       const mainBottom = height - tail - 1;
@@ -230,23 +265,43 @@ export function panel(tui: TUI, theme: Theme,
         const left = visibleWidth(text) > space ? truncateToWidth(text, space) : text;
         return border(meetsMain() ? "┤" : "│") + inset + left + " ".repeat(space - visibleWidth(left)) + right + inset;
       };
-      const rule = (suffix = "") => border((meetsMain() ? "┼" : "├") + "─".repeat(Math.max(0, width - 1 - suffix.length)) + suffix);
+      const rule = (suffix = "") =>
+        border((meetsMain() ? "┼" : "├") + "─".repeat(Math.max(0, width - 1 - suffix.length)) + suffix);
       if (menu.length) {
         const count = Math.min(menu.length, height - 5);
         const start = Math.min(Math.max(0, index - Math.floor(count / 2)), menu.length - count);
         rows.push(line());
         menu.slice(start, start + count).forEach((action, i) => {
-          targets.push({ x: pad, y: rows.length, width: room, run() { menu = []; action.run(); } });
+          targets.push({
+            x: pad,
+            y: rows.length,
+            width: room,
+            run() {
+              menu = [];
+              action.run();
+            },
+          });
           const name = ` ${truncateToWidth(action.label, room - 2)} `;
           rows.push(line(start + i === index ? selected(name) : name));
         });
         while (rows.length < height - 1) rows.push(line());
         const back = key(cancel) + dim(" back");
-        const up = keyText("tui.select.up"), down = keyText("tui.select.down");
+        const up = keyText("tui.select.up"),
+          down = keyText("tui.select.down");
         const move = up === "up" && down === "down" ? "↑↓" : `${up}/${down}`;
         const confirm = keyText("tui.select.confirm").replace(/^enter$/, "↵");
-        targets.push({ x: pad, y: rows.length, width: visibleWidth(back), run() { menu = []; } });
-        return [...rows, line(back + dim(room < 32 ? `  ${move}  ${confirm} open` : `    ${move} select    ${confirm} open`))];
+        targets.push({
+          x: pad,
+          y: rows.length,
+          width: visibleWidth(back),
+          run() {
+            menu = [];
+          },
+        });
+        return [
+          ...rows,
+          line(back + dim(room < 32 ? `  ${move}  ${confirm} open` : `    ${move} select    ${confirm} open`)),
+        ];
       }
       const action = extra();
       const button = action ? key((room >= 29 ? "alt+s " : "") + action.label) : key("↵");
@@ -257,13 +312,18 @@ export function panel(tui: TUI, theme: Theme,
       editor.focused = true;
       let input = editor.render(inputWidth).slice(1, -1);
       if (!editor.getText()) {
-        const hint = active.turns.length || active.running ? "Ask a follow-up…" : inputWidth < 21 ? "Ask a question…" : "Ask a side question…";
+        const hint =
+          active.turns.length || active.running
+            ? "Ask a follow-up…"
+            : inputWidth < 21
+              ? "Ask a question…"
+              : "Ask a side question…";
         input[0] = (focused ? CURSOR_MARKER + theme.inverse(" ") : " ") + dim(truncateToWidth(hint, inputWidth - 1));
       }
       const available = height - tail - 3;
       const error = notice ? wrapTextWithAnsi(theme.fg("warning", notice), room).slice(0, available - 2) : [];
       const limit = available - error.length - 1;
-      const start = Math.max(0, input.findIndex(line => line.includes(CURSOR_MARKER)) - limit + 1);
+      const start = Math.max(0, input.findIndex((line) => line.includes(CURSOR_MARKER)) - limit + 1);
       input = input.slice(start, start + limit);
       const inputRows = Math.min(limit, Math.max(input.length, editorRows - 2));
       const remaining = available - inputRows - error.length;
@@ -280,13 +340,26 @@ export function panel(tui: TUI, theme: Theme,
       const position = bottom ? ` ${top + 1}–${top + page}/${body.length} ` : "";
       for (const message of error) rows.push(line(message));
       rows.push(rule(position));
-      targets.push({ x: pad + room - visibleWidth(button), y: rows.length, width: visibleWidth(button),
-        run: action?.run ?? (() => editor.handleInput("\r")) });
+      targets.push({
+        x: pad + room - visibleWidth(button),
+        y: rows.length,
+        width: visibleWidth(button),
+        run: action?.run ?? (() => editor.handleInput("\r")),
+      });
       input.forEach((s, i) => {
         const x = pad + 2;
-        targets.push({ x, y: rows.length, width: inputWidth, run: event => editor.handleMouse({
-          ...event, x: event.x - x, y: start + i + 1, width: inputWidth,
-        }) });
+        targets.push({
+          x,
+          y: rows.length,
+          width: inputWidth,
+          run: (event) =>
+            editor.handleMouse({
+              ...event,
+              x: event.x - x,
+              y: start + i + 1,
+              width: inputWidth,
+            }),
+        });
         const prefix = i ? "  " : focused ? key("› ") : dim("› ");
         rows.push(line(prefix + (focused ? s : withoutCursor(s)), i ? "" : button));
       });
@@ -297,10 +370,11 @@ export function panel(tui: TUI, theme: Theme,
         { shortcut: cancel, label: "hide", run: actions.done },
         { shortcut: "alt+n", label: "New", run: () => fresh() },
       ];
-      if (!active.pending && active.shared < active.turns.length) shortcuts.push({ shortcut: "alt+a", label: "Append", run: append });
+      if (!active.pending && active.shared < active.turns.length)
+        shortcuts.push({ shortcut: "alt+a", label: "Append", run: append });
       if (active.turns.length && !active.running) shortcuts.push({ shortcut: "alt+p", label: "Pi", run: promote });
       const full = shortcuts.reduce((n, item) => n + visibleWidth(item.shortcut + item.label) + 3, -2);
-      const compact = shortcuts.map(item => item.shortcut).join(" ");
+      const compact = shortcuts.map((item) => item.shortcut).join(" ");
       if (visibleWidth(compact) > room) shortcuts.shift();
       const gap = full > room ? " " : "  ";
       let footerText = "";

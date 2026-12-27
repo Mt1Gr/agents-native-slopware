@@ -10,15 +10,24 @@ export function choose(ctx: ExtensionContext, text: string, actions: string[], s
     return ctx.ui.select(text, actions, { signal });
   }
   return ctx.ui.custom<string | undefined>((tui, theme, keys, done) => {
-    const list = new SelectList(actions.map(value => ({ value, label: value })), actions.length, getSelectListTheme());
+    const list = new SelectList(
+      actions.map((value) => ({ value, label: value })),
+      actions.length,
+      getSelectListTheme(),
+    );
     const cancel = () => done(undefined);
-    list.onSelect = item => done(item.value);
+    list.onSelect = (item) => done(item.value);
     list.onCancel = cancel;
     signal?.addEventListener("abort", cancel, { once: true });
-    let offset = 0, page = 1;
+    let offset = 0,
+      page = 1;
     return {
-      dispose() { signal?.removeEventListener("abort", cancel); },
-      invalidate() { list.invalidate(); },
+      dispose() {
+        signal?.removeEventListener("abort", cancel);
+      },
+      invalidate() {
+        list.invalidate();
+      },
       handleInput(data) {
         if (isKeyRelease(data)) return;
         if (keys.matches(data, "tui.select.pageUp")) offset -= page;
@@ -31,11 +40,21 @@ export function choose(ctx: ExtensionContext, text: string, actions: string[], s
         const options = list.render(columns);
         page = Math.max(1, tui.terminal.rows - options.length - 5);
         offset = Math.max(0, Math.min(offset, body.length - page));
-        const scroll = body.length > page ? `${keyText("tui.select.pageUp")}/${keyText("tui.select.pageDown")} ${offset + 1}–${offset + page}/${body.length} · ` : "";
+        const scroll =
+          body.length > page
+            ? `${keyText("tui.select.pageUp")}/${keyText("tui.select.pageDown")} ${offset + 1}–${offset + page}/${body.length} · `
+            : "";
         const hint = `${scroll}${keyText("tui.select.confirm")} select · ${keyText("tui.select.cancel").split("/")[0]} back`;
         const border = theme.fg("borderAccent", "─".repeat(columns));
-        return [border, ...body.slice(offset, offset + page).map(s => ` ${s}`), "", ...options, "",
-          theme.fg("muted", truncateToWidth(` ${hint}`, columns)), border];
+        return [
+          border,
+          ...body.slice(offset, offset + page).map((s) => ` ${s}`),
+          "",
+          ...options,
+          "",
+          theme.fg("muted", truncateToWidth(` ${hint}`, columns)),
+          border,
+        ];
       },
     };
   }, panelOverlay);

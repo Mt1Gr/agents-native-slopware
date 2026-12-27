@@ -2,7 +2,13 @@ import { createReadStream, existsSync } from "node:fs";
 import { mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { getAgentDir, parseSessionEntries, SessionManager, type ExtensionAPI, type SessionHeader } from "@earendil-works/pi-coding-agent";
+import {
+  getAgentDir,
+  parseSessionEntries,
+  SessionManager,
+  type ExtensionAPI,
+  type SessionHeader,
+} from "@earendil-works/pi-coding-agent";
 import { decodePrintableKey, Editor, isKeyRelease } from "@earendil-works/pi-tui";
 import { checkout } from "../../checkout.ts";
 import { line } from "../../tui/text.ts";
@@ -19,11 +25,13 @@ async function location(cwd: string) {
 async function recentSession(path: string, since: number, signal: AbortSignal) {
   const info = await stat(path);
   if (signal.aborted || !info.isFile() || info.mtimeMs < since) return;
-  const stream = createReadStream(path, {encoding: "utf8"});
+  const stream = createReadStream(path, { encoding: "utf8" });
   try {
     let header: SessionHeader | undefined;
-    let name, firstMessage = "", last = 0;
-    for await (const row of createInterface({input: stream, crlfDelay: Infinity})) {
+    let name,
+      firstMessage = "",
+      last = 0;
+    for await (const row of createInterface({ input: stream, crlfDelay: Infinity })) {
       if (signal.aborted) return;
       const [entry] = parseSessionEntries(row);
       if (!entry) continue;
@@ -34,15 +42,17 @@ async function recentSession(path: string, since: number, signal: AbortSignal) {
       }
       if (entry.type === "session_info") name = entry.name;
       if (entry.type !== "message" || !entry.message) continue;
-      const {message} = entry;
+      const { message } = entry;
       if (message.role !== "user" && message.role !== "assistant") continue;
       last = Math.max(last, message.timestamp ?? Date.parse(entry.timestamp));
       if (message.role === "user" && !firstMessage) firstMessage = text(message);
     }
     if (!header) return;
     const modified = new Date(last || header.timestamp);
-    if (modified.getTime() >= since) return {id: header.id, cwd: header.cwd, path, name, firstMessage, modified};
-  } finally { stream.destroy(); }
+    if (modified.getTime() >= since) return { id: header.id, cwd: header.cwd, path, name, firstMessage, modified };
+  } finally {
+    stream.destroy();
+  }
 }
 
 async function recentSessions(since: number, signal: AbortSignal) {
@@ -51,29 +61,34 @@ async function recentSessions(since: number, signal: AbortSignal) {
   for (const dir of await readdir(root).catch(() => [])) {
     if (signal.aborted) return [];
     const folder = join(root, dir);
-    const files = (await readdir(folder).catch(() => [])).filter(f => f.endsWith(".jsonl"));
+    const files = (await readdir(folder).catch(() => [])).filter((f) => f.endsWith(".jsonl"));
     for (let i = 0; i < files.length; i += 8) {
       if (signal.aborted) return [];
       // One damaged or deleted transcript must not hide the rest of the list.
-      const batch = await Promise.allSettled(files.slice(i, i + 8).map(file => recentSession(join(folder, file), since, signal)));
+      const batch = await Promise.allSettled(
+        files.slice(i, i + 8).map((file) => recentSession(join(folder, file), since, signal)),
+      );
       for (const result of batch) if (result.status === "fulfilled" && result.value) sessions.push(result.value);
     }
   }
   return sessions.sort((a, b) => b.modified.getTime() - a.modified.getTime());
 }
 
-async function history(recent?: {since: number; signal: AbortSignal}): Promise<Thread[]> {
+async function history(recent?: { since: number; signal: AbortSignal }): Promise<Thread[]> {
   const sessions = recent ? await recentSessions(recent.since, recent.signal) : await SessionManager.listAll();
-  const dirs = [...new Set(sessions.map(s => s.cwd))];
+  const dirs = [...new Set(sessions.map((s) => s.cwd))];
   const locations = new Map<string, Awaited<ReturnType<typeof location>>>();
   // Bound Git processes even for histories spanning hundreds of worktrees.
   for (let i = 0; i < dirs.length; i += 8) {
     if (recent?.signal.aborted) return [];
-    await Promise.all(dirs.slice(i, i + 8).map(async cwd => locations.set(cwd, await location(cwd))));
+    await Promise.all(dirs.slice(i, i + 8).map(async (cwd) => locations.set(cwd, await location(cwd))));
   }
-  return sessions.map(s => ({
-    id: s.id, title: (line(s.name) || questionText(s.firstMessage)).slice(0, 200), ...locations.get(s.cwd)!,
-    path: s.path, modified: s.modified.getTime(),
+  return sessions.map((s) => ({
+    id: s.id,
+    title: (line(s.name) || questionText(s.firstMessage)).slice(0, 200),
+    ...locations.get(s.cwd)!,
+    path: s.path,
+    modified: s.modified.getTime(),
   }));
 }
 
@@ -117,10 +132,13 @@ export default function threadPicker(pi: ExtensionAPI) {
     const manager = ctx.sessionManager;
     const self = manager.getSessionId();
     const branch = manager.getBranch();
-    const last = branch.findLast(e => e.type === "message");
+    const last = branch.findLast((e) => e.type === "message");
     const thread: Thread = {
-      id: self, ...await location(manager.getCwd()), title: line(pi.getSessionName()) || "New session",
-      path: manager.getSessionFile(), modified: last ? Date.parse(last.timestamp) : Date.now(),
+      id: self,
+      ...(await location(manager.getCwd())),
+      title: line(pi.getSessionName()) || "New session",
+      path: manager.getSessionFile(),
+      modified: last ? Date.parse(last.timestamp) : Date.now(),
     };
     await mkdir(dir, { recursive: true, mode: 0o700 }).catch(() => {});
     start(thread, branch);
@@ -128,7 +146,7 @@ export default function threadPicker(pi: ExtensionAPI) {
     const preference = { preview: false };
     ctx.ui.setWidget("thread-picker", (tui, theme) => {
       let close: (() => void) | undefined;
-      const unsubscribe = ctx.ui.onTerminalInput(data => {
+      const unsubscribe = ctx.ui.onTerminalInput((data) => {
         if (isKeyRelease(data) || (data !== "@" && decodePrintableKey(data) !== "@") || tui.hasOverlay()) return;
         if (!("getFocusedComponent" in tui) || typeof tui.getFocusedComponent !== "function") return;
         const editor = tui.getFocusedComponent();
@@ -139,14 +157,28 @@ export default function threadPicker(pi: ExtensionAPI) {
         // before deleting the trigger, without replacing the draft or its paste markers.
         editor["cancelAutocomplete"]();
         editor["handleBackspace"]();
-        close = openPicker(tui, theme, editor, preference, () => running(dir, self),
-          async recent => (await (recent ? history(recent) : savedSessions())).filter(t => t.id !== self), thread => {
+        close = openPicker(
+          tui,
+          theme,
+          editor,
+          preference,
+          () => running(dir, self),
+          async (recent) => (await (recent ? history(recent) : savedSessions())).filter((t) => t.id !== self),
+          (thread) => {
             if (thread.path) selectedPaths.set(thread.id, thread.path);
             editor.insertTextAtCursor(`@pi:${thread.id} `);
-          });
-        return {consume: true};
+          },
+        );
+        return { consume: true };
       });
-      return { render: () => [], invalidate() {}, dispose() { unsubscribe(); close?.(); } };
+      return {
+        render: () => [],
+        invalidate() {},
+        dispose() {
+          unsubscribe();
+          close?.();
+        },
+      };
     });
   });
 
@@ -157,7 +189,7 @@ export default function threadPicker(pi: ExtensionAPI) {
 
   pi.on("before_agent_start", async (event, ctx) => {
     if (ctx.mode !== "tui" || event.messageType !== "user" || !event.prompt.includes("@pi:")) return;
-    const ids = new Set(Array.from(event.prompt.matchAll(/(?<!\S)@pi:([\w.-]*[\w-])/g), m => m[1]));
+    const ids = new Set(Array.from(event.prompt.matchAll(/(?<!\S)@pi:([\w.-]*[\w-])/g), (m) => m[1]));
     if (!ids.size) return;
     const self = ctx.sessionManager.getSessionId();
     ids.delete(self);
@@ -166,15 +198,20 @@ export default function threadPicker(pi: ExtensionAPI) {
     for (const id of ids) {
       const peer = live.get(id);
       if (peer) {
-        refs.push({id, live: true, transcript: peer.path});
+        refs.push({ id, live: true, transcript: peer.path });
         continue;
       }
       let transcript = selectedPaths.get(id);
-      if (!transcript || !existsSync(transcript)) transcript = (await savedSessions()).find(t => t.id === id)?.path;
-      if (transcript) refs.push({id, live: false, transcript});
+      if (!transcript || !existsSync(transcript)) transcript = (await savedSessions()).find((t) => t.id === id)?.path;
+      if (transcript) refs.push({ id, live: false, transcript });
     }
-    if (refs.length) return { message: {
-      customType: "thread-references", content: `Pi sessions: ${JSON.stringify(refs)}`, display: false,
-    } };
+    if (refs.length)
+      return {
+        message: {
+          customType: "thread-references",
+          content: `Pi sessions: ${JSON.stringify(refs)}`,
+          display: false,
+        },
+      };
   });
 }

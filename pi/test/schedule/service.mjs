@@ -14,8 +14,15 @@ import { sandbox, until } from "../subagents/support/pi.mjs";
 
 const minute = 60000;
 const at = Math.ceil(Date.now() / minute) * minute + minute;
-const plan = { prompt: "Continue reviewing the changes", at, exact: false, zone: "Europe/Warsaw",
-  auto: true, shipping: false, dependsOnCodeChanges: true };
+const plan = {
+  prompt: "Continue reviewing the changes",
+  at,
+  exact: false,
+  zone: "Europe/Warsaw",
+  auto: true,
+  shipping: false,
+  dependsOnCodeChanges: true,
+};
 
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), "pi-time-"));
@@ -25,14 +32,21 @@ async function fixture(t) {
   let now = at - minute;
   const start = () => serve(dir, path, () => now);
   let service = await start();
-  t.after(async () => { await service.close(); await rm(dir, { recursive: true, force: true }); });
+  t.after(async () => {
+    await service.close();
+    await rm(dir, { recursive: true, force: true });
+  });
   async function peer(session, tree = "/repo") {
-    const socket = client(path, () => {}, () => {});
+    const socket = client(
+      path,
+      () => {},
+      () => {},
+    );
     const token = await socket.request("hello", { session, tree, file: `/${session}.jsonl`, cwd: tree });
     const request = (op, data) => socket.request(op, { token, ...data });
     async function job(key, status) {
       for (let i = 0; i < 100; i++) {
-        const row = (await request("list")).jobs.find(j => j.key === key);
+        const row = (await request("list")).jobs.find((j) => j.key === key);
         if (row && (!status || row.status === status)) return row;
         await sleep(15);
       }
@@ -42,12 +56,24 @@ async function fixture(t) {
       await request("create", { ...plan, ...options, key });
       await request("anchor", { key, revision: 1, anchor: "initial" });
     }
-    const run = async (key, data) => request("run", { key, revision: (await job(key)).revision, anchor: "initial", ...data });
+    const run = async (key, data) =>
+      request("run", { key, revision: (await job(key)).revision, anchor: "initial", ...data });
     return { request, create, run, job, close: socket.close };
   }
-  return { peer, dir, path, start,
-    wake(time) { now = time; service.resume(); },
-    async restart(time) { await service.close(); now = time; service = await start(); },
+  return {
+    peer,
+    dir,
+    path,
+    start,
+    wake(time) {
+      now = time;
+      service.resume();
+    },
+    async restart(time) {
+      await service.close();
+      now = time;
+      service = await start();
+    },
   };
 }
 
@@ -59,7 +85,7 @@ function anchoredJob(monitor) {
 }
 
 test("Warsaw gaps, overlaps, offsets and day boundaries", () => {
-  const parse = s => new Date(when(s, "Europe/Warsaw", Date.parse("2026-03-27T23:30Z"))).toISOString();
+  const parse = (s) => new Date(when(s, "Europe/Warsaw", Date.parse("2026-03-27T23:30Z"))).toISOString();
   assert.equal(parse("tomorrow 09:00"), "2026-03-29T07:00:00.000Z");
   assert.throws(() => parse("2026-03-29 02:30"), /ambiguous/);
   assert.throws(() => parse("2026-10-25 02:30"), /ambiguous/);
@@ -68,7 +94,7 @@ test("Warsaw gaps, overlaps, offsets and day boundaries", () => {
   assert.throws(() => parse("00:01"), /future/);
 });
 
-test("one storage writer, partial frames, invalid versions and duplicate session rejection", async t => {
+test("one storage writer, partial frames, invalid versions and duplicate session rejection", async (t) => {
   const f = await fixture(t);
   await assert.rejects(f.start(), /lock/);
   const raw = connect(f.path);
@@ -76,9 +102,17 @@ test("one storage writer, partial frames, invalid versions and duplicate session
   await sleep(10);
   raw.write(`${version},"id":4,"op":"list"}\n{"version":${version},"id":5,"op":"list"}\n`);
   let data = "";
-  raw.on("data", chunk => { data += chunk; });
+  raw.on("data", (chunk) => {
+    data += chunk;
+  });
   await until("both frames", () => data.split("\n").length === 3);
-  assert.deepEqual(data.trim().split("\n").map(line => JSON.parse(line).id), [4, 5]);
+  assert.deepEqual(
+    data
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line).id),
+    [4, 5],
+  );
   raw.write('{"version":-1}\n');
   await once(raw, "close");
   const a = await f.peer("A");
@@ -89,7 +123,7 @@ test("one storage writer, partial frames, invalid versions and duplicate session
 });
 
 for (const seconds of [-1, 0, 59, 60]) {
-  test(`strict minute at ${seconds}s`, async t => {
+  test(`strict minute at ${seconds}s`, async (t) => {
     const f = await fixture(t);
     const a = await f.peer("A");
     await a.create("x", { exact: true });
@@ -101,14 +135,15 @@ for (const seconds of [-1, 0, 59, 60]) {
   });
 }
 
-test("recovery, request deduplication, stale grants, later turns and cross-session cancellation", async t => {
+test("recovery, request deduplication, stale grants, later turns and cross-session cancellation", async (t) => {
   const f = await fixture(t);
   const a = await f.peer("A");
   await a.create("first");
   await a.create("second");
   await a.create("third");
   await f.restart(at + 86400000);
-  const reopened = await f.peer("A"), b = await f.peer("B");
+  const reopened = await f.peer("A"),
+    b = await f.peer("B");
   await reopened.job("first", "due");
   assert.equal(await reopened.request("create", { ...plan, key: "first" }), "first");
   await assert.rejects(reopened.request("create", { ...plan, key: "first", prompt: "different" }), /reused/);
@@ -124,12 +159,15 @@ test("recovery, request deduplication, stale grants, later turns and cross-sessi
   await assert.rejects(reopened.run("second"), /Approval/);
   await reopened.request("finish", { ...grant, key: "first", ok: true });
   await reopened.job("first", "finished");
-  assert.deepEqual((await reopened.request("list", { focus: true })).jobs.map(j => j.key), ["second"]);
+  assert.deepEqual(
+    (await reopened.request("list", { focus: true })).jobs.map((j) => j.key),
+    ["second"],
+  );
   assert.deepEqual((await b.request("list", { focus: true })).jobs, []);
   assert.ok((await reopened.run("second", { confirmed: true })).attempt);
 });
 
-test("only declared dependencies in the same worktree conflict", async t => {
+test("only declared dependencies in the same worktree conflict", async (t) => {
   const f = await fixture(t);
   const [edit, tests, ci, other] = await Promise.all([f.peer("A"), f.peer("B"), f.peer("C"), f.peer("D", "/fork")]);
   await edit.create("edit");
@@ -146,7 +184,7 @@ test("only declared dependencies in the same worktree conflict", async t => {
   assert.ok((await other.run("other")).attempt);
 });
 
-test("postponement survives restart, uninstall revokes approval and cancelled timers stay cancelled", async t => {
+test("postponement survives restart, uninstall revokes approval and cancelled timers stay cancelled", async (t) => {
   const f = await fixture(t);
   const a = await f.peer("A");
   await a.create("later");
@@ -164,15 +202,18 @@ test("postponement survives restart, uninstall revokes approval and cancelled ti
   await assert.rejects(c.run("later"), /Approval/);
 });
 
-test("failed systemctl removal releases the service without restoring approvals", async t => {
+test("failed systemctl removal releases the service without restoring approvals", async (t) => {
   const f = await fixture(t);
   const monitor = await f.peer("observer");
   await monitor.create("pending");
   await mkdir(join(f.dir, "systemd/user"), { recursive: true });
   await writeFile(join(f.dir, "systemd/user/pi-schedule.service"), "# Managed by Pi Schedule\n");
   await writeFile(join(f.dir, "systemctl"), "#!/bin/sh\necho 'disable failed' >&2\nexit 1\n", { mode: 0o755 });
-  const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
-    env: { XDG_RUNTIME_DIR: f.dir, XDG_CONFIG_HOME: f.dir, PATH: `${f.dir}:${process.env.PATH}` } });
+  const pi = await sandbox(t, {
+    subagents: false,
+    extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
+    env: { XDG_RUNTIME_DIR: f.dir, XDG_CONFIG_HOME: f.dir, PATH: `${f.dir}:${process.env.PATH}` },
+  });
   const send = (...keys) => pi.tm("parent", "send-keys", ...keys);
   const pane = () => pi.tm("parent", "capture-pane", "-p");
   pi.start.say("Ready");
@@ -191,11 +232,17 @@ test("cancelling while the schedule panel loads does not open a consent overlay"
   const loading = import("../../automation/choose.ts");
   controller.abort();
   const { choose } = await loading;
-  const ui = { custom: () => assert.fail("Opened a cancelled overlay"), select: () => assert.fail("Opened a cancelled selector") };
-  assert.equal(await choose({ ui }, "Review project notes\n".repeat(100), ["Run if idle", "Cancel"], controller.signal), undefined);
+  const ui = {
+    custom: () => assert.fail("Opened a cancelled overlay"),
+    select: () => assert.fail("Opened a cancelled selector"),
+  };
+  assert.equal(
+    await choose({ ui }, "Review project notes\n".repeat(100), ["Run if idle", "Cancel"], controller.signal),
+    undefined,
+  );
 });
 
-test("the first schedule call waits for the service handshake and supports cancellation", async t => {
+test("the first schedule call waits for the service handshake and supports cancellation", async (t) => {
   let socket, upstream;
   t.after(() => {
     socket?.destroy();
@@ -204,19 +251,28 @@ test("the first schedule call waits for the service handshake and supports cance
   const f = await fixture(t);
   const dir = join(f.dir, "startup");
   await mkdir(join(dir, "pi-schedule"), { recursive: true });
-  const proxy = createServer(client => { socket = client; });
+  const proxy = createServer((client) => {
+    socket = client;
+  });
   proxy.listen(join(dir, "pi-schedule/scheduler.sock"));
   await once(proxy, "listening");
   t.after(() => proxy.close());
-  const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
-    env: { XDG_RUNTIME_DIR: dir } });
+  const pi = await sandbox(t, {
+    subagents: false,
+    extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
+    env: { XDG_RUNTIME_DIR: dir },
+  });
   const pane = () => pi.tm("parent", "capture-pane", "-p");
   pi.start.call("schedule", { prompt: "Cancel me", when: "in 1 minute" });
   await until("first call", () => socket && pane().includes("Cancel me"));
   pi.tm("parent", "send-keys", "Escape");
   await until("cancel before hello", () => !pane().includes("Working"), 3000);
   pi.tm("parent", "send-keys", "Try again", "Enter");
-  (await pi.input("Try again", 3000)).call("schedule", { prompt: "Review notes", when: "in 1 minute", shipping: false });
+  (await pi.input("Try again", 3000)).call("schedule", {
+    prompt: "Review notes",
+    when: "in 1 minute",
+    shipping: false,
+  });
   await until("retry", () => pane().includes("Review notes"));
   assert.doesNotMatch(pane(), /Run if idle/);
 
@@ -229,21 +285,30 @@ test("the first schedule call waits for the service handshake and supports cance
   await until("settled", () => pane().includes("Saved"));
 });
 
-test("reload while a schedule refresh is pending leaves the new session usable", async t => {
+test("reload while a schedule refresh is pending leaves the new session usable", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "pi-refresh-"));
   await mkdir(join(dir, "pi-schedule"));
   let lists = 0;
-  const server = createServer(socket => receive(socket, message => {
-    if (message.op === "hello") send(socket, { id: message.id, result: "connected" });
-    if (message.op === "capabilities") send(socket, { id: message.id, result: { schedule: true, background: false } });
-    // Leave the first request pending until shutdown closes its socket.
-    if (message.op === "list" && ++lists > 1) send(socket, { id: message.id, result: { jobs: [], unique: true } });
-  }));
+  const server = createServer((socket) =>
+    receive(socket, (message) => {
+      if (message.op === "hello") send(socket, { id: message.id, result: "connected" });
+      if (message.op === "capabilities")
+        send(socket, { id: message.id, result: { schedule: true, background: false } });
+      // Leave the first request pending until shutdown closes its socket.
+      if (message.op === "list" && ++lists > 1) send(socket, { id: message.id, result: { jobs: [], unique: true } });
+    }),
+  );
   server.listen(join(dir, "pi-schedule/scheduler.sock"));
   await once(server, "listening");
-  t.after(async () => { server.close(); await rm(dir, { recursive: true, force: true }); });
-  const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
-    env: { XDG_RUNTIME_DIR: dir } });
+  t.after(async () => {
+    server.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const pi = await sandbox(t, {
+    subagents: false,
+    extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
+    env: { XDG_RUNTIME_DIR: dir },
+  });
   pi.start.say("Ready");
   const pane = () => pi.tm("parent", "capture-pane", "-p");
   await until("pending refresh", () => lists === 1 && pane().includes("Ready"));
@@ -254,26 +319,40 @@ test("reload while a schedule refresh is pending leaves the new session usable",
   await until("next turn", () => pane().includes("Resumed"));
 });
 
-test("extension wakeups cannot borrow an earlier user request to change schedules", async t => {
+test("extension wakeups cannot borrow an earlier user request to change schedules", async (t) => {
   const f = await fixture(t);
   const monitor = await f.peer("observer");
   const hook = join(f.dir, "wake.ts");
-  await writeFile(hook, `export default pi => {
+  await writeFile(
+    hook,
+    `export default pi => {
     pi.registerCommand("wake", { description: "Wake", handler: async () => {
       pi.sendMessage({ customType: "update", content: "Page update", display: false }, { triggerTurn: true });
     }});
     pi.registerCommand("inject", { description: "Inject", handler: async () => pi.sendUserMessage("Extension input") });
-  }`);
-  const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts"), hook],
-    env: { XDG_RUNTIME_DIR: f.dir }, prompt: "Review notes tomorrow at 09:00" });
+  }`,
+  );
+  const pi = await sandbox(t, {
+    subagents: false,
+    extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts"), hook],
+    env: { XDG_RUNTIME_DIR: f.dir },
+    prompt: "Review notes tomorrow at 09:00",
+  });
   pi.start.call("schedule", { prompt: "Review notes", when: "tomorrow 09:00", shipping: false });
   (await pi.tool()).say("Saved");
   const job = await anchoredJob(monitor);
   const id = job.key.slice(0, 8);
-  for (const [command, input] of [["/wake", "Page update"], ["/inject", "Extension input"]]) {
+  for (const [command, input] of [
+    ["/wake", "Page update"],
+    ["/inject", "Extension input"],
+  ]) {
     pi.tm("parent", "send-keys", command, "Enter");
     let turn = await pi.input(input);
-    for (const args of [{ prompt: "Read page", when: "in 30 minutes", shipping: false }, { action: "move", id, when: "in 30 minutes" }, { action: "cancel", id }]) {
+    for (const args of [
+      { prompt: "Read page", when: "in 30 minutes", shipping: false },
+      { action: "move", id, when: "in 30 minutes" },
+      { action: "cancel", id },
+    ]) {
       turn.call("schedule", args);
       turn = await pi.tool();
       assert.match(turn.input, /interactive user request/);
@@ -284,13 +363,23 @@ test("extension wakeups cannot borrow an earlier user request to change schedule
   assert.deepEqual((await monitor.request("list")).jobs, [job]);
 });
 
-test("Pi lists and cancels only this session's pending jobs without a dialog", async t => {
+test("Pi lists and cancels only this session's pending jobs without a dialog", async (t) => {
   const f = await fixture(t);
   const monitor = await f.peer("observer");
   await monitor.create("deadbeef", { prompt: "Private task" });
-  const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
-    env: { XDG_RUNTIME_DIR: f.dir }, prompt: "Review notes tomorrow, ask first" });
-  pi.start.call("schedule", { action: "createWithApproval", prompt: "Review notes", when: "tomorrow 09:00", zone: "Europe/Warsaw", shipping: false });
+  const pi = await sandbox(t, {
+    subagents: false,
+    extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
+    env: { XDG_RUNTIME_DIR: f.dir },
+    prompt: "Review notes tomorrow, ask first",
+  });
+  pi.start.call("schedule", {
+    action: "createWithApproval",
+    prompt: "Review notes",
+    when: "tomorrow 09:00",
+    zone: "Europe/Warsaw",
+    shipping: false,
+  });
   const saved = await pi.tool();
   assert.match(saved.input, /Ask when due/);
   saved.say("Saved");
@@ -311,11 +400,15 @@ test("Pi lists and cancels only this session's pending jobs without a dialog", a
   assert.equal((await monitor.request("list")).jobs[1].status, "cancelled");
 });
 
-test("real Pi: move a recurring check earlier, skip missed slots and stop on success", async t => {
+test("real Pi: move a recurring check earlier, skip missed slots and stop on success", async (t) => {
   const f = await fixture(t);
   const monitor = await f.peer("observer");
-  const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
-    env: { XDG_RUNTIME_DIR: f.dir }, prompt: "Check CI every 30 minutes until green" });
+  const pi = await sandbox(t, {
+    subagents: false,
+    extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
+    env: { XDG_RUNTIME_DIR: f.dir },
+    prompt: "Check CI every 30 minutes until green",
+  });
   pi.start.call("schedule", { prompt: "Check CI until green", everyMinutes: 30, zone: "UTC", shipping: false });
   const saved = await pi.tool();
   assert.match(saved.input, /every 30 min/);
@@ -350,11 +443,23 @@ test("real Pi: move a recurring check earlier, skip missed slots and stop on suc
   await monitor.job(job.key, "finished");
   await f.restart(next.at + 60 * minute);
   const observer = await f.peer("observer");
-  assert.deepEqual((await observer.request("list")).jobs.map(j => j.status), ["finished"]);
+  assert.deepEqual(
+    (await observer.request("list")).jobs.map((j) => j.status),
+    ["finished"],
+  );
 });
 
-for (const scenario of ["fresh project", "reload", "another writer", "follow-up", "model selector", "compaction", "changed worktree", "intercepted input"]) {
-  test(`real Pi TUI: Run if idle with ${scenario}`, async t => {
+for (const scenario of [
+  "fresh project",
+  "reload",
+  "another writer",
+  "follow-up",
+  "model selector",
+  "compaction",
+  "changed worktree",
+  "intercepted input",
+]) {
+  test(`real Pi TUI: Run if idle with ${scenario}`, async (t) => {
     const f = await fixture(t);
     const monitor = await f.peer("observer");
     const extensions = [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")];
@@ -362,13 +467,21 @@ for (const scenario of ["fresh project", "reload", "another writer", "follow-up"
     if (scenario === "changed worktree") Object.assign(env, { GIT_DIR: join(f.dir, ".git"), GIT_WORK_TREE: f.dir });
     if (scenario === "intercepted input") {
       const hook = join(f.dir, "intercept.ts");
-      await writeFile(hook, `export default pi => pi.on("input", (event, ctx) => {
+      await writeFile(
+        hook,
+        `export default pi => pi.on("input", (event, ctx) => {
         if (event.source === "extension") { ctx.ui.notify("Intercepted"); return { action: "handled" }; }
-      });`);
+      });`,
+      );
       extensions.push(hook);
     }
-    const pi = await sandbox(t, { subagents: false, freshSession: scenario === "fresh project", extensions, env,
-      settings: scenario === "compaction" ? { compaction: { keepRecentTokens: 1 } } : {} });
+    const pi = await sandbox(t, {
+      subagents: false,
+      freshSession: scenario === "fresh project",
+      extensions,
+      env,
+      settings: scenario === "compaction" ? { compaction: { keepRecentTokens: 1 } } : {},
+    });
     const send = (...keys) => pi.tm("parent", "send-keys", ...keys);
     const pane = () => pi.tm("parent", "capture-pane", "-p");
     pi.start.call("schedule", { prompt: "Review notes", when: "in 1 minute", zone: "UTC", shipping: false });
@@ -393,8 +506,15 @@ for (const scenario of ["fresh project", "reload", "another writer", "follow-up"
       await rename(f.path + ".offline", f.path);
     }
     if (scenario === "another writer") {
-      await appendFile(job.file, JSON.stringify({ type: "message", id: "different", parentId: job.anchor,
-        message: { role: "user", content: "Change the task", timestamp: Date.now() } }) + "\n");
+      await appendFile(
+        job.file,
+        JSON.stringify({
+          type: "message",
+          id: "different",
+          parentId: job.anchor,
+          message: { role: "user", content: "Change the task", timestamp: Date.now() },
+        }) + "\n",
+      );
     }
     if (scenario === "model selector") {
       send("/model", "Enter");
@@ -427,21 +547,34 @@ for (const scenario of ["fresh project", "reload", "another writer", "follow-up"
     await until("approval", () => pane().includes("Run now"));
     if (scenario === "another writer" || scenario === "changed worktree") {
       send("Down", "Enter");
-      await until("stale target rejected", () => pane().includes(scenario === "another writer" ? "Transcript changed" : "Worktree changed"));
+      await until("stale target rejected", () =>
+        pane().includes(scenario === "another writer" ? "Transcript changed" : "Worktree changed"),
+      );
       await monitor.job(job.key, "waiting");
     }
     assert.equal(pi.queue.length, 0);
   });
 }
 
-test("real Pi TUI: draft holds one occurrence, Run now preserves automatic recurrence", async t => {
+test("real Pi TUI: draft holds one occurrence, Run now preserves automatic recurrence", async (t) => {
   const f = await fixture(t);
   const monitor = await f.peer("observer");
-  const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
-    env: { XDG_RUNTIME_DIR: f.dir }, prompt: "Review the project in the morning" });
+  const pi = await sandbox(t, {
+    subagents: false,
+    extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
+    env: { XDG_RUNTIME_DIR: f.dir },
+    prompt: "Review the project in the morning",
+  });
   const send = (...keys) => pi.tm("parent", "send-keys", ...keys);
   const pane = () => pi.tm("parent", "capture-pane", "-p");
-  pi.start.call("schedule", { prompt: "Review project notes", when: "in 1 minute", zone: "UTC", everyMinutes: 30, dependsOnCodeChanges: false, shipping: false });
+  pi.start.call("schedule", {
+    prompt: "Review project notes",
+    when: "in 1 minute",
+    zone: "UTC",
+    everyMinutes: 30,
+    dependsOnCodeChanges: false,
+    shipping: false,
+  });
   const result = await pi.tool();
   assert.match(result.input, /Run if idle/);
   result.say("Saved");
@@ -482,11 +615,15 @@ test("real Pi TUI: draft holds one occurrence, Run now preserves automatic recur
   await monitor.job(job.key, "finished");
 });
 
-test("unclassified and shipping tasks cannot start unattended series", async t => {
+test("unclassified and shipping tasks cannot start unattended series", async (t) => {
   const f = await fixture(t);
   const monitor = await f.peer("observer");
-  const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
-    env: { XDG_RUNTIME_DIR: f.dir }, prompt: "Put the build online every hour" });
+  const pi = await sandbox(t, {
+    subagents: false,
+    extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
+    env: { XDG_RUNTIME_DIR: f.dir },
+    prompt: "Put the build online every hour",
+  });
   const task = { prompt: "Put the build online", everyMinutes: 60 };
   pi.start.call("schedule", task);
   const missing = await pi.tool();
@@ -501,14 +638,19 @@ test("unclassified and shipping tasks cannot start unattended series", async t =
   assert.deepEqual((await monitor.request("list")).jobs, []);
 });
 
-test("real Pi TUI: shipping binds HEAD and destination, never offers unattended delivery", async t => {
+test("real Pi TUI: shipping binds HEAD and destination, never offers unattended delivery", async (t) => {
   const f = await fixture(t);
   const monitor = await f.peer("observer");
-  const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
-    env: { XDG_RUNTIME_DIR: f.dir, PATH: `${f.dir}:${process.env.PATH}` }, prompt: "Roll out the current build to production at 20:00" });
+  const pi = await sandbox(t, {
+    subagents: false,
+    extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
+    env: { XDG_RUNTIME_DIR: f.dir, PATH: `${f.dir}:${process.env.PATH}` },
+    prompt: "Roll out the current build to production at 20:00",
+  });
   const git = (...args) => execFileSync("git", args, { cwd: pi.dir, encoding: "utf8", stdio: "pipe" }).trim();
   git("init", "-b", "main");
-  const commit = () => git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-m", "fixture");
+  const commit = () =>
+    git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-m", "fixture");
   commit();
   const sha = git("rev-parse", "HEAD");
   const send = (...keys) => pi.tm("parent", "send-keys", ...keys);
@@ -536,11 +678,15 @@ test("real Pi TUI: shipping binds HEAD and destination, never offers unattended 
   // Move HEAD immediately after the preflight read, before Pi receives the grant.
   const next = git("rev-parse", "HEAD");
   git("update-ref", "HEAD", sha);
-  await writeFile(join(f.dir, "git"), `#!/bin/sh
+  await writeFile(
+    join(f.dir, "git"),
+    `#!/bin/sh
 export PATH="\${PATH#*:}"
 git "$@" || exit 1
 if [ "$*" = 'rev-parse --verify HEAD' ]; then git update-ref HEAD ${next}; fi
-`, { mode: 0o755 });
+`,
+    { mode: 0o755 },
+  );
   send("/schedules", "Enter");
   await until("pending", () => pane().includes("1/1"));
   send("Enter");
@@ -551,12 +697,15 @@ if [ "$*" = 'rev-parse --verify HEAD' ]; then git update-ref HEAD ${next}; fi
   assert.equal(pi.queue.length, 0);
 });
 
-test("narrow schedule manager keeps selection visible, filters, confirms cancellation and refreshes", async t => {
+test("narrow schedule manager keeps selection visible, filters, confirms cancellation and refreshes", async (t) => {
   const f = await fixture(t);
   const other = await f.peer("session-123456", "/some/very/long/project/path/checkout");
   for (let i = 1; i <= 12; i++) await other.create(`job${i}`, { prompt: `Review notes ${i}` });
-  const pi = await sandbox(t, { subagents: false, extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
-    env: { XDG_RUNTIME_DIR: f.dir } });
+  const pi = await sandbox(t, {
+    subagents: false,
+    extensions: [resolve(import.meta.dirname, "../../extensions/schedule/index.ts")],
+    env: { XDG_RUNTIME_DIR: f.dir },
+  });
   pi.start.say("Ready");
   const send = (...keys) => pi.tm("parent", "send-keys", ...keys);
   const pane = () => pi.tm("parent", "capture-pane", "-p");

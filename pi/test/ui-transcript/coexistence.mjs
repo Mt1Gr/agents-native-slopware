@@ -15,21 +15,25 @@ async function capture(pi, label, marker, socket = "parent") {
   });
   if (process.env.EVIDENCE) {
     const dir = resolve(process.env.EVIDENCE, "coexistence");
-    mkdirSync(dir, {recursive:true});
-    writeFileSync(resolve(dir, label+".txt"), screen);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(resolve(dir, label + ".txt"), screen);
   }
-  assert.doesNotMatch(screen, /failed to load|extension error|uncaught|unhandled rejection|TypeError:|conflict detected/i);
+  assert.doesNotMatch(
+    screen,
+    /failed to load|extension error|uncaught|unhandled rejection|TypeError:|conflict detected/i,
+  );
   return screen;
 }
 
-test("Subagents wakes the parent between previews and the child keeps its own previews", async t => {
+test("Subagents wakes the parent between previews and the child keeps its own previews", async (t) => {
   const pi = await sandbox(t, {
-    subagents:false, extensions:[toolPreview, subagents],
-    settings:{defaultTools:["+codemode"], codemode:{mode:"only"}},
+    subagents: false,
+    extensions: [toolPreview, subagents],
+    settings: { defaultTools: ["+codemode"], codemode: { mode: "only" } },
   });
   pi.tm("parent", "resize-window", "-x", "110", "-y", "150");
   async function script(request, code) {
-    request.call("codemode", {code});
+    request.call("codemode", { code });
     const result = await pi.tool();
     assert.match(result.input, /Script completed/);
     return result;
@@ -49,13 +53,16 @@ test("Subagents wakes the parent between previews and the child keeps its own pr
   assert.ok(check.input.includes(nonce));
   const childScreen = await capture(pi, "child", "1 command", "pi-tasks");
   // Pi can finish its tmux startup check between calls. A warning ends the branch.
-  assert.match(childScreen,/▸ (?:1 read · 1 command|Read challenge\n\n Warning: tmux extended-keys is off\.[^\n]*\n[^\n]*restart tmux\.\n\n ▸ 1 command)/);
-  assert.doesNotMatch(childScreen,/▸ task/);
+  assert.match(
+    childScreen,
+    /▸ (?:1 read · 1 command|Read challenge\n\n Warning: tmux extended-keys is off\.[^\n]*\n[^\n]*restart tmux\.\n\n ▸ 1 command)/,
+  );
+  assert.doesNotMatch(childScreen, /▸ task/);
   check.say(nonce);
 
-  const {q, row} = await pi.wake(run, "completed");
+  const { q, row } = await pi.wake(run, "completed");
   assert.equal(row.text, nonce);
-  const status = await script(q, 'await tools.task_status({}); return await tools.task_status({})');
+  const status = await script(q, "await tools.task_status({}); return await tools.task_status({})");
   assert.ok(status.input.includes(run.id) && status.input.includes("completed"));
   const end = await script(status, `await tools.write({path:"receipt",content:"${row.text}"})`);
   assert.equal(readFileSync(resolve(pi.dir, "receipt"), "utf8"), nonce);
@@ -65,7 +72,10 @@ test("Subagents wakes the parent between previews and the child keeps its own pr
   const parent = await capture(pi, "parent", "Receipt verified.");
   pi.tm("parent", "send-keys", "C-o");
   const expanded = await capture(pi, "expanded", "Tool output: expanded");
-  assert.match(expanded, /tools\.task\([\s\S]*Task updates[\s\S]*tools\.task_status[\s\S]*tools\.task_status[\s\S]*tools\.write/);
+  assert.match(
+    expanded,
+    /tools\.task\([\s\S]*Task updates[\s\S]*tools\.task_status[\s\S]*tools\.task_status[\s\S]*tools\.write/,
+  );
   pi.tm("parent", "send-keys", "C-o");
   const collapsed = await capture(pi, "collapsed", "▸ Wrote receipt");
   pi.tm("parent", "send-keys", "/reload", "Enter");
@@ -80,31 +90,38 @@ test("Subagents wakes the parent between previews and the child keeps its own pr
   }
 });
 
-test("direct Bash updates with a reused ID leave a completed Code Mode write unchanged", async t => {
+test("direct Bash updates with a reused ID leave a completed Code Mode write unchanged", async (t) => {
   const pi = await sandbox(t, {
-    subagents:false, extensions:[toolPreview], settings:{codemode:{mode:"on"}},
+    subagents: false,
+    extensions: [toolPreview],
+    settings: { codemode: { mode: "on" } },
   });
   pi.tm("parent", "resize-window", "-x", "110", "-y", "60");
   function call(request, name, args) {
     assert.ok(request.names.includes(name));
-    request.toolDelta([{index:0, id:"call_reused", type:"function",
-      function:{name, arguments:JSON.stringify(args)}}], true);
+    request.toolDelta(
+      [{ index: 0, id: "call_reused", type: "function", function: { name, arguments: JSON.stringify(args) } }],
+      true,
+    );
   }
-  call(pi.start, "codemode", {code:'await tools.write({path:"proof",content:"saved"})'});
+  call(pi.start, "codemode", { code: 'await tools.write({path:"proof",content:"saved"})' });
   const next = await pi.tool();
   assert.equal(readFileSync(resolve(pi.dir, "proof"), "utf8"), "saved");
   const before = await capture(pi, "write", "▸ Wrote proof");
   // Only Bash output (not the command line) contains the contiguous marker.
-  call(next, "bash", {command:"echo BASH_'RUNNING'; while [ ! -f release ]; do sleep 0.1; done; echo done", timeout:20});
+  call(next, "bash", {
+    command: "echo BASH_'RUNNING'; while [ ! -f release ]; do sleep 0.1; done; echo done",
+    timeout: 20,
+  });
   const running = await capture(pi, "bash-running", "Running echo BASH_");
-  assert.doesNotMatch(running,/BASH_RUNNING/);
+  assert.doesNotMatch(running, /BASH_RUNNING/);
   writeFileSync(resolve(pi.dir, "release"), "");
   const result = await pi.tool();
   assert.match(result.input, /BASH_RUNNING\s+done/);
   result.say("Bash finished.");
   const finished = await capture(pi, "bash-finished", "Bash finished.");
-  const summaries = screen => screen.split("\n").filter(line => line.includes("▸ Wrote proof"));
-  assert.deepEqual(summaries(running),summaries(before));
-  assert.deepEqual(summaries(finished),[]);
-  assert.match(finished,/▸ 1 write · 1 command\n\n Bash finished/);
+  const summaries = (screen) => screen.split("\n").filter((line) => line.includes("▸ Wrote proof"));
+  assert.deepEqual(summaries(running), summaries(before));
+  assert.deepEqual(summaries(finished), []);
+  assert.match(finished, /▸ 1 write · 1 command\n\n Bash finished/);
 });

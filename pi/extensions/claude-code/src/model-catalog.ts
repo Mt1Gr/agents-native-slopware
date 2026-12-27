@@ -116,13 +116,7 @@ function fallbackModel(info: DiscoveredClaudeModel, id: string): ClaudeCodeModel
 }
 
 function fromBuiltin(info: DiscoveredClaudeModel, id: string, builtin: Model<"anthropic-messages">): ClaudeCodeModel {
-  const {
-    api: _api,
-    provider: _provider,
-    baseUrl: _baseUrl,
-    compat: _compat,
-    ...metadata
-  } = builtin;
+  const { api: _api, provider: _provider, baseUrl: _baseUrl, compat: _compat, ...metadata } = builtin;
   return {
     ...metadata,
     id,

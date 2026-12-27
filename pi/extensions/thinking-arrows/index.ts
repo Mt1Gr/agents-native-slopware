@@ -2,7 +2,10 @@ import { clampThinkingLevel, getSupportedThinkingLevels } from "@earendil-works/
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 export default function thinkingArrows(pi: ExtensionAPI) {
-  for (const [key, step] of [["shift+up", 1], ["shift+down", -1]] as const) {
+  for (const [key, step] of [
+    ["shift+up", 1],
+    ["shift+down", -1],
+  ] as const) {
     pi.registerShortcut(key, {
       description: `${step > 0 ? "Increase" : "Decrease"} thinking effort`,
       handler: async ({ model, ui }) => {

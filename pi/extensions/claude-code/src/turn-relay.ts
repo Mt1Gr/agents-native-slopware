@@ -298,7 +298,10 @@ export class TurnRelay {
           : String(headers["anthropic-beta"] ?? "");
         headers["anthropic-beta"] = [
           ...new Set([
-            ...existing.split(",").map((value) => value.trim()).filter(Boolean),
+            ...existing
+              .split(",")
+              .map((value) => value.trim())
+              .filter(Boolean),
             ...this.requestBetas,
           ]),
         ].join(",");

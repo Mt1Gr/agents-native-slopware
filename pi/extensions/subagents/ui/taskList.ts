@@ -18,27 +18,31 @@ export function sessionList(inventory: Run[], expiryReference: number, previous?
   const latest = new Map<string, Run>();
   let selected: Selection;
 
-  const active: Run[] = [], recent: Run[] = [], older: Run[] = [];
+  const active: Run[] = [],
+    recent: Run[] = [],
+    older: Run[] = [];
   for (let i = inventory.length - 1; i >= 0; i--) {
     const run = inventory[i];
     const key = sessionFile(run) ?? run.id;
     if (run.id === previous) selected = latest.get(key)?.id ?? run.id;
     if (latest.has(key)) continue;
-    latest.set(key,run);
+    latest.set(key, run);
     if (!run.result) active.push(run);
     else if (expiryReference - run.result.ended < 30_000) recent.push(run);
     else older.push(run);
   }
   if (previous === historyRow && older.length) selected = historyRow;
   return {
-    inventory, expiryReference, selected,
+    inventory,
+    expiryReference,
+    selected,
     runs: [...active.reverse(), ...recent, ...older],
     activeCount: active.length,
     currentCount: active.length + recent.length,
     get selectionIndex(): number {
       if (!this.selected) return -1;
       if (this.selected === historyRow) return this.currentCount;
-      return this.runs.findIndex(run => run.id === this.selected);
+      return this.runs.findIndex((run) => run.id === this.selected);
     },
   };
 }
@@ -49,9 +53,9 @@ export function visibleRows(list: SessionList, expanded: boolean, limit: number)
   const pinned = Math.min(activeCount, limit - 1);
   const slots = limit - pinned;
   const start = Math.max(pinned, selectionIndex + 1 - slots);
-  const live = runs.slice(0,pinned);
+  const live = runs.slice(0, pinned);
   if (!expanded && currentCount < runs.length && start + slots > currentCount) {
-    return [...live, ...runs.slice(start,currentCount),historyRow];
+    return [...live, ...runs.slice(start, currentCount), historyRow];
   }
-  return [...live, ...runs.slice(start,start+slots)];
+  return [...live, ...runs.slice(start, start + slots)];
 }

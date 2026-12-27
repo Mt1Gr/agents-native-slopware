@@ -8,11 +8,15 @@ export async function projectLabel(pi: ExtensionAPI, ctx: ExtensionContext) {
   const cwd = ctx.sessionManager.getCwd();
   const project = replaceControlCharacters((await checkout(cwd)).project);
   const home = homedir();
-  const path = replaceControlCharacters(cwd === home ? "~" : cwd.startsWith(home + sep) ? "~" + cwd.slice(home.length) : cwd);
+  const path = replaceControlCharacters(
+    cwd === home ? "~" : cwd.startsWith(home + sep) ? "~" + cwd.slice(home.length) : cwd,
+  );
   let expanded = false;
   const label = {
     branch: (): string | null => null,
-    toggle() { expanded = !expanded; },
+    toggle() {
+      expanded = !expanded;
+    },
     render(room: number) {
       const name = expanded && fits(room) ? path : project;
       const title = pi.getSessionName();

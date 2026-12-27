@@ -11,8 +11,8 @@ export type MessageBranch = { expanded: boolean; branch?: boolean };
 export function quietBranch(theme: Theme, text: string) {
   const background = parseColor(theme.appearance === "light" ? "#ffffff" : "#000000");
   const tokens = ["dim", "muted", "toolTitle", "accent"] as const;
-  return text.replace(/\x1b\[(?:38;[25];[\d;]+|3[0-7]|9[0-7])m(?:\x1b\[2m)?/g, ansi => {
-    const token = tokens.find(key => theme.getFgAnsi(key) === ansi);
+  return text.replace(/\x1b\[(?:38;[25];[\d;]+|3[0-7]|9[0-7])m(?:\x1b\[2m)?/g, (ansi) => {
+    const token = tokens.find((key) => theme.getFgAnsi(key) === ansi);
     if (!token) return ansi;
     return foregroundAnsi(mixColors(theme.colors[token], background, 0.45, "srgb"), theme.getColorMode());
   });

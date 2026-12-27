@@ -10,19 +10,29 @@ type Item = ReturnType<typeof summary>;
 
 // Keep the full tool payload for the model and expanded view, not every chat row.
 export function compact(items: Item[]) {
-  return items.map(r => [r.name, r.attention ?? r.state,
-    truncateToWidth(line(r.text ?? r.contact?.message ?? r.contact?.interview?.title ?? r.tool ?? r.model), 90)].join(" · ")).join("\n");
+  return items
+    .map((r) =>
+      [
+        r.name,
+        r.attention ?? r.state,
+        truncateToWidth(line(r.text ?? r.contact?.message ?? r.contact?.interview?.title ?? r.tool ?? r.model), 90),
+      ].join(" · "),
+    )
+    .join("\n");
 }
 
-export function taskResult(result: { details?: Item | Item[] | {requestId: string}; content: {type:string; text?:string}[] },
-  {expanded}: {expanded:boolean}, theme: Theme) {
+export function taskResult(
+  result: { details?: Item | Item[] | { requestId: string }; content: { type: string; text?: string }[] },
+  { expanded }: { expanded: boolean },
+  theme: Theme,
+) {
   const data = result.details;
-  if (data && "requestId" in data && !expanded) return new Text(theme.fg("muted", "Reply recorded"),0,0);
+  if (data && "requestId" in data && !expanded) return new Text(theme.fg("muted", "Reply recorded"), 0, 0);
   const items = Array.isArray(data) ? data : data && "id" in data ? [data] : undefined;
   if (!items || expanded) {
-    return new Text(clean(result.content.map(c => c.text ?? "").join("\n")),0,0);
+    return new Text(clean(result.content.map((c) => c.text ?? "").join("\n")), 0, 0);
   }
   const visible = items.slice(-4);
   const extra = items.length > visible.length ? " · +" + (items.length - visible.length) + " more" : "";
-  return new Text(theme.fg("muted",compact(visible) || "No tasks") + extra,0,0);
+  return new Text(theme.fg("muted", compact(visible) || "No tasks") + extra, 0, 0);
 }

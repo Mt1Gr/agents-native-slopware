@@ -19,7 +19,7 @@ async function picker(t, ...extensions) {
   return { pi, pane, keys, request };
 }
 
-test("bare $ ranks accepted picks across sessions without changing fuzzy order", async t => {
+test("bare $ ranks accepted picks across sessions without changing fuzzy order", async (t) => {
   const { pi, pane, keys } = await picker(t);
   keys("$");
   await until("alphabetical menu", () => pane().includes("→ $commit"));
@@ -46,7 +46,7 @@ test("bare $ ranks accepted picks across sessions without changing fuzzy order",
   await until("saved frequency order", () => /→ \$grilling.*\$github.*\$commit.*\$mise/s.test(pane()));
 });
 
-test("templates rank separately from same-named skills and expand with arguments", async t => {
+test("templates rank separately from same-named skills and expand with arguments", async (t) => {
   const { pi, pane, keys, request } = await picker(t);
   const dir = join(pi.dir, "prompts");
   mkdirSync(dir, { recursive: true });
@@ -66,7 +66,7 @@ test("templates rank separately from same-named skills and expand with arguments
   picked.say("Done.");
 });
 
-test("$ hides unusable templates and / preserves colliding commands", async t => {
+test("$ hides unusable templates and / preserves colliding commands", async (t) => {
   const { pi, pane: screen, keys } = await picker(t, resolve(import.meta.dirname, "command.ts"));
   // Ignore the startup inventory, which includes every loaded template.
   const pane = () => screen().split("Ready.").at(-1);
@@ -101,7 +101,7 @@ test("$ hides unusable templates and / preserves colliding commands", async t =>
   await until("command invoked", () => pane().includes("Inspector opened"));
 });
 
-test("fenced examples stay literal even when a comment contains backticks", async t => {
+test("fenced examples stay literal even when a comment contains backticks", async (t) => {
   const { pi, pane, keys, request } = await picker(t);
   const example = "Example:\n```sh\n# ``` nested\necho $github\n```\n~~~~\n~~~\n$commit\n~~~~";
   pi.tm("parent", "set-buffer", example);
@@ -119,7 +119,7 @@ test("fenced examples stay literal even when a comment contains backticks", asyn
   mixed.say("Done.");
 });
 
-test("the picker submits the same instructions as Pi's native skill command", async t => {
+test("the picker submits the same instructions as Pi's native skill command", async (t) => {
   const { pi, pane, keys, request } = await picker(t);
   keys("$");
   await until("first page of skills", () => /\$commit.*\$github.*\$grilling.*\$mise/s.test(pane()));
@@ -158,8 +158,11 @@ test("the picker submits the same instructions as Pi's native skill command", as
   await until("literal", () => pane().includes("Literal."));
 
   const dir = join(pi.dir, "skills", "manual-only");
-  mkdirSync(dir, {recursive: true});
-  writeFileSync(join(dir, "SKILL.md"), "---\nname: manual-only\ndescription: Test skill\ndisable-model-invocation: true\n---\nExplicit only.");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, "SKILL.md"),
+    "---\nname: manual-only\ndescription: Test skill\ndisable-model-invocation: true\n---\nExplicit only.",
+  );
   keys("/reload", "Enter");
   await until("reload", () => pane().includes("Reloaded"));
   keys("$man");

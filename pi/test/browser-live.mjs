@@ -19,7 +19,7 @@ export async function verifyBrowser(extension, cwd) {
     response.end(`<title>Flight</title><input aria-label="Seat" id="seat" style="width:300px;height:80px">
       <script>window.marker = Math.random()</script>`);
   });
-  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${server.address().port}`;
   const tool = extension.tools.get("browser").definition;
   const ctx = { hasUI: true, ui: { confirm: async () => true } };
@@ -47,12 +47,16 @@ export async function verifyBrowser(extension, cwd) {
       await page.goto(preview.match(/http:\/\/127\.0\.0\.1:\d+/)[0]);
       await page.getByRole("option", { name: /Flight/ }).click();
       await page.getByRole("button", { name: "Enable interactive mode" }).click();
-      const frame = await page.waitForFunction(() => [...document.images].find(img => img.width > 500 && img.naturalWidth > 500));
+      const frame = await page.waitForFunction(() =>
+        [...document.images].find((img) => img.width > 500 && img.naturalWidth > 500),
+      );
       const box = await frame.asElement().boundingBox();
       await page.mouse.click(box.x + box.width * 0.12, box.y + box.height * 0.06);
       for (const key of ["Backspace", "Backspace", "7", "c"]) await page.keyboard.press(key);
       await page.getByRole("button", { name: "Disable interactive mode" }).click();
-    } finally { await viewer.close(); }
+    } finally {
+      await viewer.close();
+    }
     assert.match(await run("continue"), /7c/i);
     assert.equal(await run("eval", "() => window.marker"), marker);
   }
@@ -65,11 +69,19 @@ export async function verifyBrowser(extension, cwd) {
     await assert.rejects(run("forget", "Work"), /only by case/);
     await assert.rejects(run("forget", "work"), /in use/);
     await mkdir(join(cwd, ".playwright"));
-    await writeFile(join(cwd, ".playwright/cli.config.json"), JSON.stringify({
-      browser: { contextOptions: { storageState: { cookies: [], origins: [
-        { origin: url, localStorage: [{ name: "account", value: "global-login" }] },
-      ] } } },
-    }));
+    await writeFile(
+      join(cwd, ".playwright/cli.config.json"),
+      JSON.stringify({
+        browser: {
+          contextOptions: {
+            storageState: {
+              cookies: [],
+              origins: [{ origin: url, localStorage: [{ name: "account", value: "global-login" }] }],
+            },
+          },
+        },
+      }),
+    );
     await shell("open", url, "--account=fresh");
     assert.equal(JSON.parse(await shell("eval", "() => localStorage.getItem('account')")).result, "null");
     await handoff(shell);
@@ -86,20 +98,28 @@ export async function verifyBrowser(extension, cwd) {
     // Delete the selected profile while another session is awaiting approval.
     const pending = createSession();
     try {
-      await assert.rejects(pending.run(["open", url, "--account=work"], {
-        isolated: true,
-        confirm: async () => {
-          assert.equal(await run("forget", "work"), "Profile deleted.");
-          return true;
-        },
-      }), /Profile changed/);
+      await assert.rejects(
+        pending.run(["open", url, "--account=work"], {
+          isolated: true,
+          confirm: async () => {
+            assert.equal(await run("forget", "work"), "Profile deleted.");
+            return true;
+          },
+        }),
+        /Profile changed/,
+      );
       assert.deepEqual(JSON.parse(await run("profiles")).profiles, []);
-    } finally { await pending.close(); }
+    } finally {
+      await pending.close();
+    }
     if (process.platform !== "win32") {
       await mkdir(join(cwd, "bin"));
       await writeFile(join(cwd, "bin/op"), "#!/bin/sh\nprintf 'dummy-fixture-42'", { mode: 0o700 });
       process.env.PATH = `${cwd}/bin:${process.env.PATH}`;
-      await writeFile(join(root, "credentials.json"), JSON.stringify({ demo: { origin: url, reference: "op://demo/item/field" } }));
+      await writeFile(
+        join(root, "credentials.json"),
+        JSON.stringify({ demo: { origin: url, reference: "op://demo/item/field" } }),
+      );
       await assert.rejects(run("open", "https://example.org", "--credential=demo"), /exact origin/);
       await run("open", url, "--credential=demo");
       const ref = JSON.parse(await run("snapshot")).snapshot[0].ref;
@@ -110,7 +130,7 @@ export async function verifyBrowser(extension, cwd) {
       await run("goto", "about:blank");
       await assert.rejects(run("credential", ref), /origin mismatch/);
       await run("close");
-      for (const value of ['dummy"quote', 'dummy\\slash', 'dummy\ttab']) {
+      for (const value of ['dummy"quote', "dummy\\slash", "dummy\ttab"]) {
         await writeFile(join(cwd, "bin/op"), `#!/bin/sh\nprintf '%s' '${value}'`);
         const result = await run("open", url, "--credential=demo");
         assert.match(result, /Unsupported credential format.*manual takeover/);
@@ -125,7 +145,13 @@ export async function verifyBrowser(extension, cwd) {
     }
   } finally {
     server.close();
-    await Promise.all([shutdown(), standalone.close(), shell("continue").catch(() => {}).then(() => shell("close"))]);
+    await Promise.all([
+      shutdown(),
+      standalone.close(),
+      shell("continue")
+        .catch(() => {})
+        .then(() => shell("close")),
+    ]);
   }
   assert.deepEqual(await readdir(join(root, "sessions")), []);
 }

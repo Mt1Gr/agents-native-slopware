@@ -14,7 +14,9 @@ import { sandbox, until } from "./subagents/support/pi.mjs";
 async function verifyCLI(t, root, names) {
   const prompt = "Check the browser version";
   const pi = await sandbox(t, {
-    subagents: false, prompt, env: { PI_CLAUDE_CODE_COMMAND: join(root, "missing-claude") },
+    subagents: false,
+    prompt,
+    env: { PI_CLAUDE_CODE_COMMAND: join(root, "missing-claude") },
     settings: { packages: [root], codemode: { mode: "on" } },
   });
   const tm = (...args) => pi.tm("parent", ...args);
@@ -29,8 +31,10 @@ async function verifyCLI(t, root, names) {
   const second = await pi.input(prompt);
   const [agent, title] = pi.start.names.length ? [pi.start, second] : [second, pi.start];
   title.say("Browser version");
-  const loaded = await until("installed extensions", () =>
-    pane().match(/\[Extensions\]\s+([\w-]+(?:,\s+[\w-]+)*)/)?.[1]);
+  const loaded = await until(
+    "installed extensions",
+    () => pane().match(/\[Extensions\]\s+([\w-]+(?:,\s+[\w-]+)*)/)?.[1],
+  );
   assert.deepEqual(loaded.split(/,\s+/).sort(), names);
   t.diagnostic(`Loaded: ${names.join(", ")}`);
   agent.call("desktop", { args: ["version"] });
@@ -43,12 +47,19 @@ async function verifyCLI(t, root, names) {
   assert.equal(JSON.parse(headed.input).data.os, process.platform);
   headed.call("browser", { args: ["--version"] });
   const result = await pi.tool();
-  const manifest = await import("../../skills/testing-with-playwright/scripts/package.json", { with: { type: "json" } });
+  const manifest = await import("../../skills/testing-with-playwright/scripts/package.json", {
+    with: { type: "json" },
+  });
   assert.equal(result.input, manifest.default.dependencies["@playwright/cli"]);
-  await writeFile(join(pi.dir, "events.jsonl.gz"), gzipSync('{"service":"api","status":500}\n{"service":"api","status":499}\n'));
+  await writeFile(
+    join(pi.dir, "events.jsonl.gz"),
+    gzipSync('{"service":"api","status":500}\n{"service":"api","status":499}\n'),
+  );
   await writeFile(join(pi.dir, "owners.csv"), "service,team\napi,core\n");
-  result.call("duckdb", { query: `create temp table failures as
-    select team from 'events.jsonl.gz' join 'owners.csv' using(service) where status >= 500` });
+  result.call("duckdb", {
+    query: `create temp table failures as
+    select team from 'events.jsonl.gz' join 'owners.csv' using(service) where status >= 500`,
+  });
   const created = await pi.tool();
   assert.deepEqual(JSON.parse(created.input).rows, [["1"]]);
   created.call("codemode", { code: `return (await tools.duckdb({query: 'from failures'})).rows[0][0]` });
@@ -96,8 +107,10 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
   });
 
   const installed = join(agentDir, "git", source);
-  assert.equal(await realpath(join(installed, "node_modules/pi-intercom")),
-    await realpath(join(installed, "pi/vendor/pi-intercom")));
+  assert.equal(
+    await realpath(join(installed, "node_modules/pi-intercom")),
+    await realpath(join(installed, "pi/vendor/pi-intercom")),
+  );
   const { default: lock } = await import("../../package-lock.json", { with: { type: "json" } });
   for (const [path, pkg] of Object.entries(lock.packages)) {
     if (pkg.dev) assert.ok(!existsSync(join(installed, path)), `Installed dev-only dependency: ${path}`);
@@ -118,12 +131,30 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
   assert.deepEqual(errors, []);
   const names = extensions.map((e) => basename(dirname(e.path))).sort();
   assert.deepEqual(names, [
-    "auto-rename", "background", "browser", "claude-code", "desktop", "duckdb", "intercom", "notify", "schedule", "side", "skill-picker", "subagents", "thinking-arrows", "thread-picker", "ui-prompt", "ui-transcript", "web",
+    "auto-rename",
+    "background",
+    "browser",
+    "claude-code",
+    "desktop",
+    "duckdb",
+    "intercom",
+    "notify",
+    "schedule",
+    "side",
+    "skill-picker",
+    "subagents",
+    "thinking-arrows",
+    "thread-picker",
+    "ui-prompt",
+    "ui-transcript",
+    "web",
   ]);
   await verifyCLI(t, installed, names);
   assert.ok(extensions.some((e) => e.commands.has("side")));
   const models = createModels();
-  models.setProvider(runtime.pendingNativeProviderRegistrations.find(({ provider }) => provider.id === "claude-code").provider);
+  models.setProvider(
+    runtime.pendingNativeProviderRegistrations.find(({ provider }) => provider.id === "claude-code").provider,
+  );
   const status = extensions.find((e) => e.commands.has("claude-code-status")).commands.get("claude-code-status");
   const notifications = [];
   const command = process.env.PI_CLAUDE_CODE_COMMAND;
@@ -139,22 +170,56 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
   assert.equal(notifications.length, 1);
   assert.match(notifications[0][0], /Claude Code is not installed/);
   assert.equal(notifications[0][1], "error");
-  assert.deepEqual(loader.getPrompts().prompts.map((p) => p.name).sort(), ["desktop", "fix-cr-findings", "proof"]);
-  assert.deepEqual(loader.getSkills().skills.map((s) => s.name).sort(), ["commit", "github", "grilling", "mise", "pi-intercom", "reporting-issues", "restack", "review", "ship", "testing-with-playwright", "uv"]);
-  const browser = extensions.find(e => e.tools.has("browser"));
+  assert.deepEqual(
+    loader
+      .getPrompts()
+      .prompts.map((p) => p.name)
+      .sort(),
+    ["desktop", "fix-cr-findings", "proof"],
+  );
+  assert.deepEqual(
+    loader
+      .getSkills()
+      .skills.map((s) => s.name)
+      .sort(),
+    [
+      "commit",
+      "github",
+      "grilling",
+      "mise",
+      "pi-intercom",
+      "reporting-issues",
+      "restack",
+      "review",
+      "ship",
+      "testing-with-playwright",
+      "uv",
+    ],
+  );
+  const browser = extensions.find((e) => e.tools.has("browser"));
   assert.ok(browser);
   if (process.env.BROWSER_LIVE === "1") {
     const { verifyBrowser } = await import("./browser-live.mjs");
     await verifyBrowser(browser, cwd);
   }
 
-  for (const [name, command, tools] of [["duckdb", undefined, ["duckdb"]], ["schedule", "schedules", ["schedule"]],
-    ["side", "side", []], ["subagents", "tasks", ["task", "task_status"]],
-    ["ui-prompt", undefined, []], ["ui-transcript", undefined, []],
-    ["background", "background", ["background_agent", "background_status"]]]) {
-    await writeFile(join(agentDir, "settings.json"), JSON.stringify({ packages: [
-      { source: `git:${source}`, extensions: [`pi/extensions/${name}/index.ts`], prompts: [], skills: [] },
-    ] }));
+  for (const [name, command, tools] of [
+    ["duckdb", undefined, ["duckdb"]],
+    ["schedule", "schedules", ["schedule"]],
+    ["side", "side", []],
+    ["subagents", "tasks", ["task", "task_status"]],
+    ["ui-prompt", undefined, []],
+    ["ui-transcript", undefined, []],
+    ["background", "background", ["background_agent", "background_status"]],
+  ]) {
+    await writeFile(
+      join(agentDir, "settings.json"),
+      JSON.stringify({
+        packages: [
+          { source: `git:${source}`, extensions: [`pi/extensions/${name}/index.ts`], prompts: [], skills: [] },
+        ],
+      }),
+    );
     const filtered = new DefaultResourceLoader({ cwd, agentDir });
     await filtered.reload();
     const alone = filtered.getExtensions();

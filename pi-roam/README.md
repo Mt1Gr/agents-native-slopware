@@ -58,7 +58,7 @@ Follow the [repository mise setup](../README.md#development). For Roam alone, us
 
 Inside `pi-roam/`, run `mise run check` for Biome lint, formatting, import order, TypeScript and plugin validation, then `mise run test` for offline tests. Run `mise run fix` to apply safe Biome fixes. None of these commands needs a running Pi. The SDK, CLI and page testing libraries live in `pi-roam/node_modules`, outside the Pi TUI workspace. Find the version-matched guides in `pi-roam/node_modules/@earendil-works/pi-roam/docs/`, starting with `pi-roam.md`, `writing-plugins.md` and `testing.md`.
 
-`pi-roam plugin check` checks each plugin as a standalone package. Its warnings about a missing SDK dev dependency and `tsconfig.json` refer to the plugin directory. We share both at the `pi-roam/` level so they stay out of the files users copy into Pi.
+`pi-roam plugin check` checks each plugin as a standalone package. Keep each plugin’s SDK dev dependency aligned with the version in `pi-roam/package.json`. Roam uses underscores for hyphens in generated tool names. The check prints those mappings for the 12 shipped hyphenated IDs and fails on other SDK warnings, including new hyphenated names. Keep existing IDs stable so users retain their settings and stored data.
 
 ### Before a Roam upgrade
 

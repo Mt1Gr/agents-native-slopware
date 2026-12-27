@@ -19,12 +19,10 @@ const commands = new Set([
 export default function desktop(pi: ExtensionAPI) {
   if (process.env.PI_TASK_RUN || process.env.PI_SUBAGENT_RUN_ID) return;
   let home: string | undefined;
-  let headed = false;
   let declined = false;
   function reset() {
     const previousHome = home;
     home = undefined;
-    headed = false;
     declined = false;
     if (previousHome) rmSync(previousHome, { recursive: true, force: true });
   }
@@ -55,11 +53,7 @@ export default function desktop(pi: ExtensionAPI) {
       }
       signal?.throwIfAborted();
       if (!declined && !home) {
-        declined = !await ctx.ui.confirm("Allow desktop access?", "Pi can read and control apps and capture your screen until this run ends. Esc in Pi stops the run.", { signal });
-      }
-      if (!declined && args.includes("--headed") && !headed) {
-        headed = await ctx.ui.confirm("Allow physical input?", "Pi can move your pointer, change focus and send keystrokes until this run ends.", { signal });
-        declined = !headed;
+        declined = !await ctx.ui.confirm("Allow desktop access?", "For this run, Pi can read and control apps, capture your screen, move your pointer, change focus and send keystrokes. Esc in Pi stops the run.", { signal });
       }
       if (declined) throw new Error("Desktop access declined for this run. Stop and wait for the user.");
       signal?.throwIfAborted();

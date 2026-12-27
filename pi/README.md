@@ -180,7 +180,7 @@ Start Pi in a terminal on the desktop you want to control. The package installs 
 
 Try `/desktop In the open text editor, type Hello into the empty untitled document. Leave it unsaved.`
 
-**Approval covers the whole desktop for one agent run.** App content and screenshots can go to your model. Pi asks again before using `--headed` for physical input. Focus Pi and press Esc to interrupt. An action already sent may finish. Tell Pi when to resume and approve the new run. These prompts govern the Desktop tool only, not shell commands.
+**One approval covers the whole desktop for one agent run**, including physical input (`--headed`). Pi can move your pointer, change focus and send keystrokes. App content and screenshots can go to your model. Focus Pi and press Esc to interrupt. An action already sent may finish. Tell Pi when to resume and approve the new run. This approval governs the Desktop tool only, not shell commands.
 
 For a readiness check, ask `/desktop Run status only.` Linux needs a session bus and AT-SPI accessibility support. Wayland input and capture depend on the compositor. macOS may require Accessibility and Screen Recording permissions. Windows apps running at a higher privilege level may be inaccessible.
 

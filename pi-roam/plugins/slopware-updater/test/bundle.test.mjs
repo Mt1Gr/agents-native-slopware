@@ -133,6 +133,22 @@ esac\n`,
   assert.equal(update(), beforeDelay.replace("personal-yolo no\n", "").replace("worktrees no\n", ""));
   env.ROAM_VERSION = "1.11.0";
   assert.equal(update(), beforeDelay);
+  // A retry after fast-forward sees the new HEAD, not the installed updater's revision.
+  const installed = git("rev-parse", "HEAD");
+  write("pi-roam/plugins/slopware-updater/README.md", "next");
+  git("commit", "-qam", "next updater");
+  writeFileSync(join(home, "npm"), "#!/bin/sh\nexit 42\n");
+  assert.throws(() => run("sh", "pi-roam/prepare.sh", "roam", installed), { status: 42 });
+  const readme = join(updater, "README.md");
+  assert.equal(readFileSync(readme, "utf8"), "changed");
+  writeFileSync(join(home, "npm"), "#!/bin/sh\nexit 0\n");
+  const retry = () => run("sh", "pi-roam/prepare.sh", "roam", git("rev-parse", "HEAD"));
+  writeFileSync(readme, "local edit");
+  assert.throws(retry, /Refusing to replace/);
+  assert.equal(readFileSync(readme, "utf8"), "local edit");
+  writeFileSync(readme, "changed");
+  retry();
+  assert.equal(readFileSync(readme, "utf8"), "next");
   // A standalone picker predates web.tsx. Simulate Roam refusing the first replacement.
   const legacy = join(home, ".local/share/mtgr.skill-picker");
   const picker = join(cwd, "pi-roam/plugins/skill-picker");

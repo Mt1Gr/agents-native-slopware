@@ -184,6 +184,36 @@ try {
     await b.click(check);
     await b.wait(`!!document.querySelector('[aria-label="No update available"]')`);
     await b.wait(`!!document.querySelector('${check}')`);
+    // An external fast-forward left the standalone updater behind. Interrupt the
+    // sidebar after it replaces the files, before it can reload the server facet.
+    const recovered = join(home, "recovered");
+    appendFileSync(
+      join(cwd, "pi-roam/plugins/slopware-updater/server.ts"),
+      `\nwriteFileSync(${JSON.stringify(recovered)}, "yes");\n`,
+    );
+    git("commit", "-qam", "uninstalled updater change");
+    const block = join(home, "pause-install");
+    writeFileSync(block, "");
+    writeFileSync(
+      join(cwd, "pi-roam/config/install-keybindings.mjs"),
+      `import { existsSync } from "node:fs"; if (existsSync(${JSON.stringify(block)})) process.exit(42);`,
+    );
+    git("add", ".");
+    git("commit", "-qm", "next release");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("reset", "--hard", "HEAD^");
+    await b.click(check);
+    await b.wait(`!!document.querySelector('${offer}')`);
+    await b.click(offer);
+    await b.wait(`!!document.querySelector('${retry}')`);
+    assert.ok(readFileSync(join(plugin, "server.ts"), "utf8").includes(recovered));
+    assert.ok(!existsSync(recovered));
+    rmSync(block);
+    await b.click(retry);
+    const pending = join(cwd, ".git/slopware-pending");
+    for (let i = 0; i < 200 && existsSync(pending); i++) await delay(100);
+    assert.ok(!existsSync(pending), "retry must finish the rollout");
+    assert.ok(existsSync(recovered), "retry must load the replaced updater");
     assert.deepEqual(b.errors, []);
     assert.deepEqual(server.errors, []);
     console.log("PASS: owner sidebar update");

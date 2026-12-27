@@ -70,9 +70,9 @@ if [ "$mode" != skills ]; then
   if [ -e "$plugin" ] || [ -L "$plugin" ]; then
     [ -d "$plugin" ] && [ ! -L "$plugin" ] || fail "Refusing to replace $plugin"
     if ! diff -qr --no-dereference "$bundle/new" "$plugin" >/dev/null; then
-      # Accept only known pristine copies. Older releases sometimes included tests.
-      for rev in "$previous" 8a0fee305a904aba9c7a799e60e8d1c1443260d7 215cfa9bd08cc6762ca4d2120a23675085b81ae3; do
-        [ -n "$rev" ] || continue
+      # A retry after fast-forward sees the new HEAD as previous. As with other
+      # standalone plugins, accept only an exact copy from the checkout's history.
+      for rev in $(git log --format=%H HEAD -- pi-roam/plugins/slopware-updater); do
         git archive "$rev:pi-roam/plugins/slopware-updater" > "$bundle/old.tar" 2>/dev/null || continue
         mkdir "$bundle/old"
         tar -xf "$bundle/old.tar" -C "$bundle/old"
@@ -118,6 +118,21 @@ for prompt in "$repo/pi/prompts/fix-cr-findings.md" "$repo/pi-roam/prompts/deskt
     ln -s "$prompt" "$link"
   fi
 done
+reload_updater=no
+if [ "$mode" = update ]; then
+  # An external fast-forward can leave the standalone copy behind both revisions.
+  # Record the reload before replacing it. Existing servers read the first two
+  # fields and remove this marker only after the entire rollout succeeds.
+  pending=.git/slopware-pending
+  rollout="$previous $(git rev-parse HEAD)"
+  marker=$(cat "$pending" 2>/dev/null || :)
+  if [ -d "$bundle/old" ] || [ ! -d "$plugin" ]; then
+    reload_updater=yes
+    if [ "$marker" = "$rollout" ]; then printf ' updater' >> "$pending"; fi
+  elif [ "$marker" = "$rollout updater" ]; then
+    reload_updater=yes
+  fi
+fi
 if [ -d "$bundle/old" ]; then
   mv "$plugin" "$bundle/previous"
   mv "$bundle/new" "$plugin" || { mv "$bundle/previous" "$plugin"; exit 1; }
@@ -130,6 +145,7 @@ if [ "$mode" = update ]; then
   for name in $names slopware-updater; do
     changed=no
     git diff --quiet "$previous" HEAD -- "pi-roam/plugins/$name" || changed=yes
+    if [ "$name" = slopware-updater ] && [ "$reload_updater" = yes ]; then changed=yes; fi
     printf '%s %s\n' "$name" "$changed" >&3
   done
 else

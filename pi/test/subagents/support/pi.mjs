@@ -29,6 +29,7 @@ export async function sandbox(t, options = {}) {
   const id = randomUUID();
   const env = {
     PATH: process.env.PATH,
+    NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE,
     HOME: dir,
     TMPDIR: dir,
     TERM: "xterm-256color",

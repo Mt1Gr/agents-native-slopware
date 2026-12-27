@@ -35,10 +35,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
+      # Planning uses only built-ins on the hosted runner. Test jobs pin Node through mise.
       - id: plan
         env:
           BEFORE: ${{ github.event.before }}

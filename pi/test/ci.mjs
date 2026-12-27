@@ -7,7 +7,7 @@ import { runtimeFiles, select } from "./selection.mjs";
 const selected = process.env.PI_TEST_FILES ? JSON.parse(process.env.PI_TEST_FILES) : select().files;
 const files = runtimeFiles(selected, process.env.PI_RUNTIME).map((name) => `pi/test/${name}.mjs`);
 // Leave room for the other runtime and the concurrent tmux sessions within each file.
-const tests = run({ files, concurrency: availableParallelism() >= 16 ? 7 : 5 });
+const tests = run({ files, concurrency: availableParallelism() >= 16 ? 9 : 5 });
 
 const timings = [];
 tests.on("test:pass", ({ name, details, skip, todo }) => {

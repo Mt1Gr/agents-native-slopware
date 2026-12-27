@@ -15,6 +15,9 @@ const first = [
   "subagents/integration",
   "schedule/background",
   "intercom/delivery",
+  "ui-prompt/queue",
+  "ui-prompt/integration",
+  "skill-picker/integration",
 ];
 const suites = [
   "install",

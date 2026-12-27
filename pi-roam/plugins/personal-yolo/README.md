@@ -6,6 +6,8 @@ Requires Pi Roam 1.11 or later in the 1.x series. Install with the [Roam bundle]
 
 ## Verify access
 
+**Check Bash rules before granting Admin.** With local Coding tools and a visible machine, turning off inheritance can let a command run even when the parent project denies it. This applies to both native Global Admin and YOLO. Keep inheritance on or add an equivalent local deny before turning it off. Verify with a harmless denied command and an allowed control. YOLO does not copy rules or change inheritance.
+
 **Before turning it on:** Roam hides explicit removals from the sharing list. A private session whose Global access you removed before YOLO tracked it can receive Admin again. Leave YOLO off if that session must stay restricted. YOLO skips visible pre-existing roles and remembers removals and downgrades it observes on tracked grants. Avoid changing roles while YOLO grants or removes access: Roam cannot prevent a simultaneous edit from being overwritten.
 
 Keep a signed-in owner page connected. **New** inherits the applicable **Session defaults**. Turn off **Shared with people here** before creating the session, even in a private project. Check its agent in Global sharing. It should have Admin. A shared session should receive no new role. If a session only has temporary Admin, YOLO waits for that elevation to end before granting access. Agents can use enabled tools to hand work to other projects, edit instructions and defaults, and change sharing. Owner-only operations, disabled tools, machine permissions and policy locks still apply.

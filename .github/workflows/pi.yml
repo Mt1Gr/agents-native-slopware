@@ -47,9 +47,7 @@ jobs:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: node pi/test/plan.mjs
 
-  web:
-    needs: select
-    if: needs.select.outputs.web == 'true'
+  biome:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -57,13 +55,29 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - &node
-        uses: actions/setup-node@v6
+      - &mise
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          node-version-file: .node-version
-          cache: npm
+          version: '2026.12.18'
+      - &npm-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.npm/_cacache
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - &install
-        run: npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
+        run: mise run //pi:setup
+      - run: mise run //pi:check
+
+  web:
+    needs: select
+    if: needs.select.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - *checkout
+      - *mise
+      - *npm-cache
+      - *install
       - run: npm audit --audit-level=high
       - run: node_modules/.bin/tsx --test pi/test/web/*.test.ts
       - run: npm run check:web
@@ -71,20 +85,17 @@ jobs:
   roam:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    defaults:
-      run:
-        working-directory: pi-roam
     steps:
       - *checkout
-      - uses: actions/setup-node@v6
+      - *mise
+      - uses: actions/cache@v5
         with:
-          node-version-file: .node-version
-          cache: npm
-          cache-dependency-path: pi-roam/package-lock.json
-      - *install
-      - run: sh -n install.sh
-      - run: npm run check
-      - run: npm test
+          path: ~/.npm/_cacache
+          key: npm-${{ runner.os }}-${{ hashFiles('pi-roam/package-lock.json') }}
+      - run: mise run //pi-roam:setup
+      - run: sh -n pi-roam/install.sh
+      - run: mise run //pi-roam:check
+      - run: mise run //pi-roam:test
 
   test:
     name: ${{ matrix.runtime == 'bun' && 'Bun Pi' || 'Node Pi' }}
@@ -102,7 +113,8 @@ jobs:
       PI_TASK_LONG: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1' || 'fast' }}
     steps:
       - *checkout
-      - *node
+      - *mise
+      - *npm-cache
       - *install
       - name: Ensure tmux is installed
         run: |
@@ -121,7 +133,7 @@ jobs:
             echo "PI_TEST_EXECUTABLE=$RUNNER_TEMP/pi/pi" >> "$GITHUB_ENV"
           else
             echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
-            echo "PI_TEST_EXECUTABLE=$(command -v node)" >> "$GITHUB_ENV"
+            echo "PI_TEST_EXECUTABLE=$(node -p process.execPath)" >> "$GITHUB_ENV"
           fi
           echo "PI_TEST_VERSION=$version" >> "$GITHUB_ENV"
       # npm run would put the Node CLI ahead of the standalone binary on PATH.

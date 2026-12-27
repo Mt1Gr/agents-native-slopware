@@ -49,6 +49,8 @@ test("project modes follow the project, not the checkout, and gate sessions on t
   }, context);
   assert.equal((await request(writing, "prepare")).kind, "plain");
   assert.equal((await request(code, "probe")).kind, "git");
+  assert.equal((await request(code, "prepare")).kind, "unborn");
+  assert.equal((await request(code, "local")).kind, "unborn");
   const session = await make(writing, SessionWorkspace.name, "Outline", { model: null, location: { kind: "folder", location: { machine, folder: cwd } } });
   const worker = await server.client({ kind: "worker", session }, context);
   assert.equal((await request(session, "probe", "", worker)).kind, "plain");
@@ -60,6 +62,19 @@ test("project modes follow the project, not the checkout, and gate sessions on t
     assert.equal((await project.read({}, ctx)).mode, "enabled");
   }, context);
   assert.equal((await request(session, "probe", "", worker)).kind, "git");
+  writeFileSync(join(cwd, "notes.txt"), "draft");
+  const bound = await request(session, "bind", "", worker);
+  assert.equal(bound.repositories[0].folder, cwd);
+  const inspect = async () => (await request(session, "inspect", "", worker)).repositories[0];
+  assert.equal((await inspect()).status, "?? notes.txt\n");
+  assert.equal((await inspect()).commits, "");
+  execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "first commit"], { cwd });
+  const later = await make(writing, SessionWorkspace.name, "Revise", { model: null, location: { kind: "folder", location: { machine, folder: cwd } } });
+  const laterWorker = await server.client({ kind: "worker", session: later }, context);
+  await request(later, "bind", "", laterWorker);
+  assert.equal((await request(later, "inspect", "", laterWorker)).repositories[0].commits, "");
+  await request(session, "bind", "", worker);
+  assert.match((await inspect()).commits, /first commit/);
   await request(writing, "mode", "auto");
   assert.equal((await request(writing, "probe")).mode, "auto");
 });

@@ -3,7 +3,13 @@ import { posix } from "node:path";
 import { type Activity, activity } from "./activity.ts";
 import type { Checkout, Repo, Run, Tree } from "./types.ts";
 
-export class SourceUnavailable extends Error {}
+export class SourceUnavailable extends Error {
+  readonly kind: "offline" | "unborn";
+  constructor(message: string, kind: "offline" | "unborn" = "offline") {
+    super(message);
+    this.kind = kind;
+  }
+}
 
 const marker = "refs/worktree/pi-roam";
 
@@ -79,8 +85,15 @@ async function source(run: Run, repo: Repo, local: boolean) {
   const here = git(run, repo.root);
   const remote = (await here("remote")).split("\n").includes("origin");
   let trunk: string;
-  if (!local) {
-    if (!remote) throw new SourceUnavailable("No origin configured. Use the local default branch instead?");
+  if (!remote) {
+    const branches = (await here("for-each-ref", "--format=%(refname:strip=2)", "refs/heads")).split("\n");
+    if (!branches[0]) throw new SourceUnavailable("No local branch has a commit. Using the current folder edits your files directly.", "unborn");
+    if (!local) throw new SourceUnavailable("No origin configured. Use the local default branch instead?");
+    trunk =
+      ["main", "master", "trunk"].find((name) => branches.includes(name)) ??
+      (await registrations(run, repo)).primary.branch;
+    if (!branches.includes(trunk)) throw new Error("No local default branch");
+  } else if (!local) {
     try {
       const head = await run(repo.root, ["git", "ls-remote", "--symref", "origin", "HEAD"], 30000);
       const branch = /^ref: refs\/heads\/(.+)\tHEAD$/m.exec(head)?.[1];
@@ -112,16 +125,10 @@ async function source(run: Run, repo: Repo, local: boolean) {
       // Git transport errors often contain the complete authenticated URL.
       throw new SourceUnavailable("Could not fetch origin’s default branch. Use the cached branch instead?");
     }
-  } else if (remote) {
+  } else {
     const ref = await here("symbolic-ref", "refs/remotes/origin/HEAD").catch(() => "");
     if (!ref.startsWith("refs/remotes/origin/")) throw new Error("No cached default branch for origin");
     trunk = ref.slice("refs/remotes/".length);
-  } else {
-    const branches = (await here("for-each-ref", "--format=%(refname:strip=2)", "refs/heads")).split("\n");
-    trunk =
-      ["main", "master", "trunk"].find((name) => branches.includes(name)) ??
-      (await registrations(run, repo)).primary.branch;
-    if (!trunk) throw new Error("No local default branch");
   }
   const ref = `refs/${remote ? "remotes" : "heads"}/${trunk}`;
   return { trunk, commit: await here("rev-parse", "--verify", `${ref}^{commit}`) };

@@ -16,9 +16,9 @@ console.log(`Roam ${version} (${build.digest("hex").slice(0, 16)}) · ${execFile
 
 // The SDK attaches timeout diagnostics (pending action, console and screenshot) to node:test cases.
 const scenarios = new Set(globSync("plugins/*/test/browser.mjs").sort());
-// Review First runs with Session Nav. Worktrees exercises Code Mode in the worker suite.
+// Review First runs with Session Nav.
 for (const name of [...bundle.plugins, "slopware-updater"]) {
-  if (name !== "review-first" && name !== "worktrees") scenarios.add(`plugins/${name}/test/browser.mjs`);
+  if (name !== "review-first") scenarios.add(`plugins/${name}/test/browser.mjs`);
 }
 const pending = new Set(scenarios);
 for (const file of scenarios) {

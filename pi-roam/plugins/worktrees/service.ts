@@ -10,6 +10,7 @@ export type Scope = { workspace: WorkspaceId; machine: MachineId; caller: Caller
 type Request = { action: string; cwd: string; paths: readonly string[]; task: string; name: string };
 type Entry = Checkout & Scope & {
   repo: Repo; tasks: string[]; managed: boolean; manual?: boolean; named?: boolean; expired: boolean;
+  bases?: Record<string, Pick<Checkout, "branch" | "commit" | "trunk">>;
   recreated?: boolean; setup: string; activity?: Activity; created: number; owner: string;
 };
 type Target = { run: Run; home: string };
@@ -138,7 +139,7 @@ export function service(dir: string) {
             const entry = await provision(repo);
             return { kind: "ready", folder: posix.join(entry.root, repo.prefix), root: entry.root };
           } catch (error) {
-            if (error instanceof SourceUnavailable) return { kind: "offline", message: error.message };
+            if (error instanceof SourceUnavailable) return { kind: error.kind, message: error.message };
             throw error;
           }
         }
@@ -177,15 +178,19 @@ export function service(dir: string) {
       });
     }
 
+    async function currentBase(root: string) {
+      const branch = (await run(root, ["git", "branch", "--show-current"])).trim();
+      // An explicit Current folder session can start before its first commit.
+      const commit = (await run(root, ["git", "rev-parse", "--revs-only", "HEAD"])).trim();
+      const trunk = commit && await run(root, ["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).then(s => s.trim(), () => commit);
+      return { branch, commit, trunk };
+    }
     if (action === "bind" && !primary) {
       const repo = await repository(run, cwd);
       if (repo) {
         primary = find(repo.root);
         if (!primary) {
-          const branch = (await run(repo.root, ["git", "branch", "--show-current"])).trim();
-          const commit = (await run(repo.root, ["git", "rev-parse", "--verify", "HEAD"])).trim();
-          const trunk = await run(repo.root, ["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).then(s => s.trim(), () => commit);
-          primary = { ...scope, repo, root: repo.root, managed: false, tasks: [], owner, branch, commit, trunk,
+          primary = { ...scope, repo, root: repo.root, managed: false, tasks: [], owner, ...await currentBase(repo.root),
             created: Date.now(), expired: false, setup: "skipped" };
           entries.push(primary);
         }
@@ -200,7 +205,14 @@ export function service(dir: string) {
     if (action === "bind" && primary && !primary.expired) {
       const entry = primary;
       await locked(machine, entry.repo, async () => {
-        if (!entry.tasks.includes(task)) entry.tasks.push(task);
+        if (!entry.tasks.includes(task)) {
+          // Share busy and removal state, but keep each session's original Git base.
+          if (!entry.managed && entry.tasks.length) {
+            entry.bases ??= {};
+            entry.bases[task] = await currentBase(entry.root);
+          }
+          entry.tasks.push(task);
+        }
         const suggested = taskName(name);
         if (entry.managed && !entry.manual && !entry.named && suggested) {
           entry.branch = await rename(run, entry.repo, entry.root, entry.branch, suggested);
@@ -230,17 +242,19 @@ export function service(dir: string) {
     }
     const repositories = await Promise.all(mine().map(async e => {
       const folder = posix.join(e.root, e.repo.prefix);
-      const result = { machine, root: e.root, repository: e.repo.root, folder, branch: e.branch, trunk: e.trunk,
-        commit: e.commit, expired: e.expired, recreated: e.recreated, setup: e.setup };
+      const base = e.bases?.[task] ?? e;
+      const result = { machine, root: e.root, repository: e.repo.root, folder, branch: base.branch, trunk: base.trunk,
+        commit: base.commit, expired: e.expired, recreated: e.recreated, setup: e.setup };
       if (e.expired) return result;
       try {
         if (action !== "inspect") return result;
         const actual = await repository(run, e.root);
         if (actual?.common !== e.repo.common || actual.root !== e.root) throw Error("Repository changed");
         const branch = (await run(e.root, ["git", "branch", "--show-current"])).trim();
-        if (branch !== e.branch) return { ...result, branch, error: `Branch changed from ${e.branch}. Check before shipping.` };
+        if (branch !== base.branch) return { ...result, branch, error: `Branch changed from ${base.branch}. Check before shipping.` };
         const status = await run(e.root, ["git", "--no-optional-locks", "status", "--porcelain"]);
-        const commits = await run(e.root, ["git", "log", "--oneline", `${e.trunk}..HEAD`, "--"]);
+        const range = base.trunk ? `${base.trunk}..HEAD` : (await run(e.root, ["git", "rev-parse", "--revs-only", "HEAD"])).trim();
+        const commits = range ? await run(e.root, ["git", "log", "--oneline", range, "--"]) : "";
         return { ...result, status, commits };
       } catch { return { ...result, error: "Cannot inspect checkout. Confirm before recreating it." }; }
     }));

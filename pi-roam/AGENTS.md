@@ -28,6 +28,7 @@ Choose the simplest way to share what you found. For example, if a built-in sett
 
 ## Before submitting
 
+- When verifying a plugin, including as a verification subagent, identify each user entry point it replaces. Exercise each changed web flow in Roam's Chromium harness from the first user action through the persisted result. Pair a configured fixture with a fresh one missing a prerequisite. Verify refusal, explicit recovery and what stays untouched. Report the fixtures, actions, observed state and any untested paths. Loading a plugin or calling its worker directly doesn't cover its UI.
 - For Roam upgrades, follow [Before a Roam upgrade](README.md#before-a-roam-upgrade). Require the Chromium scenarios and review permission differences before shipping. Never restore a restriction by changing a user's settings automatically.
 - Ship every plugin and shortcut ready to use after either copy-paste install (`roam` or `all`) or a sidebar update. Register plugins in `bundle.json` (except the updater, installed by `prepare.sh`) and shortcuts in `config/keybindings.json`. Verify all three paths without manual setup and respect existing overrides.
 - Work in the checkout. Never commit credentials or live data. Don’t change a running Pi or shared defaults without permission.

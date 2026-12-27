@@ -20,6 +20,8 @@ New sessions in plain folders or disabled projects get no Worktrees picker, setu
 
 On a POSIX machine with Git and Bash, open a Git project in Coding. **New worktree** fetches the default branch of `origin`. If unavailable, explicitly choose the cached default, or the local default when no origin exists. The original branch, index and files stay in place.
 
+After `git init`, if there’s no `origin` and no local branch has a commit, choose **Use current folder** to start without a commit. The session will edit your original files directly. To keep isolation, leave **New worktree** selected and choose **Retry** once a base commit is available.
+
 For an unnamed managed worktree, the plugin asks the session model for a technical branch name of up to four words. This extra request uses the first 4,000 characters of your first message and can incur model charges. If naming fails, the plugin uses words from your message. Collisions get a number.
 
 Use the Work on row or the **Worktrees** command on the start screen to search, share, rename or remove a checkout. The picker warns when another session or its subagents are working. Renaming leaves the path and session title alone. External linked worktrees allow manual removal only, keeping their branch. Both manual removal and automatic cleanup skip checkouts containing another Git checkout, even in ignored directories.

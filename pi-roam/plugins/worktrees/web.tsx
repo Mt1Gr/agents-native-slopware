@@ -88,7 +88,7 @@ function Modes({ value, change }: { value: Mode; change: (mode: Mode) => void })
   )}</>;
 }
 
-type Choice = { kind: "git" | "ready" | "plain" | "offline" | "failed" | "pending" | "required"; root?: string; folder?: string; label?: string; message?: string };
+type Choice = { kind: "git" | "ready" | "plain" | "offline" | "unborn" | "failed" | "pending" | "required"; root?: string; folder?: string; label?: string; message?: string };
 type Selection = Choice & { key: string };
 const makes = ["info", "makes"] as const;
 const empty = [] as const;
@@ -136,7 +136,9 @@ function Start({ place, onStarted }: StartComposerProps) {
     setSelection({ key, kind: "pending" });
     const action = root === "new" ? "prepare" : root === "local" ? "local" : "select";
     void request(action, [root], "", controller.signal).then(result => {
-      if (!controller.signal.aborted) setSelection({ ...result, key });
+      if (controller.signal.aborted) return;
+      if (result.kind === "plain") setSelection({ key, kind: "failed", message: "Worktree unavailable. Check the selected folder." });
+      else setSelection({ ...result, key });
     }, error => {
       if (!controller.signal.aborted) setSelection({ key, kind: "failed", message: String(error) });
     });
@@ -157,7 +159,7 @@ function Start({ place, onStarted }: StartComposerProps) {
       else if (result.mode === "enabled") setSelection({ key, kind: "required", message: "Choose a Git folder or change the project worktree mode." });
       else setSelection({ key, kind: "plain" });
     })().catch(error => {
-      if (!signal.aborted) setSelection({ key, kind: "failed", message: String(error) });
+      if (!signal.aborted) setSelection({ key, kind: "required", message: String(error) });
     });
   }, [key, request, select]);
   useEffect(() => {
@@ -205,11 +207,14 @@ function Start({ place, onStarted }: StartComposerProps) {
     <div className={styles.field}><Composer ref={composer} draft={`start/${place}`} where={{ workspace: where }} location={folder ?? null}
       header={base && !ready && (selected || remote.kind === "failed" || remote.kind === "unavailable") ? <output className={styles.status}>
         {selected?.message ?? (remote.kind === "failed" || remote.kind === "unavailable" ? "Machine unavailable" : "Preparing worktree…")}
-        {selected?.kind === "pending" ? <Button hierarchy="tertiary" onClick={() => { loading.current?.abort(); setSelection({ key, kind: "failed", message: "Worktree creation canceled" }); }}>Cancel</Button> : api && <Button hierarchy="tertiary" onClick={() => detect()}>Retry</Button>}
+        {selected?.kind === "pending" ? <Button hierarchy="tertiary" onClick={() => { loading.current?.abort(); setSelection({ key, kind: "failed", message: "Worktree creation canceled" }); }}>Cancel</Button> : api &&
+          <Button hierarchy="tertiary" onClick={() => selected && selected.kind !== "required" ? select("new") : detect()}>Retry</Button>}
         {selected?.kind === "offline" && <Button hierarchy="tertiary" onClick={() => select("local")}>Use local base</Button>}
+        {selected?.kind === "unborn" && <Button hierarchy="tertiary" onClick={() => select("current")}>Use current folder</Button>}
       </output> : null}
       footer={<ModelPicker addProvidersAt={where} models={models} onChange={setModel} value={shown} variant="ghost" />}
       send={async (_, _how, ctx, handOver) => {
+        if (selected?.kind === "unborn" || selected?.kind === "failed") throw Error("Message not sent. No worktree was selected.");
         if (!ready || nearest.kind !== "ready" || !allowed || held.kind !== "ready" || !held.held.can.make || sending.current) throw Error("Wait for the selected workspace to be ready.");
         if (!shown) { setLogin(true); throw Error("Choose a model first."); }
         sending.current = true;

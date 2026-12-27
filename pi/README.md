@@ -208,7 +208,7 @@ The skills guide the agent. Pi no longer redirects Python commands or blocks pip
 
 ## Development
 
-Follow the [mise setup](../README.md#development), then run `mise run test:pi` from the repository root for offline tests. See [Subagents tests](test/subagents/README.md) for optional checks and [Web development](docs/web/README.md#development) for type checks and live requests.
+Follow the [mise setup](../README.md#development), then run `mise run check` and `mise run test` inside `pi/` for Biome checks and offline tests. These tasks use the root npm workspace, including shared skills. See [Subagents tests](test/subagents/README.md) for optional checks and [Web development](docs/web/README.md#development) for type checks and live requests.
 
 Run `node --test pi/test/intercom/*.mjs` for the Intercom terminal tests. The [Escape regressions](https://github.com/nicobailon/pi-intercom/pull/241) run in CI and check that a delivered message survives exactly once without starting a turn after cancellation. They press Escape in tmux rather than calling the SDK's abort methods.
 

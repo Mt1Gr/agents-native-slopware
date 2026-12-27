@@ -55,7 +55,7 @@ fi
 echo "Preparing Pi TUI and Roam development dependencies"
 mise trust mise.toml
 mise lock --check --platform linux-x64,linux-arm64,macos-x64,macos-arm64
-time mise install
+time mise install --monorepo
 time mise run setup
 
 echo "Installing Herdr TUI and Core for Linux x86_64"

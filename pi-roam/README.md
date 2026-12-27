@@ -54,9 +54,9 @@ Roam agents with Rename permission can rename the current session using `pi__thi
 
 ## Development
 
-Follow the [repository mise setup](../README.md#development). For Roam alone, use `mise run setup:roam` instead of `mise run setup`. Skip `install.sh` when developing: it installs skills from GitHub's `main`, not your working tree.
+Follow the [repository mise setup](../README.md#development). For Roam alone, use `mise run //pi-roam:setup` instead of the root setup task. Skip `install.sh` when developing: it installs skills from GitHub's `main`, not your working tree.
 
-From the repository root, run `mise run check:roam` for TypeScript, Biome lint and plugin validation, then `mise run test:roam` for offline tests. Neither needs a running Pi. The SDK, CLI and page testing libraries live in `pi-roam/node_modules`, outside the Pi TUI workspace. Find the version-matched guides in `pi-roam/node_modules/@earendil-works/pi-roam/docs/`, starting with `pi-roam.md`, `writing-plugins.md` and `testing.md`.
+Inside `pi-roam/`, run `mise run check` for Biome lint, formatting, import order, TypeScript and plugin validation, then `mise run test` for offline tests. Run `mise run fix` to apply safe Biome fixes. None of these commands needs a running Pi. The SDK, CLI and page testing libraries live in `pi-roam/node_modules`, outside the Pi TUI workspace. Find the version-matched guides in `pi-roam/node_modules/@earendil-works/pi-roam/docs/`, starting with `pi-roam.md`, `writing-plugins.md` and `testing.md`.
 
 `pi-roam plugin check` checks each plugin as a standalone package. Its warnings about a missing SDK dev dependency and `tsconfig.json` refer to the plugin directory. We share both at the `pi-roam/` level so they stay out of the files users copy into Pi.
 

@@ -1,0 +1,27 @@
+# Pi and shared skills use the npm workspace at the repository root.
+[tasks.setup]
+alias = "setup:pi"
+dir = ".."
+run = "npm ci --ignore-scripts --prefer-offline --no-audit --no-fund"
+
+[tasks.lint]
+dir = ".."
+run = "npm run lint"
+
+[tasks.format]
+dir = ".."
+run = "npm run format"
+
+[tasks.check]
+alias = "check:pi"
+dir = ".."
+run = "npm run check"
+
+[tasks.fix]
+dir = ".."
+run = "npm run fix"
+
+[tasks.test]
+alias = "test:pi"
+dir = ".."
+run = "npm test"

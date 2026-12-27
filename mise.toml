@@ -1,4 +1,9 @@
 min_version = "2026.12.14"
+monorepo_root = true
+
+[monorepo]
+config_roots = ["pi", "pi-roam"]
+lockfile = true
 
 [tool_config]
 locked = true
@@ -16,27 +21,41 @@ node = "{{ read_file(path=config_root ~ '/.node-version') | trim }}"
 
 [tasks.setup]
 description = "Prepare both development environments without installing into Pi"
-depends = ["setup:pi", "setup:roam"]
+depends = ["//pi:setup", "//pi-roam:setup"]
 
+[tasks.lint]
+depends = ["//pi:lint", "//pi-roam:lint"]
+
+[tasks.format]
+depends = ["//pi:format", "//pi-roam:format"]
+
+[tasks.check]
+depends = ["//pi:check", "//pi-roam:check"]
+
+[tasks.fix]
+depends = ["//pi:fix", "//pi-roam:fix"]
+
+[tasks.test]
+depends = ["//pi:test", "//pi-roam:test"]
+
+# Keep the original root shortcuts for existing checkouts and scripts.
 [tasks."setup:pi"]
-description = "Install locked Pi TUI and shared skill dependencies in this checkout"
-run = "npm ci --ignore-scripts --no-audit --no-fund"
+depends = ["//pi:setup"]
 
 [tasks."setup:roam"]
-description = "Install the Roam SDK and test tools in this checkout"
-dir = "pi-roam"
-run = "npm ci --ignore-scripts --no-audit --no-fund"
+depends = ["//pi-roam:setup"]
+
+[tasks."check:pi"]
+depends = ["//pi:check"]
 
 [tasks."test:pi"]
-run = "npm test"
+depends = ["//pi:test"]
 
 [tasks."check:roam"]
-dir = "pi-roam"
-run = "npm run check"
+depends = ["//pi-roam:check"]
 
 [tasks."test:roam"]
-dir = "pi-roam"
-run = "npm test"
+depends = ["//pi-roam:test"]
 
 [tasks.audit]
 description = "Check the tool lock and audit Node and both npm dependency trees"

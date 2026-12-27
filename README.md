@@ -66,24 +66,30 @@ Keep `mise` and `uv` side by side so their cross-references resolve. The Pi bund
 
 ## Development
 
-Install [mise](https://mise.jdx.dev/getting-started.html) 2026.12.14 or newer and Git. Pi TUI terminal tests also need tmux. Review [mise.toml](mise.toml) and [mise.lock](mise.lock) before trusting the checkout, then run from the repository root:
+Install [mise](https://mise.jdx.dev/getting-started.html) 2026.12.14 or newer and Git. Pi TUI terminal tests also need tmux. Before trusting the checkout, review the [root](mise.toml), [Pi](pi/mise.toml) and [Roam](pi-roam/mise.toml) configs and the shared [mise.lock](mise.lock). Run from the repository root:
 
 ```sh
 mise trust mise.toml
-mise install
+mise install --monorepo
 mise run setup
 ```
 
-`mise install` gets the Node version in `.node-version`. `mise run setup` installs locked dependencies in the checkout with npm lifecycle scripts disabled. It does not register the checkout with Pi, link skills, install plugins, start Roam or schedule updates. Amp orbs run this setup automatically.
+Both projects inherit the Node version in `.node-version`. `mise run setup` installs each project's locked npm dependencies with lifecycle scripts disabled. It does not register the checkout with Pi, link skills, install plugins, start Roam or schedule updates. Amp orbs run this setup automatically.
+
+At the root, `mise run setup`, `lint`, `format`, `fix`, `check` and `test` run for both projects. Inside `pi/` or `pi-roam/`, the same commands run only for that project. From anywhere, use `mise run //:check` for both or the paths below for just one. `mise tasks --all` lists every task.
 
 | Development target | Set up only this target | Check your work |
 | --- | --- | --- |
-| [Pi TUI and shared skills](pi/README.md#development) | `mise run setup:pi` | `mise run test:pi` |
-| [Pi Roam](pi-roam/README.md#development) | `mise run setup:roam` | `mise run check:roam` and `mise run test:roam` |
+| [Pi TUI and shared skills](pi/README.md#development) | `mise run //pi:setup` | `mise run //pi:check` and `mise run //pi:test` |
+| [Pi Roam](pi-roam/README.md#development) | `mise run //pi-roam:setup` | `mise run //pi-roam:check` and `mise run //pi-roam:test` |
+
+`mise run check` checks without writing files. CI rejects Biome warnings, errors, formatting differences and unsorted imports. Use `mise run lint` for lint alone, `mise run format` to format files, or `mise run fix` to also organize imports and apply safe fixes. The root npm workspace covers Pi and shared skills. Roam has its own npm lockfile and Biome version.
+
+Biome covers JavaScript, TypeScript, JSON and CSS, excluding lockfiles and `pi/vendor/`. Roam keeps the SDK's lint rules. Pi treats non-null assertions as informational and lets terminal tests match exact spacing and ANSI controls.
 
 ### Updating development dependencies
 
-Run `mise run audit` to check the tool lock and look up known vulnerabilities in Node and both npm trees. Setup itself doesn't send dependency lists to audit services.
+Run `mise run //:audit` to check the tool lock and look up known vulnerabilities in Node and both npm trees. Setup itself doesn't send dependency lists to audit services.
 
 - For Node, update `.node-version`, then run `mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64`. Review the URLs and SHA-256 checksums against Node's release before committing. A normal `mise install` requires a matching lock entry.
 - For npm changes, use `mise exec -- npm install …` from the repository root or `pi-roam/`. The project environment disables install scripts and sets npm's minimum release age to two days. Plain npm outside mise does not inherit these settings. Review the relevant `package-lock.json` and rerun setup and tests.

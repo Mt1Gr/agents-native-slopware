@@ -1,0 +1,20 @@
+[tasks.setup]
+alias = "setup:roam"
+run = "npm ci --ignore-scripts --prefer-offline --no-audit --no-fund"
+
+[tasks.lint]
+run = "npm run lint"
+
+[tasks.format]
+run = "npm run format"
+
+[tasks.check]
+alias = "check:roam"
+run = "npm run check"
+
+[tasks.fix]
+run = "npm run fix"
+
+[tasks.test]
+alias = "test:roam"
+run = "npm test"

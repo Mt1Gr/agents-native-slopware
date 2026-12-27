@@ -1,3 +1,7 @@
+# Biome
+
+- Run `mise run //:check` for both projects from anywhere. Inside `pi/` or `pi-roam/`, `mise run check` checks only that project. Roam uses its own SDK configuration and Biome version.
+
 # Pi runtime compatibility
 
 - All Pi-related code, including shared scripts outside `pi/`, must work with both Pi running on Node.js and the standalone compiled Pi binary. Verify the affected behavior in both runtimes.

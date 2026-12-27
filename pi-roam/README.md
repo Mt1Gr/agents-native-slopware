@@ -66,6 +66,8 @@ Set `CHROMIUM_BIN` to the absolute path of Chrome or Chromium. From the reposito
 
 The browser tests use disposable Roam servers, a scripted model and desktop or emulated phone viewports. They print the Roam version, build fingerprint and browser version. Set `PI_ROAM_SHOTS` to a private directory for failure screenshots. Keep the first failure and compare the same action on both builds. A missing browser, skipped scenario or timeout blocks the upgrade.
 
+To isolate Hover Archive from `pi-roam/`, run `node --import @earendil-works/pi-roam/v1/testing/register --test plugins/hover-archive/test/browser.mjs`. Keep `--test` so the SDK cancels pending waits and closes Chromium at the two-minute deadline.
+
 The [Worktrees browser scenario](plugins/worktrees/test/browser.mjs) sends the first message from Coding and checks the agent’s actual folder in a fresh `git init`, a committed local repository and one with `origin`. The worker tests separately check inventory and Code Mode tools.
 
 For a source preview, build Roam and its workspace dependencies from the same revision, including Chord. Never replace the published pins with that preview. For the Bash inheritance comparison, set `ROAM_TEST_RECIPES` in both runs to the same absolute `docs/recipes` directory from the candidate SDK. Compare the native Admin and YOLO diagnostics: if a denied command starts running, pause the upgrade for review even if both roles agree. Repeat with the published package before shipping.

@@ -152,7 +152,7 @@ export default defineFacet(host => {
           }
           if (!inventory.repositories.length && !inventory.errors.length) return;
           const repositories = inventory.repositories.map(({ folder, branch, setup, expired, recreated }) => ({ folder, branch: pending === id ? undefined : branch, setup, expired, recreated }));
-          return `Use each active folder explicitly and pass it to subagents. Check setup with list before dependent commands. If setup failed, offer retry or continue without setup. Re-add expired repositories only when needed. Recreated checkouts have lost local edits. Verify scope before shipping. Sync shipped worktrees with fresh trunk before a new task.\n${JSON.stringify({ repositories, errors: inventory.errors })}`;
+          return `Current working directory: ${env.cwd}\nRelative paths start here. When asked where you’re working, copy this path exactly. Use explicit paths for other repositories and pass the relevant folder to subagents. Check setup with list before dependent commands. If setup failed, offer retry or continue without setup. Re-add expired repositories only when needed. Recreated checkouts have lost local edits. Verify scope before shipping. Sync shipped worktrees with fresh trunk before a new task.\n${JSON.stringify({ repositories, errors: inventory.errors })}`;
         })],
       };
     });

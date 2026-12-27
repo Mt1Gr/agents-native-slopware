@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -100,6 +100,9 @@ test("Code Mode discovers worktrees, adds a sibling and retries failed setup in 
   try {
     const git = (...args) => execFileSync("git", args, { cwd: server.home });
     git("init", "-qb", "main", "api");
+    const source = join(server.home, "api", "src");
+    mkdirSync(source);
+    writeFileSync(join(source, "orders.ts"), "");
     writeFileSync(join(server.home, "api", "t3.json"), JSON.stringify({ scripts: [{ runOnWorktreeCreate: true, command: "echo ready > setup-result" }] }));
     git("-C", "api", "add", ".");
     git("-C", "api", "-c", "commit.gpgsign=false", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "initial");
@@ -121,7 +124,7 @@ test("Code Mode discovers worktrees, adds a sibling and retries failed setup in 
     const person = await server.client(await owner(server, context), context);
     const location = await person.root(async ctx => {
       const remote = await ctx.get(Worktrees, { workspace: store.pi, machine });
-      const { json } = await remote.request({ action: "local", cwd: join(server.home, "api"), task: "", paths: [], name: "" }, ctx);
+      const { json } = await remote.request({ action: "local", cwd: source, task: "", paths: [], name: "" }, ctx);
       return { machine, folder: JSON.parse(json).folder };
     }, context);
     worker = await testHarness(server, { plugins: [plugin, builtInPlugin("environments")], location }, context);
@@ -217,8 +220,11 @@ test("Code Mode discovers worktrees, adds a sibling and retries failed setup in 
       assert.equal(existsSync(join(server.home, name, "setup-result")), false);
       assert.equal(existsSync(join(server.home, name, "setup-attempts")), false);
     }
-    assert.equal(readFileSync(join(location.folder, "setup-result"), "utf8"), "ready\n");
-    assert.equal(worker.sections().get("worktrees").match(/"setup":/g).length, 2);
+    assert.equal(readFileSync(join(primary.root, "setup-result"), "utf8"), "ready\n");
+    assert.equal(location.folder, join(primary.root, "src"));
+    const instructions = worker.sections().get("worktrees");
+    assert.equal(instructions.match(/"setup":/g).length, 2);
+    assert.ok(instructions.includes(`Current working directory: ${location.folder}\n`), instructions);
     assert.deepEqual(worker.errors, []);
     assert.deepEqual(server.errors, []);
   } finally {

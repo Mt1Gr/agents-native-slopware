@@ -29,9 +29,10 @@ export async function session(t, { fixture = false, fullscreen = false, stock = 
   const resize = (w, h = 70) => tm("resize-window", "-x", String(w), "-y", String(h));
   resize(100);
   const pane = () => tm("capture-pane", "-p");
-  const see = (pattern, label) =>
-    until(String(pattern), () => {
-      const text = pane();
+  const see = (pattern, label) => {
+    let text;
+    return until(String(pattern), () => {
+      text = pane();
       if (!pattern.test(text)) return;
       if (label && process.env.EVIDENCE) {
         const dir = resolve(process.env.EVIDENCE, "cases");
@@ -40,7 +41,12 @@ export async function session(t, { fixture = false, fullscreen = false, stock = 
         writeFileSync(resolve(dir, label + ".ansi"), tm("capture-pane", "-eNp"));
       }
       return text;
+    }).catch((error) => {
+      // The sandbox's truncated tail can omit the disclosure above a tall result.
+      if (text) t.diagnostic(`Last frame waiting for ${pattern}:\n${text}`);
+      throw error;
     });
+  };
   let q = pi.start;
   async function call(code, notice) {
     q.call("codemode", { code });

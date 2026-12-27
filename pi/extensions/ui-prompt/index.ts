@@ -1,9 +1,9 @@
-import { CustomEditor, FooterComponent, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Container, visibleWidth, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { CustomEditor, type ExtensionAPI, FooterComponent } from "@earendil-works/pi-coding-agent";
+import { Container, type TUI, type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
 import { restorePromptHistory } from "../../editor-history.ts";
 import { withoutCursor } from "../../tui/text.ts";
-import { projectLabel } from "./label.ts";
 import { contributions } from "./contributions.ts";
+import { projectLabel } from "./label.ts";
 import { followUps } from "./queue.ts";
 
 export default function uiPrompt(pi: ExtensionAPI) {

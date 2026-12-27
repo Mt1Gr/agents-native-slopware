@@ -4,8 +4,8 @@ import {
   defineFacet,
   type FolderPath,
   mayMake,
-  Pi,
   PI_WORKSPACE,
+  Pi,
   sessionOf,
   type WorkspaceId,
   withAbortSignal,
@@ -44,11 +44,11 @@ import {
   MakeDefaultCommand,
   useNearestDefaults,
 } from "@earendil-works/pi-roam/v1/web/sessions";
-import { ShareParts, type SharePartProps } from "@earendil-works/pi-roam/v1/web/things";
+import { type SharePartProps, ShareParts } from "@earendil-works/pi-roam/v1/web/things";
 import { AttachDrop, Composer, type ComposerHandle, TranscriptColumn } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Worktrees, WorktreeSettings } from "./contract.ts";
-import { projectMode, registerPicker, type Row, WorktreePicker } from "./picker.tsx";
+import { WorktreeSettings, Worktrees } from "./contract.ts";
+import { projectMode, type Row, registerPicker, WorktreePicker } from "./picker.tsx";
 import { worktrees } from "./plugin.ts";
 import styles from "./start.module.css";
 

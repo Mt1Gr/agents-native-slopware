@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
-import { read, save, finish, stopping } from "./store.ts";
+import { finish, read, save, stopping } from "./store.ts";
 import { liveSessions } from "./tmux.ts";
 
 export function inventory(root: string, live?: Set<string>, now = Date.now()) {

@@ -1,4 +1,4 @@
-import { createProvider, type AuthContext, type ProviderEnv } from "@earendil-works/pi-ai";
+import { type AuthContext, createProvider, type ProviderEnv } from "@earendil-works/pi-ai";
 import { discoverClaudeModels, getClaudeStatus, LOGIN_HINT, POWERSHELL_ENV } from "./claude-cli.ts";
 import { API_ID, CLAUDE_CODE_MODELS, modelFromDiscovery, PROVIDER_ID } from "./model-catalog.ts";
 import { streamClaudeCode } from "./stream.ts";

@@ -1,12 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { sandbox, until } from "./support/pi.mjs";
-import { read, save, finish } from "../../extensions/subagents/runtime/store.ts";
+import { finish, read, save } from "../../extensions/subagents/runtime/store.ts";
 import { historyRow, sessionList, visibleRows } from "../../extensions/subagents/ui/taskList.ts";
+import { sandbox, until } from "./support/pi.mjs";
 
 const project = resolve(import.meta.dirname, "../../extensions/ui-prompt/index.ts");
 

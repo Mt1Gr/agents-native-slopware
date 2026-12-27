@@ -1,18 +1,18 @@
 import { createReadStream, existsSync } from "node:fs";
-import { mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import {
+  type ExtensionAPI,
   getAgentDir,
   parseSessionEntries,
-  SessionManager,
-  type ExtensionAPI,
   type SessionHeader,
+  SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import { decodePrintableKey, Editor, isKeyRelease } from "@earendil-works/pi-tui";
 import { checkout } from "../../checkout.ts";
 import { line } from "../../tui/text.ts";
-import { publish, questionText, text, type Thread } from "./exchange.ts";
+import { publish, questionText, type Thread, text } from "./exchange.ts";
 import { openPicker } from "./popup.ts";
 
 async function location(cwd: string) {

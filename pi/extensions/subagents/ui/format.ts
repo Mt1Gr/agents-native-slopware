@@ -1,5 +1,5 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { Text, stripTerminalSequences, truncateToWidth } from "@earendil-works/pi-tui";
+import { stripTerminalSequences, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import type { summary } from "../runtime/runs.ts";
 
 export type { Run } from "../runtime/runs.ts";

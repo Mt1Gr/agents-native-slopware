@@ -1,6 +1,6 @@
+import { appendFileSync, writeFileSync } from "node:fs";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Box, MouseRegion, Text } from "@earendil-works/pi-tui";
-import { appendFileSync, writeFileSync } from "node:fs";
 import { Type } from "typebox";
 
 export default function fixture(pi: ExtensionAPI) {

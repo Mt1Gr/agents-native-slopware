@@ -1,20 +1,20 @@
 import { stripVTControlCharacters } from "node:util";
 import {
-  ExtensionEditorComponent,
-  getSelectListTheme,
-  keyHint,
   type AgentSession,
   type ExtensionContext,
+  ExtensionEditorComponent,
   type FooterComponent,
+  getSelectListTheme,
   type KeybindingsManager,
+  keyHint,
 } from "@earendil-works/pi-coding-agent";
 import {
+  type Component,
   Container,
   SelectList,
   TruncatedText,
-  truncateToWidth,
-  type Component,
   type TUI,
+  truncateToWidth,
 } from "@earendil-works/pi-tui";
 
 export function followUps(

@@ -2,16 +2,16 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { access, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { DatabaseSync } from "node:sqlite";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { createModels } from "@earendil-works/pi-ai/models";
-import { fauxAssistantMessage as reply, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import { openRunner } from "../../extensions/background/runner.mjs";
-import { events } from "../../extensions/background/background.ts";
+import { fauxProvider, fauxToolCall, fauxAssistantMessage as reply } from "@earendil-works/pi-ai/providers/faux";
+import { writeCapabilities } from "../../automation/capabilities.mjs";
 import { client } from "../../automation/protocol.mjs";
 import { serve } from "../../automation/service.mjs";
-import { writeCapabilities } from "../../automation/capabilities.mjs";
+import { events } from "../../extensions/background/background.ts";
+import { openRunner } from "../../extensions/background/runner.mjs";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 
 const question = reply(fauxToolCall("ask_supervisor", { question: "Include generated files?" }), {

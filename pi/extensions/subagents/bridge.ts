@@ -1,8 +1,8 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { read, save, finish, type Pulse } from "./runtime/store.ts";
-import { receiveSteering } from "./runtime/steering.ts";
 import { registerContact } from "./runtime/contact.ts";
+import { receiveSteering } from "./runtime/steering.ts";
+import { finish, type Pulse, read, save } from "./runtime/store.ts";
 
 export default function bridge(pi: ExtensionAPI) {
   const dir = process.env.PI_TASK_RUN;

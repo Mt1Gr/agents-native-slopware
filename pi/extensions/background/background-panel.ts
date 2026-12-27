@@ -1,4 +1,4 @@
-import { keyText, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { type ExtensionContext, keyText } from "@earendil-works/pi-coding-agent";
 import {
   Input,
   isKeyRelease,

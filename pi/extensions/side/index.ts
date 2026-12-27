@@ -1,19 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { getCurrentSystemMessage } from "@earendil-works/pi-ai";
-import { estimateTokens, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type ExtensionContext, estimateTokens } from "@earendil-works/pi-coding-agent";
 import {
+  type Component,
   HStack,
   isViewportTUI,
   MouseRegion,
-  Text,
-  type Component,
   type OverlayHandle,
+  Text,
   type TUI,
 } from "@earendil-works/pi-tui";
 import { withoutCursor } from "../../tui/text.ts";
 import { createSideAgent, watchMain } from "./agent.ts";
-import { clean, panel, type Chat } from "./panel.ts";
 import { openPane } from "./pane.ts";
+import { type Chat, clean, panel } from "./panel.ts";
 import { reference } from "./reference.ts";
 
 const drawerWidth = (width: number) => Math.max(1, Math.floor(width / 3));

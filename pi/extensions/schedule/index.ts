@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import type { ExtensionAPI, ExtensionContext, SessionMessageEntry } from "@earendil-works/pi-coding-agent";
 import { stripTerminalSequences, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
-import { git, identity, transcriptMatches, type Job } from "../../automation/connection.ts";
-import { automation, backgroundOptions } from "../../automation/integration.ts";
 import { choose } from "../../automation/choose.ts";
+import { git, identity, type Job, transcriptMatches } from "../../automation/connection.ts";
+import { automation, backgroundOptions } from "../../automation/integration.ts";
 import type { schedulesPanel } from "./panel.ts";
 import { display, when } from "./time.mjs";
 

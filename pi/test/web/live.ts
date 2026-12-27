@@ -10,9 +10,9 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { encode } from "gpt-tokenizer/encoding/cl100k_base";
 import { Value } from "typebox/value";
+import type { FetchResponse } from "../../extensions/web/fetch.ts";
 import { requestText } from "../../extensions/web/http.ts";
 import { createProviders } from "../../extensions/web/providers.ts";
-import type { FetchResponse } from "../../extensions/web/fetch.ts";
 
 const destination = resolve(process.argv[2] ?? "/tmp/pi-web-live-results.json");
 const report: { testedAt: string; tokenizer: string; providers: unknown[]; pages: unknown[] } = {

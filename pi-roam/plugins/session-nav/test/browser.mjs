@@ -1,6 +1,5 @@
 // From pi-roam: CHROMIUM_BIN=/usr/bin/chromium node --import @earendil-works/pi-roam/v1/testing/register plugins/session-nav/test/browser.mjs
 import assert from "node:assert/strict";
-import { reportFailure } from "../../../test/failure.mjs";
 import { copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +8,7 @@ import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { ReadAt, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { ids, openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+import { reportFailure } from "../../../test/failure.mjs";
 
 const page = await openPage(
   {

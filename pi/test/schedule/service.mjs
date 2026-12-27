@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { appendFile, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { once } from "node:events";
+import { appendFile, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { serve } from "../../automation/service.mjs";
 import { client, receive, send, version } from "../../automation/protocol.mjs";
+import { serve } from "../../automation/service.mjs";
 import { when } from "../../extensions/schedule/time.mjs";
 import { sandbox, until } from "../subagents/support/pi.mjs";
 

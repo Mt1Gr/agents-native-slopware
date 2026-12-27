@@ -1,15 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { randomUUID } from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { launch } from "../../extensions/subagents/runtime/tmux.ts";
 import { inventory } from "../../extensions/subagents/runtime/runs.ts";
 import { read } from "../../extensions/subagents/runtime/store.ts";
+import { launch } from "../../extensions/subagents/runtime/tmux.ts";
 
 async function until(fn) {
   for (let i = 0; i < 100; i++) {

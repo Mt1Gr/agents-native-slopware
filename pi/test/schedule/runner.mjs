@@ -6,11 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createModels } from "@earendil-works/pi-ai/models";
-import { fauxAssistantMessage as reply, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
+import { fauxProvider, fauxToolCall, fauxAssistantMessage as reply } from "@earendil-works/pi-ai/providers/faux";
 import { defineTool } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
-import { openRunner } from "../../extensions/background/runner.mjs";
 import { subscriptionModels } from "../../extensions/background/models.mjs";
+import { openRunner } from "../../extensions/background/runner.mjs";
 import { supervisor } from "../../extensions/background/supervisor.mjs";
 import { until } from "../subagents/support/pi.mjs";
 

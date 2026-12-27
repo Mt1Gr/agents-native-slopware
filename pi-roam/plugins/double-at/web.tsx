@@ -1,21 +1,21 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Composer, type ComposerSuggestionMatch, SearchDialog, Text } from "@earendil-works/elanor-react";
-import { defineFacet, PI_WORKSPACE, RolePlaces, type RolePlaceRow, Translations } from "@earendil-works/pi-roam/v1";
+import { defineFacet, PI_WORKSPACE, type RolePlaceRow, RolePlaces, Translations } from "@earendil-works/pi-roam/v1";
 import { SessionMention, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   ChatBubbleIcon,
   Popover,
   type Popup,
-  usePopup,
   useErrorText,
   useHeld,
   useMessages,
+  usePopup,
 } from "@earendil-works/pi-roam/v1/web";
 import { CommandGroup, CommandResultContent } from "@earendil-works/pi-roam/v1/web/commands";
 import type { MentionChip } from "@earendil-works/pi-roam/v1/web/mentions";
 import { SessionMark } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type ReactNode, type KeyboardEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cutoff, groupsFor } from "./groups.ts";
 import { picker } from "./plugin.ts";
 

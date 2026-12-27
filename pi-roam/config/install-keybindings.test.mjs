@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import defaults from "./keybindings.json" with { type: "json" };
 import { parseKey } from "@earendil-works/pi-roam/v1";
+import defaults from "./keybindings.json" with { type: "json" };
 import { mergeKeybindings } from "./keybindings.mjs";
 
 const command = "pi.providers.change-model";

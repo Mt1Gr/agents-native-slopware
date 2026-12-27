@@ -17,7 +17,7 @@ import {
   thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { Worktrees, WorktreeSettings } from "../contract.ts";
+import { WorktreeSettings, Worktrees } from "../contract.ts";
 
 const plugin = join(import.meta.dirname, "..");
 async function fixture(t) {

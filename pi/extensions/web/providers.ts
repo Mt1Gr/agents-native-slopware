@@ -1,4 +1,4 @@
-import { type Fetch, WebError, mcpResult, mcpText, object, requestText } from "./http.ts";
+import { type Fetch, mcpResult, mcpText, object, requestText, WebError } from "./http.ts";
 
 export const providerIDs = ["exa", "tinyfish", "parallel", "firecrawl", "tavily"] as const;
 export type ProviderID = (typeof providerIDs)[number];

@@ -1,4 +1,4 @@
-import { bool, oneOf, method, obj, Server, str } from "@earendil-works/pi-roam/v1";
+import { bool, method, obj, oneOf, Server, str } from "@earendil-works/pi-roam/v1";
 import { updater } from "./plugin.ts";
 
 export const Updates = updater.remote("updates", {

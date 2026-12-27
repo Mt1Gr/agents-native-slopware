@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { client } from "../../automation/protocol.mjs";
 import { writeCapabilities } from "../../automation/capabilities.mjs";
+import { client } from "../../automation/protocol.mjs";
 
 // A real scheduler in a separate process, with only the wall clock controlled.
 const service = `

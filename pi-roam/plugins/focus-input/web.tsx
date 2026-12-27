@@ -2,8 +2,8 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { type Command, command, useCommand } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { commandsAt, type Handler, useCommandsVersion } from "@earendil-works/pi-roam/v1/web/kit";
-import { useLayoutEffect, useState } from "react";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { useLayoutEffect, useState } from "react";
 import { input } from "./plugin.ts";
 
 const messages = input.messages({ en: { focus: "Focus message input" } });

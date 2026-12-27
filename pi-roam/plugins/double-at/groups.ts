@@ -1,5 +1,5 @@
 import type { RolePlaceRow, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { rankLabel, type MentionWhere } from "@earendil-works/pi-roam/v1/mentions";
+import { type MentionWhere, rankLabel } from "@earendil-works/pi-roam/v1/mentions";
 
 export function cutoff(now: Date) {
   if (now.getDay() !== 1) return now.getTime() - 24 * 60 * 60 * 1000;

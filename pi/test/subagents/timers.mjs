@@ -1,7 +1,7 @@
-import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { describe, test } from "node:test";
 import { sandbox, until } from "./support/pi.mjs";
 
 const mode = process.env.PI_TASK_LONG;

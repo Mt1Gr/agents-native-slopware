@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { sandbox, until } from "../subagents/support/pi.mjs";
 import notify from "../../extensions/notify/index.ts";
+import { sandbox, until } from "../subagents/support/pi.mjs";
 
 test("Notify defers to direct Herdr and Rex sessions but keeps the fallback behind tmux", (t) => {
   const original = process.env;

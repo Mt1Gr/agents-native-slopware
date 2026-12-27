@@ -1,12 +1,13 @@
+import { homedir } from "node:os";
 import {
-  createEditToolDefinition,
-  createReadToolDefinition,
-  createWriteToolDefinition,
-  createGrepToolDefinition,
-  createFindToolDefinition,
-  createLsToolDefinition,
   type BashToolDetails,
   type CodemodeToolDetails,
+  createEditToolDefinition,
+  createFindToolDefinition,
+  createGrepToolDefinition,
+  createLsToolDefinition,
+  createReadToolDefinition,
+  createWriteToolDefinition,
   type ExtensionAPI,
   type ReadToolDetails,
   type Theme,
@@ -14,21 +15,20 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import {
   Box,
+  type Component,
   Container,
+  getCapabilities,
   HStack,
+  imageFallback,
   MouseRegion,
+  stripTerminalSequences,
   Text,
   TruncatedText,
-  getCapabilities,
-  imageFallback,
-  stripTerminalSequences,
+  type TUI,
   truncateToWidth,
   visibleWidth,
   wrapTextWithAnsi,
-  type Component,
-  type TUI,
 } from "@earendil-works/pi-tui";
-import { homedir } from "node:os";
 import { branchLines, quietBranch } from "../../tui/branch.ts";
 import { line } from "../../tui/text.ts";
 import { extensionPaths, extensionPreview } from "./extensions.ts";

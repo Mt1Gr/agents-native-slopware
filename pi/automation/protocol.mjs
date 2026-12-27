@@ -1,6 +1,6 @@
+import { connect } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { connect } from "node:net";
 
 export const version = 1;
 export const unit = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "systemd/user/pi-schedule.service");

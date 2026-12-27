@@ -1,8 +1,8 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { existsSync, watch, type FSWatcher } from "node:fs";
+import { existsSync, type FSWatcher, watch } from "node:fs";
 import { basename, dirname } from "node:path";
-import { root, type UpdateRuns } from "./tools.ts";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { inventory, pending } from "./runtime/runs.ts";
+import { root, type UpdateRuns } from "./tools.ts";
 import { compact } from "./ui/format.ts";
 
 export function registerSupervisor(pi: ExtensionAPI, update: UpdateRuns) {

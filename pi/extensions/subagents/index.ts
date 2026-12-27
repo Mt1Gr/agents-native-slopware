@@ -1,14 +1,14 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { MouseRegion, Text } from "@earendil-works/pi-tui";
-import { clean } from "./ui/format.ts";
+import { usesProgramStatus } from "../../program-status.ts";
 import { reply } from "./runtime/contact.ts";
 import { inventory, questionId } from "./runtime/runs.ts";
+import { taskStatus } from "./runtime/status.ts";
 import { stop } from "./runtime/tmux.ts";
 import { registerSupervisor } from "./supervisor.ts";
 import { registerTools, root, type UpdateRuns } from "./tools.ts";
+import { clean } from "./ui/format.ts";
 import type { taskPanel } from "./ui/panel.ts";
-import { taskStatus } from "./runtime/status.ts";
-import { usesProgramStatus } from "../../program-status.ts";
 
 export default function subagents(pi: ExtensionAPI) {
   if (process.env.PI_TASK_RUN) return;

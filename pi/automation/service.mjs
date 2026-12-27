@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { closeSync, mkdirSync, openSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { isAbsolute, join } from "node:path";
-import { once } from "node:events";
 import { readCapabilities, writeCapabilities } from "./capabilities.mjs";
 import { receive, runtime, send, socketPath, state, text } from "./protocol.mjs";
 

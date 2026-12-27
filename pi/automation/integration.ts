@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Type, type Static } from "typebox";
-import { connection, type Capability, type Peer } from "./connection.ts";
+import { type Static, Type } from "typebox";
+import { type Capability, connection, type Peer } from "./connection.ts";
 import { socketPath, unit } from "./protocol.mjs";
 
 export const options = {

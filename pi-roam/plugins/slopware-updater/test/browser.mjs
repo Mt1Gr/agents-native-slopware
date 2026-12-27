@@ -1,14 +1,13 @@
 // Opt-in: CHROMIUM_BIN=/usr/bin/chromium node --import @earendil-works/pi-roam/v1/testing/register plugins/slopware-updater/test/browser.mjs
 import assert from "node:assert/strict";
-import { reportFailure } from "../../../test/failure.mjs";
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
   cpSync,
   existsSync,
-  readFileSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -18,6 +17,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { openPage, owner, person, TEST_MODEL_PROVIDER, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+import { reportFailure } from "../../../test/failure.mjs";
 import { Updates } from "../contract.ts";
 
 const home = mkdtempSync(join(tmpdir(), "slopware-page-"));

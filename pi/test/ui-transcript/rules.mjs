@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import { resolve } from "node:path";
+import { test } from "node:test";
 import toolPreview, { eligible } from "../../extensions/ui-transcript/index.ts";
 import { groupAction, groupLabels } from "../../extensions/ui-transcript/summary.ts";
 

@@ -1,9 +1,9 @@
-import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Type } from "typebox";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { inventory, summary } from "./runtime/runs.ts";
+import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 import { answer, reply } from "./runtime/contact.ts";
+import { inventory, summary } from "./runtime/runs.ts";
 import { stop } from "./runtime/tmux.ts";
 import { taskResult } from "./ui/format.ts";
 

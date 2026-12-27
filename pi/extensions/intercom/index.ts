@@ -5,7 +5,7 @@ import { relaySenderName } from "pi-intercom/cross-machine-envelope.ts";
 import type { Message, SessionInfo } from "pi-intercom/types.ts";
 import { InlineMessageComponent } from "pi-intercom/ui/inline-message.ts";
 import { SessionListOverlay } from "pi-intercom/ui/session-list.ts";
-import { branchLines, messageBranch, type MessageBranch } from "../../tui/branch.ts";
+import { branchLines, type MessageBranch, messageBranch } from "../../tui/branch.ts";
 import { line } from "../../tui/text.ts";
 
 type Incoming = { from: SessionInfo; message: Message; replyCommand?: string; bodyText?: string };

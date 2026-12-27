@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
-import { git, type Peer } from "../../automation/connection.ts";
 import { choose } from "../../automation/choose.ts";
+import { git, type Peer } from "../../automation/connection.ts";
 import { options, type Timing } from "../../automation/integration.ts";
 import type { Row } from "./background-panel.ts";
 

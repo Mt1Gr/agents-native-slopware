@@ -1,11 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomUUID } from "node:crypto";
+import { test } from "node:test";
 import { inventory, pending } from "../../extensions/subagents/runtime/runs.ts";
-import { save, finish } from "../../extensions/subagents/runtime/store.ts";
+import { finish, save } from "../../extensions/subagents/runtime/store.ts";
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "supervision-"));

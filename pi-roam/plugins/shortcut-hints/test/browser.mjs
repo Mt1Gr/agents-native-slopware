@@ -10,6 +10,7 @@ import { openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from "@earend
 
 import defaults from "../../../config/keybindings.json" with { type: "json" };
 import { reportFailure } from "../../../test/failure.mjs";
+
 const page = await openPage(
   {
     plugins: [fileURLToPath(new URL("../", import.meta.url)), TEST_MODEL_PROVIDER],

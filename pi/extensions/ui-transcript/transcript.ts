@@ -1,21 +1,21 @@
 import {
   AssistantMessageComponent,
   CustomMessageComponent,
-  ToolExecutionComponent,
   type ExtensionUIContext,
   type Theme,
+  ToolExecutionComponent,
 } from "@earendil-works/pi-coding-agent";
 import {
+  type Component,
   Container,
   ScrollView,
   Spacer,
   Text,
-  type Component,
   type TUI,
   type TuiMouseEvent,
 } from "@earendil-works/pi-tui";
 
-import { branchLines, messageBranch, type MessageBranch } from "../../tui/branch.ts";
+import { branchLines, type MessageBranch, messageBranch } from "../../tui/branch.ts";
 import { line } from "../../tui/text.ts";
 import type { Activity } from "./summary.ts";
 

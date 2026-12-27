@@ -1,4 +1,4 @@
-import { sessionFile, type Run } from "../runtime/runs.ts";
+import { type Run, sessionFile } from "../runtime/runs.ts";
 
 export const historyRow = Symbol("Earlier in this session");
 type Selection = string | typeof historyRow | undefined;

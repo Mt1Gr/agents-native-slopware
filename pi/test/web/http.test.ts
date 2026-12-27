@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Cache } from "../../extensions/web/cache.ts";
 import {
+  type Fetch,
   httpUrl,
   mcpResult,
   mcpText,
   requestText,
   retryAfter,
   WebError,
-  type Fetch,
 } from "../../extensions/web/http.ts";
 
 test("MCP decodes JSON, CRLF SSE, multiline data, and notifications", () => {

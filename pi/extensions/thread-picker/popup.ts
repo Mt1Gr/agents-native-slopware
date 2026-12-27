@@ -1,19 +1,19 @@
 import { keyText, type Theme } from "@earendil-works/pi-coding-agent";
 import {
+  type Editor,
   fuzzyFilter,
   getKeybindings,
   getSelectPageIndex,
   Input,
   matchesKey,
-  truncateToWidth,
-  visibleWidth,
-  wrapTextWithAnsi,
-  type Editor,
   type TUI,
   type TuiAltScreen,
   type TuiMainScreen,
+  truncateToWidth,
+  visibleWidth,
+  wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
-import { savedExchange, type Exchange, type Thread } from "./exchange.ts";
+import { type Exchange, savedExchange, type Thread } from "./exchange.ts";
 
 function age(modified: number) {
   const minutes = Math.floor((Date.now() - modified) / 60_000);

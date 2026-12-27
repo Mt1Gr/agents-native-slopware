@@ -4,9 +4,9 @@ import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promise
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import lock from "proper-lockfile";
-import { playwright } from "./playwright.mjs";
-import { launchPane } from "./pane.mjs";
 import { fillCredential, loadCredential } from "./credentials.mjs";
+import { launchPane } from "./pane.mjs";
+import { playwright } from "./playwright.mjs";
 
 function name(value) {
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$/.test(value ?? ""))

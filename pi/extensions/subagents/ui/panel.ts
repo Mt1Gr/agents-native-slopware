@@ -1,32 +1,32 @@
 import {
-  CustomEditor,
   type ContextUsage,
+  CustomEditor,
   type ExtensionAPI,
   type ExtensionContext,
-  type Theme,
   keyHint,
   keyText,
   rawKeyHint,
+  type Theme,
 } from "@earendil-works/pi-coding-agent";
 import {
-  Input,
-  type Markdown,
-  type OverlayHandle,
-  type Terminal,
-  type Text,
   getKeybindings,
+  Input,
   isKeyRelease,
   isKeyRepeat,
+  type Markdown,
   matchesKey,
+  type OverlayHandle,
   stripTerminalSequences,
+  type Terminal,
+  type Text,
   truncateToWidth,
   visibleWidth,
   wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
+import { contribute } from "../../../tui/prompt.ts";
 import { questionId, savedSession } from "../runtime/runs.ts";
 import { line, type Run } from "./format.ts";
 import { preview } from "./preview.ts";
-import { contribute } from "../../../tui/prompt.ts";
 import { historyRow, sessionList, visibleRows } from "./taskList.ts";
 
 const minFrameRows = 14;

@@ -1,12 +1,12 @@
-import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { text } from "../../automation/protocol.mjs";
-import { cleanup, diff, prepareWorkspace, workspaceTools } from "./workspace.mjs";
-import { choices, subscriptionModels, SubscriptionRequired } from "./models.mjs";
+import { choices, SubscriptionRequired, subscriptionModels } from "./models.mjs";
 import { discardRun, openRunner } from "./runner.mjs";
+import { cleanup, diff, prepareWorkspace, workspaceTools } from "./workspace.mjs";
 
 const busy = (j) => ["running", "waiting", "queued"].includes(j.status);
 const complete = (j) => ["finished", "failed", "stopped"].includes(j.status);

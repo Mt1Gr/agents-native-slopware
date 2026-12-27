@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import { keyText, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { type ExtensionContext, keyText } from "@earendil-works/pi-coding-agent";
 import { Input, isKeyRelease, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { Job } from "../../automation/connection.ts";
 import { listPage, panelOverlay } from "../../automation/panel.ts";

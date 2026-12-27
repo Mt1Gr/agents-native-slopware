@@ -1,8 +1,8 @@
-import { mkdirSync, rmSync } from "node:fs";
-import { randomUUID } from "node:crypto";
-import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { save, finish, type TaskSpec } from "./store.ts";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { finish, save, type TaskSpec } from "./store.ts";
 
 function tmux(...args: string[]) {
   const p = spawnSync("tmux", ["-L", "pi-tasks", "-f", "/dev/null", ...args], { encoding: "utf8", timeout: 2000 });

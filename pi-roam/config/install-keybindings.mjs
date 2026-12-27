@@ -1,9 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { linkSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import defaults from "./keybindings.json" with { type: "json" };
-
 import { isDeepStrictEqual } from "node:util";
+import defaults from "./keybindings.json" with { type: "json" };
 import { syncKeybindings } from "./keybindings.mjs";
 
 function roam(...args) {

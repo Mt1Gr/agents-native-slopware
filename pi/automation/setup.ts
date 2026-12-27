@@ -1,6 +1,5 @@
 import { execFile, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { promisify } from "node:util";
 import {
   closeSync,
   cpSync,
@@ -14,10 +13,11 @@ import {
 } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { VERSION, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { Capability, Peer } from "./connection.ts";
-import { choose } from "./choose.ts";
+import { promisify } from "node:util";
+import { type ExtensionContext, VERSION } from "@earendil-works/pi-coding-agent";
 import { readCapabilities, writeCapabilities } from "./capabilities.mjs";
+import { choose } from "./choose.ts";
+import type { Capability, Peer } from "./connection.ts";
 import { client, socketPath, state, unit } from "./protocol.mjs";
 
 const name = basename(unit);

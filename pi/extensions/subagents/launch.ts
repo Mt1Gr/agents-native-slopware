@@ -1,8 +1,8 @@
-import { getAgentDir, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { Static } from "typebox";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
+import type { Static } from "typebox";
 import { inventory, savedSession, summary } from "./runtime/runs.ts";
 import { launch } from "./runtime/tmux.ts";
 import { root, type taskParams, type UpdateRuns } from "./tools.ts";

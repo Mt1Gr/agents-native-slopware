@@ -1,7 +1,7 @@
-import { readdirSync, unlinkSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { setTimeout as sleep } from "node:timers/promises";
+import { readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { read, save } from "./store.ts";
 
 // Private, per-run mailbox for human steering. The bridge and timeout race

@@ -1,9 +1,9 @@
 import { contentText } from "@earendil-works/pi-ai";
 import {
   convertToLlm,
-  serializeConversation,
   type ExtensionAPI,
   type ExtensionContext,
+  serializeConversation,
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 

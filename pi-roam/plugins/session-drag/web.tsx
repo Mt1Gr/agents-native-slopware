@@ -1,5 +1,5 @@
 import { Button } from "@earendil-works/elanor-react";
-import { defineFacet, Pi, PI_WORKSPACE, Translations, Workspace, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { defineFacet, PI_WORKSPACE, Pi, Translations, Workspace, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {

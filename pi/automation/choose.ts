@@ -1,4 +1,4 @@
-import { getSelectListTheme, keyText, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { type ExtensionContext, getSelectListTheme, keyText } from "@earendil-works/pi-coding-agent";
 import { isKeyRelease, SelectList, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { panelOverlay } from "./panel.ts";
 

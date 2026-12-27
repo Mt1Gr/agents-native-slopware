@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import { existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { test } from "node:test";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { preview, session } from "./support/session.mjs";
 

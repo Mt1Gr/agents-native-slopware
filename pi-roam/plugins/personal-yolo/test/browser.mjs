@@ -1,6 +1,5 @@
 // From pi-roam: CHROMIUM_BIN=/usr/bin/chromium node --import @earendil-works/pi-roam/v1/testing/register plugins/personal-yolo/test/browser.mjs
 import assert from "node:assert/strict";
-import { reportFailure } from "../../../test/failure.mjs";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx, PI_WORKSPACE, ShareList, until, Workspace } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -12,6 +11,7 @@ import {
   thingsStore,
   within,
 } from "@earendil-works/pi-roam/v1/testing";
+import { reportFailure } from "../../../test/failure.mjs";
 
 const page = await openPage(
   {

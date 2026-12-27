@@ -1,4 +1,6 @@
 import {
+  type AssistantMessage,
+  type AssistantMessageEventStream,
   calculateCost,
   collapseSystemMessages,
   createAssistantMessageEventStream,
@@ -6,8 +8,6 @@ import {
   getCurrentTools,
   getInitialSystemMessage,
   getSystemMessageText,
-  type AssistantMessage,
-  type AssistantMessageEventStream,
   type Model,
   type SimpleStreamOptions,
   type StopReason,

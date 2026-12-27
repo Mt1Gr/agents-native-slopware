@@ -2,9 +2,9 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   allow,
+  type Context,
   callerKeyOf,
   constant,
-  type Context,
   contribute,
   defineFacet,
   deny,
@@ -24,15 +24,15 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import {
   checkMachine,
-  machineAnswer,
   MachineConnections,
   type MachineKeep,
+  machineAnswer,
   reachMachine,
 } from "@earendil-works/pi-roam/v1/server/environments";
 import type { SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
-import { Worktrees, WorktreeSettings } from "./contract.ts";
-import { type Scope, service } from "./service.ts";
+import { WorktreeSettings, Worktrees } from "./contract.ts";
 import { worktrees } from "./plugin.ts";
+import { type Scope, service } from "./service.ts";
 import type { Run } from "./types.ts";
 
 async function connect(

@@ -6,12 +6,12 @@ import {
   createMcpExtension,
   createToolSearchExtension,
   DefaultResourceLoader,
+  type ExtensionAPI,
+  type ExtensionContext,
   getAgentDir,
   parseArgs,
   SessionManager,
   SettingsManager,
-  type ExtensionAPI,
-  type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 
 export function watchMain(pi: ExtensionAPI, refresh: () => void) {

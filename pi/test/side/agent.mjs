@@ -6,13 +6,13 @@ import { test } from "node:test";
 import {
   contentText,
   createModels,
-  fauxAssistantMessage as reply,
   fauxProvider,
   fauxText,
   fauxThinking,
   fauxToolCall,
   getCurrentSystemPrompt,
   getCurrentTools,
+  fauxAssistantMessage as reply,
 } from "@earendil-works/pi-ai";
 import { getLastAssistantUsage, ModelRegistry, SessionManager } from "@earendil-works/pi-coding-agent";
 import { createSideAgent } from "../../extensions/side/agent.ts";

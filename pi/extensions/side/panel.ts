@@ -1,5 +1,6 @@
 import { getMarkdownTheme, getSelectListTheme, keyText, type Theme } from "@earendil-works/pi-coding-agent";
 import {
+  type Component,
   CURSOR_MARKER,
   Editor,
   getKeybindings,
@@ -7,12 +8,11 @@ import {
   Markdown,
   matchesKey,
   stripTerminalSequences,
+  type TUI,
+  type TuiMouseEvent,
   truncateToWidth,
   visibleWidth,
   wrapTextWithAnsi,
-  type Component,
-  type TUI,
-  type TuiMouseEvent,
 } from "@earendil-works/pi-tui";
 import { withoutCursor } from "../../tui/text.ts";
 import type { createSideAgent, watchMain } from "./agent.ts";

@@ -1,10 +1,10 @@
 import { renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import {
-  parseSessionEntries,
-  parseSkillBlock,
   type ExtensionAPI,
   type FileEntry,
+  parseSessionEntries,
+  parseSkillBlock,
   type SessionEntry,
 } from "@earendil-works/pi-coding-agent";
 import { line } from "../../tui/text.ts";

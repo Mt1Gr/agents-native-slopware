@@ -8,7 +8,7 @@ import {
   type MentionTypeEntry,
   MentionTypes,
 } from "@earendil-works/pi-roam/v1/web/mentions";
-import { ComposerParts, type TextSourceProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { ComposerParts, composerPart, type TextSourceProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useState } from "react";
 import styles from "./picker.module.css";
 import { picker } from "./plugin.ts";

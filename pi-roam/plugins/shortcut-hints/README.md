@@ -1,6 +1,6 @@
 # Shortcut hints
 
-In Coding, hold **Ctrl** for 150 ms (on Mac, **⌘** works too). Release it or switch windows to dismiss. The labels use Roam’s keys for New, Search, Inbox, the sidebar toggle, project, model and message input where those commands are bound and available. They never take focus or handle the shortcuts themselves.
+In Coding, hold **Ctrl** for 400 ms (on Mac, **⌘** works too). Pressing another key during that delay cancels the preview. Release the modifier or switch windows to dismiss. The labels use Roam’s keys for New, Search, Inbox, the sidebar toggle, project, model and message input where those commands are bound and available. They never take focus or handle the shortcuts themselves.
 
 The [Roam bundle](../../README.md) includes the plugin and [shortcut defaults](../../config/README.md). **Alt+Enter** opens New session. **Alt+J** there opens Roam’s project picker. In shared sessions **Alt+Shift+Enter** now sends to the other recipient. Check **Your settings → Keyboard shortcuts** for personal overrides before sending. Installing this folder alone adds hints and the Choose project command without changing bindings.
 

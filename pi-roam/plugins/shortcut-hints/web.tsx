@@ -50,7 +50,8 @@ function Advisor() {
     let timer: number | undefined;
     const modifier = (event: KeyboardEvent) => event.key === "Control" || (event.key === "Meta" && appleDevice());
     const down = (event: KeyboardEvent) => {
-      if (modifier(event) && !event.repeat && timer === undefined) timer = window.setTimeout(() => show(true), 150);
+      if (!modifier(event)) window.clearTimeout(timer);
+      else if (!event.repeat && timer === undefined) timer = window.setTimeout(() => show(true), 400);
     };
     const hide = () => {
       window.clearTimeout(timer);

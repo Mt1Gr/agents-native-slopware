@@ -42,8 +42,16 @@ try {
   await b.type(box, "Draft");
   await hold();
   await release();
+  await wait(500);
+  assert.equal(await b.evaluate(visible), false);
+  await hold();
   await wait(200);
   assert.equal(await b.evaluate(visible), false);
+  await key("v", "KeyV", 2);
+  await key("v", "KeyV", 2, "keyUp");
+  await wait(500);
+  assert.equal(await b.evaluate(visible), false);
+  await release();
   await hold();
   await b.wait(`${hint("pi.coding.new-session")} === 'Alt+Enter'`);
   assert.equal(await b.evaluate(hint("pi.coding.hide-sidebar")), "Ctrl+G B");
@@ -64,7 +72,7 @@ try {
   const picker = `document.querySelector('[role="dialog"]')?.innerText.includes('Change project')`;
   await b.wait(picker);
   await hold();
-  await wait(200);
+  await wait(500);
   assert.equal(await b.evaluate(visible), false);
   await release();
   await key("Escape", "Escape", 0);

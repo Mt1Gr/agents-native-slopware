@@ -21,9 +21,6 @@ export type Row = {
   prompt: string;
   provider: string;
   model: string;
-  at: number;
-  delayed?: boolean;
-  started?: number;
   minutes: number;
   maxTurns: number;
   usedMs: number;
@@ -47,30 +44,16 @@ const clean = (text: string) =>
     .replace(/\t/g, "  ")
     .replace(/[^\P{Cc}\n]/gu, "");
 const line = (text: string) => clean(text).replace(/\s+/g, " ").trim();
-const scheduledTime = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
-function actions(row: Row, canSchedule: boolean) {
+function actions(row: Row) {
   const options: string[] = [];
   const active = ["queued", "running", "waiting", "paused"].includes(row.status);
   if (!row.archived) {
-    if (row.status === "scheduled" || (row.status === "review" && row.delayed && !row.started)) {
-      if (canSchedule) {
-        if (row.status === "review") options.push("Review");
-        options.push("Edit schedule");
-      }
-      options.push("Cancel schedule");
-    } else if (row.status === "held") options.push("Cancel schedule");
-    else if (row.status === "paused") options.push("Retry");
+    if (row.status === "paused") options.push("Retry");
     else if (row.status === "review") options.push("Review");
     else if (!row.question?.command) options.push("Give feedback");
     if (row.question?.command) options.push("Approve command", "Deny command");
     if (!row.mine) options.push("Supervise here");
-    if (active || row.status === "scheduled") options.push("Model");
+    if (active) options.push("Model");
     if (active) options.push("Stop");
   }
   if (row.base && row.cwd) options.push("Diff");
@@ -85,7 +68,6 @@ function actions(row: Row, canSchedule: boolean) {
 export async function browse(
   ctx: ExtensionContext,
   api: {
-    canSchedule: boolean;
     list(): Promise<Row[]>;
     get(id: string): Promise<Row>;
     act(action: string, row: Row): Promise<boolean>;
@@ -113,7 +95,7 @@ export async function browse(
     if (!detail) history = false;
     if (!history && (!detail || latest.question?.id !== detail.question?.id || latest.result !== detail.result)) {
       offset = 0;
-      follow = !latest.question && !latest.result && latest.status !== "scheduled";
+      follow = !latest.question && !latest.result;
     }
     detail = latest;
   }
@@ -176,7 +158,7 @@ export async function browse(
         return theme.fg(
           j.status === "failed"
             ? "error"
-            : j.question || ["waiting", "review", "paused", "held"].includes(j.status)
+            : j.question || ["waiting", "review", "paused"].includes(j.status)
               ? "warning"
               : j.status === "finished"
                 ? "success"
@@ -266,9 +248,7 @@ export async function browse(
                 section("Delivery uncertain", "Check the supervisor chat before replying.", true);
               if (j.question)
                 section("Waiting for you", [j.question.text, j.question.command].filter(Boolean).join("\n"), true);
-              if (j.result)
-                section(j.status === "held" ? "On hold" : j.status === "paused" ? "Paused" : "Result", j.result);
-              if (j.status === "scheduled") section("Scheduled · local time", scheduledTime.format(j.at));
+              if (j.result) section(j.status === "paused" ? "Paused" : "Result", j.result);
               section("Task", j.prompt);
               section("Model", `${j.provider}/${j.model}${j.pendingModel ? " · pending next request" : ""}`);
               if (j.base && j.cwd) section("Worktree", j.cleaned ? "Removed" : j.cwd);
@@ -339,7 +319,7 @@ export async function browse(
     }
     if (detail) {
       const title = [line(choice.name), clean(choice.question?.command ?? "")].filter(Boolean).join("\n");
-      const action = await choose(ctx, title, actions(choice, api.canSchedule));
+      const action = await choose(ctx, title, actions(choice));
       if (action && (await api.act(action, choice))) return;
     }
     inspect(await api.get(choice.id));

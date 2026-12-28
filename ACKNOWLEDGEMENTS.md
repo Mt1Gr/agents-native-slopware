@@ -25,7 +25,7 @@ The [Pi bundle](pi/README.md#extensions) includes code from these projects.
 | Notify | [Armin Ronacher’s agent-stuff](https://github.com/mitsuhiko/agent-stuff) (`mitsupi`) was the starting point for Notify. |
 | Side chat | [T3 Code](https://github.com/pingdotgg/t3code) inspired the short side conversations and reference-only handoff. [Amp](https://ampcode.com/) inspired the terminal popup. |
 | Tool Preview | [Amp](https://ampcode.com/) inspired the expandable summaries of completed tool calls. [pi-codemode-compact](https://github.com/iamxeph/pi-codemode-compact) highlighted how much space Code Mode output can take up. |
-| Thread Picker and Schedule | Amp’s `@@` thread mentions and its terminal workflow for scheduling prompts. |
+| Thread Picker | Amp’s `@@` thread mentions. |
 | Skill Picker | The `$` skill picker in the [Codex CLI](https://github.com/openai/codex). |
 | Subagents | [Claude Code](https://github.com/anthropics/claude-code) inspired the task panel and keyboard navigation. The original prototype credited Mario for the execution model and Nico for task supervision. |
 | Pi Web | [OpenCode](https://github.com/anomalyco/opencode) informed how we connect to search providers and remember provider cooldowns within a session. See the [third-party notices](pi/docs/web/THIRD_PARTY_NOTICES.md) for the source files and license. |

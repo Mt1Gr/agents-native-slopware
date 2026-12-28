@@ -12,7 +12,7 @@ const oauth = { type: "oauth", access: "synthetic", refresh: "old", expires: Dat
 const apiKey = { type: "api_key", key: "stored-key" };
 
 async function fixture(t, status = 400) {
-  const profile = await mkdtemp(join(tmpdir(), "schedule-auth-"));
+  const profile = await mkdtemp(join(tmpdir(), "background-auth-"));
   const file = join(profile, "auth.json");
   const env = process.env.OPENAI_API_KEY;
   process.env.OPENAI_API_KEY = "environment-key";

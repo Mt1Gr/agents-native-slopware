@@ -6,7 +6,6 @@
     "pi",
     "pi/vendor/pi-intercom",
     "pi/extensions/web",
-    "pi/extensions/schedule",
     "pi/extensions/background",
     "pi/extensions/duckdb",
     "pi/extensions/desktop",

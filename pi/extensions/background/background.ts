@@ -4,15 +4,12 @@ import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { choose } from "../../automation/choose.ts";
 import { git, type Peer } from "../../automation/connection.ts";
-import { options, type Timing } from "../../automation/integration.ts";
+import { options } from "../../automation/integration.ts";
 import type { Row } from "./background-panel.ts";
 
 type Agent = Row & {
   revision: number;
   event: string;
-  delayed: boolean;
-  zone: string;
-  exact: boolean;
   commands: string[];
   profile: string;
   started?: number;
@@ -64,39 +61,24 @@ type Draft = {
   model?: string;
   edits?: boolean;
   commands?: string[];
-  at?: number;
-  zone?: string;
-  exact?: boolean;
 };
-export async function launch(
-  ctx: ExtensionContext,
-  peer: Peer,
-  callId: string,
-  args: Draft,
-  signal?: AbortSignal,
-  schedule?: Timing,
-  prior?: Agent,
-) {
-  if (args.at && !schedule) throw Error("Load Schedule to edit a delayed start.");
-  const models: Model[] = await peer.agent("models", { agent: prior?.id });
+async function launch(ctx: ExtensionContext, peer: Peer, callId: string, args: Draft, signal?: AbortSignal) {
+  const models: Model[] = await peer.agent("models");
   const preferred = args.model ?? `${ctx.model?.provider}/${ctx.model?.id}`;
   let selected = models.find((m) => route(m) === preferred && !m.reason) ?? (await pick(ctx, models, preferred));
   if (!selected) return receipt("Cancelled");
-  const tree = prior?.tree ?? peer.tree;
+  const tree = peer.tree;
   const plan = {
     name: args.name || args.prompt.split("\n")[0].slice(0, 60),
     prompt: args.prompt,
     tree,
-    profile: prior?.profile ?? getAgentDir(),
+    profile: getAgentDir(),
     provider: selected.provider,
     model: selected.model,
-    base: prior?.base ?? (args.edits ? git(tree, "rev-parse", "--verify", "HEAD") : null),
-    commands: prior?.commands ?? [],
-    minutes: prior?.minutes ?? 60,
-    maxTurns: prior?.maxTurns ?? 50,
-    zone: args.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-    at: args.at ?? 0,
-    exact: args.exact ?? false,
+    base: args.edits ? git(tree, "rev-parse", "--verify", "HEAD") : null,
+    commands: [] as string[],
+    minutes: 60,
+    maxTurns: 50,
   };
   for (const command of args.commands ?? []) {
     if (!plan.base) throw Error("Commands require an isolated worktree");
@@ -112,25 +94,20 @@ export async function launch(
       plan.commands.push(command);
   }
   for (;;) {
-    const timing =
-      plan.at && schedule
-        ? `${schedule.display(plan.at, plan.zone)} · ${plan.exact ? "Exact minute" : "Flexible"}`
-        : "Start now";
-    const confirm = prior ? "Save schedule" : plan.at ? "Schedule background agent" : "Start background agent";
+    const timing = "Start now";
+    const confirm = "Start background agent";
     const choice = await choose(
       ctx,
       `${timing}\n${summary(plan)}`,
-      ["Cancel", confirm, "Edit goal", "Model", "Limits", ...(plan.at ? ["Change time", "Toggle exact minute"] : [])],
+      ["Cancel", confirm, "Edit goal", "Model", "Limits"],
       signal,
     );
     if (!choice || choice === "Cancel") return receipt("Cancelled");
     if (choice === confirm) {
       signal?.throwIfAborted();
-      if (!prior && !peer.sameTree(tree)) throw Error("Workspace changed. Reload Pi.");
+      if (!peer.sameTree(tree)) throw Error("Workspace changed. Reload Pi.");
       const key = createHash("sha256").update(`${peer.owner.session}:${callId}`).digest("hex");
-      const row = prior
-        ? await peer.agent("edit", { ...ref(prior), plan })
-        : await peer.agent(plan.at ? "schedule" : "start", { key, plan });
+      const row = await peer.agent("start", { key, plan });
       return receipt({ id: row.id, name: row.name, status: row.status, timing, model: route(row) });
     }
     if (choice === "Model") {
@@ -138,18 +115,14 @@ export async function launch(
       if (selected) Object.assign(plan, selected);
     } else if (choice === "Edit goal") {
       plan.prompt = (await ctx.ui.editor("Background goal and handoff", plan.prompt))?.trim() || plan.prompt;
-    } else if (choice === "Change time") {
-      const input = await ctx.ui.input(`Start time · ${plan.zone}`, "tomorrow 09:00");
-      if (input && schedule) plan.at = schedule.when(input, plan.zone);
-    } else if (choice === "Toggle exact minute") plan.exact = !plan.exact;
-    else if (choice === "Limits") {
+    } else if (choice === "Limits") {
       const input = await ctx.ui.input("Tool rounds and active minutes", `${plan.maxTurns} ${plan.minutes}`);
       if (input && /^\d+ +\d+$/.test(input)) [plan.maxTurns, plan.minutes] = input.split(/ +/).map(Number);
     }
   }
 }
 
-async function act(ctx: ExtensionContext, peer: Peer, action: string, j: Agent, preferred?: string, schedule?: Timing) {
+async function act(ctx: ExtensionContext, peer: Peer, action: string, j: Agent, preferred?: string) {
   const send = (op: string, value?: unknown) => peer.agent(op, { ...ref(j), value, question: j.question?.id });
   if (action === "Give feedback") {
     const input = await ctx.ui.editor(`Feedback for ${clean(j.name)} · discuss with Pi before sending`, "");
@@ -173,8 +146,6 @@ async function act(ctx: ExtensionContext, peer: Peer, action: string, j: Agent, 
     ) {
       await peer.agent("model", { ...ref(j), ...selected });
     }
-  } else if (action === "Edit schedule") {
-    await launch(ctx, peer, "", { ...j, model: route(j), commands: [] }, undefined, schedule, j);
   } else if (action === "Diff") {
     await choose(ctx, clean((await send("diff")) || "No changes"), ["Back"]);
   } else if (action === "Mark read") await send("read");
@@ -198,21 +169,20 @@ async function act(ctx: ExtensionContext, peer: Peer, action: string, j: Agent, 
     else if (action === "Clean up") await send("cleanup");
     else if (action === "Retry") await send("retry");
     else if (action === "Review" && !j.started) await send("review");
-    else if (["Review", "Stop", "Cancel schedule"].includes(action)) await send("stop");
+    else if (["Review", "Stop"].includes(action)) await send("stop");
   }
   return false;
 }
 
-export async function panel(ctx: ExtensionContext, peer: Peer, id?: string, schedule?: Timing) {
-  await peer.requireEnabled("background");
+export async function panel(ctx: ExtensionContext, peer: Peer, id?: string) {
+  await peer.requireEnabled();
   const { browse } = await import("./background-panel.ts");
   await browse(
     ctx,
     {
       list: () => list(peer),
       get: (agent) => peer.agent("get", { agent }),
-      canSchedule: !!schedule && peer.enabled.schedule,
-      act: (action, row) => act(ctx, peer, action, row as Agent, undefined, schedule),
+      act: (action, row) => act(ctx, peer, action, row as Agent),
     },
     id,
   );
@@ -253,7 +223,7 @@ export async function events(
   pi: ExtensionAPI,
   ctx: ExtensionContext,
   peer: Peer,
-  ready: (answering?: boolean) => boolean,
+  ready: () => boolean,
   signal?: AbortSignal,
 ) {
   const { count, events, notices } = await peer.agent("events");
@@ -275,7 +245,7 @@ export async function events(
     let answered = false;
     try {
       const value = await routineAnswer(ctx, j, signal);
-      if (value && !signal?.aborted && ready(true)) {
+      if (value && !signal?.aborted && ready()) {
         await peer.agent("answer", { ...ref(j), question: j.question?.id, automatic: true, event: j.event, value });
         answered = true;
         await notify(`Automatic answer\n${value}`);

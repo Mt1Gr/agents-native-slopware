@@ -127,7 +127,7 @@ export function createSideAgent(
       settingsManager,
       tools: pi.getAllTools().map((tool) => tool.name),
       // These tools require a persistent parent or the interactive automation host.
-      excludeTools: ["task", "task_status", "background_agent", "background_status", "schedule"],
+      excludeTools: ["task", "task_status", "background_agent", "background_status"],
       sessionManager: SessionManager.inMemory(cwd),
     });
     try {

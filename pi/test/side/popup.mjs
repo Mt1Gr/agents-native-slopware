@@ -51,7 +51,7 @@ test("a deferred skill conflict preserves the newer draft", async (t) => {
 });
 
 test("Side respects hook-only policies and runs nested tools in its own session", async (t) => {
-  const pi = await setup(t, ["side", "identity.ts", "policy.ts", "subagents", "background", "schedule"], {
+  const pi = await setup(t, ["side", "identity.ts", "policy.ts", "subagents", "background"], {
     defaultTools: ["+codemode", "+tool_search"],
   });
   writeFileSync(resolve(pi.dir, "sample.txt"), "original");
@@ -60,7 +60,7 @@ test("Side respects hook-only policies and runs nested tools in its own session"
   pi.keys("/side Inspect sample", "Enter");
   const side = await pi.input("Inspect sample");
   for (const name of ["codemode", "tool_search"]) assert.ok(side.names.includes(name), side.names.join(", "));
-  for (const name of ["task", "task_status", "background_agent", "background_status", "schedule"]) {
+  for (const name of ["task", "task_status", "background_agent", "background_status"]) {
     assert.ok(pi.start.names.includes(name), name);
     assert.ok(!side.names.includes(name), name);
   }

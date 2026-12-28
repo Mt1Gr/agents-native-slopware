@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { choose } from "../../automation/choose.ts";
 import { automation } from "../../automation/integration.ts";
-import { events, launch, list, panel, registerBackground } from "./background.ts";
+import { events, list, panel, registerBackground } from "./background.ts";
 
 export default function background(pi: ExtensionAPI) {
   const shared = automation(pi);
@@ -21,12 +21,7 @@ export default function background(pi: ExtensionAPI) {
     checking = new AbortController();
     const { signal } = checking;
     try {
-      const ready = (answering = false) =>
-        !signal.aborted &&
-        peer === shared.live &&
-        !shared.reviewing &&
-        !(peer.enabled.schedule && shared.schedule?.busy(answering)) &&
-        shared.idle(context);
+      const ready = () => !signal.aborted && peer === shared.live && !shared.reviewing && shared.idle(context);
       if (await events(pi, context, peer, ready, signal)) refresh(1500);
     } catch (error) {
       if (!signal.aborted && peer === shared.live) context.ui.notify(String(error), "warning");
@@ -36,14 +31,11 @@ export default function background(pi: ExtensionAPI) {
   }
 
   shared.background = {
-    panel: (ctx, peer, id) => panel(ctx, peer, id, shared.schedule),
-    launch: (ctx, peer, id, args, signal) => launch(ctx, peer, id, args, signal, shared.schedule),
     changed: refresh,
     disconnected() {
       context.ui.setStatus("background", "Background offline");
     },
   };
-  shared.schedule?.register();
   pi.on("session_start", (_, ctx) => {
     context = ctx;
   });
@@ -68,8 +60,7 @@ export default function background(pi: ExtensionAPI) {
       shared.reviewing = true;
       try {
         if (args.trim() === "setup") {
-          if (await shared.setup(ctx, "background"))
-            ctx.ui.notify("Background connected. Ready to start agents.", "info");
+          if (await shared.setup(ctx)) ctx.ui.notify("Background connected. Ready to start agents.", "info");
           return;
         }
         if (args.trim() === "uninstall") {
@@ -83,18 +74,15 @@ export default function background(pi: ExtensionAPI) {
             );
             return;
           }
-          const pending = rows.filter((j) => j.status === "scheduled");
-          const remove = peer.enabled.schedule ? "Remove Background" : "Remove service";
-          const title =
-            `${remove}?${peer.enabled.schedule ? " Schedule stays enabled." : ""}\nKeep agent data. ${pending.length} scheduled starts will need review.\n` +
-            pending.map((j) => j.name).join("\n");
+          const remove = "Remove service";
+          const title = "Remove service? Agent data will be retained.";
           if ((await choose(ctx, title, ["Back", remove])) === remove) {
-            const last = await shared.uninstall(ctx, "background");
+            const last = await shared.uninstall(ctx);
             ctx.ui.notify(`${last ? "Background service" : "Background"} removed. Agent data retained.`, "info");
           }
           return;
         }
-        await panel(ctx, peer, args.trim() || undefined, shared.schedule);
+        await panel(ctx, peer, args.trim() || undefined);
       } finally {
         shared.reviewing = false;
         refresh();

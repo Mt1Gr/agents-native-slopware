@@ -1,40 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
-import { type ExtensionContext, getAgentDir, parseSessionEntries } from "@earendil-works/pi-coding-agent";
+import { type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { client, socketPath, unit } from "./protocol.mjs";
-
-export type Job = {
-  key: string;
-  revision: number;
-  order: number;
-  session: string;
-  cwd: string;
-  file: string;
-  tree: string;
-  prompt: string;
-  at: number;
-  zone: string;
-  exact: boolean;
-  shipping: boolean;
-  commit: string | null;
-  dependsOnCodeChanges: boolean;
-  auto: boolean;
-  anchor: string | null;
-  status:
-    | "scheduled"
-    | "due"
-    | "waiting"
-    | "running"
-    | "finished"
-    | "review"
-    | "cancelled"
-    | "dismissed"
-    | "dispatched";
-  started?: number | null;
-  agent?: string;
-  everyMinutes?: number;
-};
 
 export function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe", timeout: 3000 }).trim();
@@ -48,7 +16,7 @@ function worktree(cwd: string) {
   } // Outside Git, coordinate by folder.
 }
 
-export function identity(ctx: ExtensionContext) {
+function identity(ctx: ExtensionContext) {
   const file = ctx.sessionManager.getSessionFile();
   const cwd = realpathSync(ctx.cwd);
   const session = ctx.sessionManager.getSessionId();
@@ -59,22 +27,6 @@ export function identity(ctx: ExtensionContext) {
   return { session, cwd, file: resolve(realpathSync(parent), relative(parent, file)) };
 }
 
-export function transcriptMatches(ctx: ExtensionContext, job: Job) {
-  try {
-    const saved = parseSessionEntries(readFileSync(job.file, "utf8"));
-    const entries = ctx.sessionManager.getEntries();
-    return (
-      saved[0]?.type === "session" &&
-      saved[0].id === job.session &&
-      saved.length === entries.length + 1 &&
-      entries.every((entry, i) => entry.id === saved[i + 1]?.id)
-    );
-  } catch {
-    return false;
-  }
-}
-
-export type Capability = "background" | "schedule";
 export type Peer = ReturnType<typeof connection>;
 
 export function connection(ctx: ExtensionContext, changed: () => void, disconnected: () => void) {
@@ -86,7 +38,7 @@ export function connection(ctx: ExtensionContext, changed: () => void, disconnec
   let token = "",
     backoff = 250,
     stopped = false;
-  let enabled: Record<Capability, boolean> = { background: false, schedule: false };
+  let enabled: { background: boolean } = { background: false };
   function start() {
     if (stopped || socket) return;
     clearTimeout(retry);
@@ -94,7 +46,7 @@ export function connection(ctx: ExtensionContext, changed: () => void, disconnec
     tree = worktree(owner.cwd);
     const peer = client(
       socketPath,
-      (flags: Record<Capability, boolean>) => {
+      (flags: { background: boolean }) => {
         // Another Pi session may have enabled or removed a capability.
         if (!token || stopped || peer !== socket) return;
         enabled = flags;
@@ -105,7 +57,7 @@ export function connection(ctx: ExtensionContext, changed: () => void, disconnec
         socket = undefined;
         if (token && !stopped) disconnected();
         token = "";
-        enabled = { background: false, schedule: false };
+        enabled = { background: false };
         reconnect();
       },
     );
@@ -140,14 +92,9 @@ export function connection(ctx: ExtensionContext, changed: () => void, disconnec
     enabled = flags;
     changed();
   }
-  async function requireEnabled(capability: Capability) {
+  async function requireEnabled() {
     if (!token) await handshake;
-    if (!token || !enabled[capability])
-      throw Error(
-        capability === "schedule"
-          ? "Schedule is offline. Run /schedules setup first."
-          : "Background is offline. Run /background setup first.",
-      );
+    if (!token || !enabled.background) throw Error("Background is offline. Run /background setup first.");
   }
   return {
     owner,
@@ -162,26 +109,12 @@ export function connection(ctx: ExtensionContext, changed: () => void, disconnec
       return enabled;
     },
     async agent(action: string, data = {}) {
-      await requireEnabled("background");
+      await requireEnabled();
       return request("background", { ...data, action, api: 2 });
     },
     sameTree: (expected = tree) => expected === tree && worktree(owner.cwd) === tree,
-    get handshake() {
-      return handshake;
-    },
     get token() {
       return token;
-    },
-    owns: (j: Pick<Job, "session" | "file" | "cwd">) =>
-      j.session === owner.session && j.file === owner.file && j.cwd === owner.cwd,
-    async list(focus = false) {
-      await requireEnabled("schedule");
-      const jobs: Job[] = [];
-      for (;;) {
-        const page = await request("list", { offset: jobs.length, focus });
-        jobs.push(...page.jobs);
-        if (!page.more) return { jobs: jobs.sort((a, b) => a.at - b.at || a.order - b.order), unique: page.unique };
-      }
     },
     close() {
       stopped = true;

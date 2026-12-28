@@ -56,9 +56,9 @@ test("web tests, web production code and mixed Node-only changes have distinct c
   const web = select([...docs, "pi/test/web/http.test.ts"]);
   assert.equal(web.web, true);
   assert.deepEqual(web.files, []);
-  const mixed = select(["pi/test/web/http.test.ts", ".amp/plugins/pi-release.ts", "pi/test/schedule/setup.mjs"]);
+  const mixed = select(["pi/test/web/http.test.ts", ".amp/plugins/pi-release.ts", "pi/test/background/setup.mjs"]);
   assert.equal(mixed.web, true);
-  assert.deepEqual(new Set(mixed.files), new Set(["releases/webhook", "schedule/setup"]));
+  assert.deepEqual(new Set(mixed.files), new Set(["releases/webhook", "background/setup"]));
   assert.deepEqual(runtimeFiles(mixed.files, "bun"), []);
   const production = select(["pi/extensions/web/http.ts"]);
   assert.equal(production.web, true);

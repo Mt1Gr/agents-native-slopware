@@ -7,7 +7,7 @@ import { readCapabilities } from "../../automation/capabilities.mjs";
 
 const choose = (value) => ({ ui: { select: () => value, custom: () => value } });
 
-test("setup upgrades a packaged Pi unit and manages capabilities independently", async (t) => {
+test("setup upgrades a packaged Pi unit for Background", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "pi-setup-"));
   const node = process.execPath;
   const env = process.env;
@@ -41,9 +41,9 @@ if [ "$2" = disable ] && [ -f "$XDG_CONFIG_HOME/fail" ]; then exit 1; fi
   process.execPath = "/usr/lib/pi-coding-agent/pi";
   await mkdir(dirname(unit), { recursive: true });
   await writeFile(unit, `# Managed by Pi Schedule\nExecStart="${process.execPath}" "service.mjs"\n`);
-  assert.equal(await setup(choose("Back"), "schedule", true), false);
+  assert.equal(await setup(choose("Back")), false);
   assert.equal(readCapabilities(state), undefined);
-  assert.equal(await setup(choose("Enable Schedule"), "schedule", false), true);
+  assert.equal(await setup(choose("Enable Background")), true);
   process.execPath = node;
   const contents = await readFile(unit, "utf8");
   assert.ok(contents.includes(`ExecStart="${node}" "`), contents);
@@ -51,7 +51,7 @@ if [ "$2" = disable ] && [ -f "$XDG_CONFIG_HOME/fail" ]; then exit 1; fi
   const backup = (await readdir(dir)).find((name) => name.startsWith("pi-schedule-backup-"));
   assert.equal((await stat(join(dir, backup))).mode & 0o077, 0);
   assert.equal(await readFile(join(dir, backup, "pi-schedule/status"), "utf8"), "closed\n");
-  assert.deepEqual(readCapabilities(state), { schedule: true, background: false });
+  assert.deepEqual(readCapabilities(state), { schedule: false, background: true });
 
   const service = await serve(state, socketPath);
   const socket = client(
@@ -62,24 +62,21 @@ if [ "$2" = disable ] && [ -f "$XDG_CONFIG_HOME/fail" ]; then exit 1; fi
   try {
     const token = await socket.request("hello", { session: "setup", cwd: dir, tree: dir, file: "/dev/null" });
     const peer = { token, request: (op, data) => socket.request(op, { token, ...data }) };
-    assert.equal(await setup(choose("Enable Background"), "background", false), true);
-    assert.deepEqual(await peer.request("capabilities"), { schedule: true, background: true });
-    assert.equal(await uninstall(peer, "schedule"), false);
+    assert.equal(await setup(choose("Enable Background")), true);
+    assert.deepEqual(await peer.request("capabilities"), { schedule: false, background: true });
     assert.deepEqual(readCapabilities(state), { schedule: false, background: true });
     const calls = await readFile(join(dir, "calls"), "utf8");
     assert.match(calls, /--user stop pi-schedule\.service[\s\S]*--user start pi-schedule\.service/);
     assert.equal(calls.match(/stop|restart|disable/g).length, 1);
     await writeFile(join(dir, "fail"), "");
-    await assert.rejects(uninstall(peer, "background"), /disable/);
+    await assert.rejects(uninstall(peer), /disable/);
     assert.deepEqual(await peer.request("capabilities"), { schedule: false, background: true });
     await rm(join(dir, "fail"));
-    assert.equal(await uninstall(peer, "background"), true);
+    assert.equal(await uninstall(peer), true);
     assert.deepEqual(readCapabilities(state), { schedule: false, background: false });
     await assert.rejects(stat(unit), { code: "ENOENT" });
   } finally {
     socket.close();
     await service.close();
   }
-  assert.equal(await setup(choose("Enable both"), "schedule", true), true);
-  assert.deepEqual(readCapabilities(state), { schedule: true, background: true });
 });

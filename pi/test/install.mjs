@@ -139,7 +139,6 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
     "duckdb",
     "intercom",
     "notify",
-    "schedule",
     "side",
     "skill-picker",
     "subagents",
@@ -205,7 +204,6 @@ test("Pi installs the Git package and loads its extensions, prompts, and skills"
 
   for (const [name, command, tools] of [
     ["duckdb", undefined, ["duckdb"]],
-    ["schedule", "schedules", ["schedule"]],
     ["side", "side", []],
     ["subagents", "tasks", ["task", "task_status"]],
     ["ui-prompt", undefined, []],

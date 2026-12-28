@@ -17,9 +17,9 @@ import { sandbox, until } from "../subagents/support/pi.mjs";
 const question = reply(fauxToolCall("ask_supervisor", { question: "Include generated files?" }), {
   stopReason: "toolUse",
 });
-async function fixture(t, responses, schedule = true) {
+async function fixture(t, responses) {
   const dir = await mkdtemp(join(tmpdir(), "pi-bg-"));
-  writeCapabilities(dir, { schedule, background: true });
+  writeCapabilities(dir, { schedule: true, background: true });
   const path = join(dir, "pi-schedule", "scheduler.sock");
   await mkdir(join(dir, "pi-schedule"));
   const models = createModels();
@@ -67,15 +67,12 @@ async function fixture(t, responses, schedule = true) {
     profile: dir,
     commands: [],
     base: null,
-    zone: "UTC",
-    at: 0,
-    exact: false,
   };
-  async function interactive(names = ["schedule", "background"]) {
+  async function interactive() {
     const pi = await sandbox(t, {
       subagents: false,
       env: { XDG_RUNTIME_DIR: dir },
-      extensions: names.map((name) => resolve(import.meta.dirname, `../../extensions/${name}/index.ts`)),
+      extensions: [resolve(import.meta.dirname, "../../extensions/background/index.ts")],
     });
     const tm = (...keys) => pi.tm("parent", ...keys);
     tm("resize-window", "-x", "110", "-y", "36");
@@ -94,10 +91,6 @@ async function fixture(t, responses, schedule = true) {
     now,
     advance(at) {
       now = at;
-    },
-    wake(at) {
-      now = at;
-      service.resume();
     },
     async restart(beforeOpen) {
       await service.close();
@@ -180,10 +173,10 @@ test("closed supervision events cannot authorize an answer at the service", asyn
 });
 
 test("background details reflow while open and keep the full task reachable", async (t) => {
-  const f = await fixture(t, []);
+  const f = await fixture(t, [reply("Done")]);
   const a = await f.peer("observer");
   const prompt = "First check\n" + "Review branch\n".repeat(22) + "Last check";
-  await a("schedule", null, { key: "review", plan: { ...f.plan, prompt, at: Math.ceil(f.now / 60000 + 5) * 60000 } });
+  await a("start", null, { key: "review", plan: { ...f.plan, prompt } });
   const pi = await f.interactive();
   const resize = (w, h) => pi.tm("parent", "resize-window", "-x", w, "-y", h);
   const pane = () => pi.tm("parent", "capture-pane", "-p");
@@ -193,7 +186,7 @@ test("background details reflow while open and keep the full task reachable", as
   pi.send("/background", "Enter");
   await pi.see("Project + mine");
   pi.send("Tab");
-  await pi.see("First check");
+  await pi.see("Done");
   pi.send("Enter");
   await pi.see("Supervisor:");
   assert.ok(!pane().includes("First check") || !pane().includes("Last check"));
@@ -209,10 +202,10 @@ test("background details reflow while open and keep the full task reachable", as
 });
 
 test("Background alone runs immediate work and refuses a delayed start", async (t) => {
-  const f = await fixture(t, [reply("Parser checked")], false);
+  const f = await fixture(t, [reply("Parser checked")]);
   const a = await f.peer("observer");
-  await assert.rejects(a("schedule", null, { key: "later", plan: f.plan }), /schedules setup/);
-  const pi = await f.interactive(["background"]);
+  await assert.rejects(a("start", null, { key: "later", plan: { ...f.plan, at: f.now + 60000 } }), /immediate/);
+  const pi = await f.interactive();
   pi.start.call("background_agent", { action: "start", prompt: "Check parser", model: "faux/one" });
   await pi.see("Start background agent");
   pi.send("Down", "Enter");
@@ -224,94 +217,7 @@ test("Background alone runs immediate work and refuses a delayed start", async (
   assert.equal((await a("get", job)).result, "Parser checked");
 });
 
-test("cancelling at the deadline before the timer fires never admits the job", async (t) => {
-  const f = await fixture(t, [reply("Unexpected launch")]);
-  const a = await f.peer("a");
-  const at = Math.ceil(f.now / 60000) * 60000 + 60000;
-  const j = await a("schedule", null, { key: "cancel", plan: { ...f.plan, at } });
-  await a.request("list");
-  f.advance(at);
-  await a("stop", j);
-  f.wake(at);
-  assert.equal((await a.request("list")).jobs[0].status, "cancelled");
-  assert.equal(f.faux.state.callCount, 0);
-});
-
-test("a held start can be cancelled while Schedule is disabled", async (t) => {
-  const f = await fixture(t, []);
-  const a = await f.peer("a");
-  const at = Math.ceil(f.now / 60000) * 60000 + 60000;
-  const j = await a("schedule", null, { key: "held", plan: { ...f.plan, at } });
-  await a.request("uninstall", { capability: "schedule" });
-  const held = await a("get", j);
-  assert.equal(held.status, "held");
-  assert.match(held.result, /Schedule/);
-  await a("stop", held);
-  await f.restart();
-  const b = await f.peer("a");
-  await b.request("enable", { capability: "schedule" });
-  f.wake(at);
-  assert.equal((await b.request("list")).jobs[0].status, "cancelled");
-  assert.equal((await b("get", j)).status, "stopped");
-  assert.equal(f.faux.state.callCount, 0);
-});
-
-test("time edits and takeover preserve approval, cancellation cannot stop an admitted run", async (t) => {
-  const f = await fixture(t, [question]);
-  const a = await f.peer("a"),
-    b = await f.peer("b");
-  const at = Math.ceil(f.now / 60000) * 60000 + 60000;
-  const plan = { ...f.plan, at };
-  const cancelled = await a("schedule", null, { key: "cancelled", plan });
-  await a("stop", cancelled);
-  const initial = await a("schedule", null, { key: "once", plan });
-  const taken = await b("take", initial);
-  const edited = await b("edit", taken, { plan: { ...plan, at: at + 60000 } });
-  assert.equal(edited.approval, initial.approval);
-  const approved = await b("model", edited, { provider: "faux", model: "two" });
-  assert.notEqual(approved.approval, initial.approval);
-  f.wake(at);
-  assert.equal((await b("get", initial)).status, "scheduled");
-  f.wake(at + 60000);
-  await until("agent waiting", async () => (await b("get", initial)).question);
-  await assert.rejects(b("stop", approved), /changed/);
-  assert.deepEqual(
-    (await b.request("list")).jobs.map((j) => j.status),
-    ["cancelled", "dispatched"],
-  );
-  assert.equal(f.faux.state.callCount, 1);
-  assert.deepEqual(await b.request("uninstall", { capability: "schedule" }), { last: false });
-  await assert.rejects(b.request("uninstall", { capability: "background" }), /Stop active/);
-  assert.equal((await b("get", initial)).status, "waiting");
-});
-
-test("removing Background preserves reminders and holds triggers across reinstall", async (t) => {
-  const f = await fixture(t, [reply("Reviewed")]);
-  const a = await f.peer("a");
-  const at = Math.ceil(f.now / 60000) * 60000 + 60000;
-  await a.request("create", {
-    key: "reminder",
-    at,
-    zone: "UTC",
-    prompt: "Continue",
-    exact: false,
-    auto: false,
-    shipping: false,
-    dependsOnCodeChanges: false,
-  });
-  const j = await a("schedule", null, { key: "later", plan: { ...f.plan, at } });
-  await a.request("uninstall", { capability: "background" });
-  f.wake(at);
-  await until("reminder still due", async () => (await a.request("list", { focus: true })).jobs[0]?.status === "due");
-  await a.request("enable", { capability: "background" });
-  const held = await a("get", j);
-  assert.equal(held.status, "review");
-  assert.equal(f.faux.state.callCount, 0);
-  await a("review", held);
-  await until("reviewed", async () => (await a("get", j)).result === "Reviewed");
-});
-
-test("legacy timers migrate once and remain held after restart", async (t) => {
+test("legacy timers stay stopped after restart", async (t) => {
   const f = await fixture(t, []);
   await f.restart((dir) => {
     const db = new DatabaseSync(join(dir, "background.sqlite"));
@@ -335,15 +241,11 @@ test("legacy timers migrate once and remain held after restart", async (t) => {
   });
   await f.restart();
   const a = await f.peer("a");
-  assert.deepEqual(
-    (await a.request("list")).jobs.map((j) => j.status),
-    ["review"],
-  );
-  assert.match((await a("get", { id: "legacy" })).result, /Imported/);
+  assert.equal((await a("get", { id: "legacy" })).status, "stopped");
   assert.equal(f.faux.state.callCount, 0);
 });
 
-test("schedule in Pi A, close it, recover a question and supervise from Pi B in another project", async (t) => {
+test("start in Pi A, close it, recover a question and supervise from Pi B in another project", async (t) => {
   const f = await fixture(t, [
     question,
     (ctx) => {
@@ -352,20 +254,17 @@ test("schedule in Pi A, close it, recover a question and supervise from Pi B in 
     },
   ]);
   const a = await f.interactive();
-  a.start.call("schedule", {
+  a.start.call("background_agent", {
     prompt: "Inspect the parser. Exclude generated files.",
-    when: "in 2 minutes",
-    background: { name: "Parser audit", model: "faux/one" },
+    action: "start",
+    name: "Parser audit",
+    model: "faux/one",
   });
-  await a.see("Schedule background agent");
+  await a.see("Start background agent");
   a.send("Down", "Enter");
   const result = await a.tool();
   const job = JSON.parse(result.input);
-  assert.equal(job.status, "scheduled");
-  result.say("Scheduled");
-  await a.see("Scheduled");
   a.tm("parent", "kill-server");
-  f.wake(f.now + 240000);
   const monitor = await f.peer("observer");
   await until("question", async () => (await monitor("get", job)).question);
   await f.restart();
@@ -522,46 +421,20 @@ test("a model change during a request only affects the next generation", async (
   assert.equal((await a("get", j)).result, "two");
 });
 
-test("an older queued assignment gets the next slot before an exact start", async (t) => {
-  const first = Promise.withResolvers(),
-    rest = Promise.withResolvers();
-  const f = await fixture(t, [() => first.promise, () => rest.promise, () => rest.promise, reply("Exact")]);
-  const a = await f.peer("a");
-  const plan = { ...f.plan, minutes: 5 };
-  for (const key of ["first", "second"]) await a("start", null, { key, plan });
-  await until("both running", () => f.faux.state.callCount === 2);
-  const at = Math.ceil(f.now / 60000) * 60000 + 60000;
-  const exact = await a("schedule", null, { key: "exact", plan: { ...plan, at, exact: true } });
-  const older = await a("schedule", null, { key: "older", plan: { ...plan, at: at - 60000 } });
-  f.wake(at);
-  assert.equal((await a("get", older)).status, "queued");
-  first.resolve(reply("Ready"));
-  await until("older running", async () => (await a("get", older)).status === "running");
-  assert.equal((await a("get", exact)).status, "scheduled");
-  await until("older generating", () => f.faux.state.callCount === 3);
-  rest.resolve(reply("Done"));
-  await until("exact claimed remaining slot", async () => (await a("get", exact)).result === "Exact");
-});
-
-test("two slots, missed minute, blocked time, stop and continuation after restart", async (t) => {
+test("two slots, blocked time, stop and continuation after restart", async (t) => {
   const gate = Promise.withResolvers();
   const f = await fixture(t, [() => gate.promise, () => gate.promise, question, reply("Continued")]);
   const a = await f.peer("a");
-  const start = (key, options) =>
-    a(options?.at ? "schedule" : "start", null, { key, plan: { ...f.plan, minutes: 5, ...options } });
+  const start = (key) => a("start", null, { key, plan: { ...f.plan, minutes: 5 } });
   const first = await start("first"),
     second = await start("second");
-  const at = Math.ceil(f.now / 60000) * 60000 + 60000;
-  const exact = await start("exact", { exact: true, at });
   const queued = await start("queued");
   assert.equal(queued.status, "queued");
-  f.wake(at + 60000);
-  assert.equal((await a("get", exact)).status, "review");
   await until("both slots claimed", () => f.faux.state.callCount === 2);
   gate.resolve(reply("Ready"));
   await until("question", async () => (await a("get", queued)).question);
   for (const j of [first, second]) await until("finished", async () => (await a("get", j)).status === "finished");
-  f.wake(at + 900000);
+  f.advance(f.now + 900000);
   assert.equal((await a("get", queued)).usedMs, 0);
   await f.restart();
   const b = await f.peer("b");

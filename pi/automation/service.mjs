@@ -15,53 +15,25 @@ export async function serve(dir, path, now = Date.now, runtime) {
     execFileSync("flock", ["-n", "3"], { stdio: ["ignore", "ignore", "ignore", lock] });
   } catch (error) {
     closeSync(lock);
-    throw new Error("Cannot lock schedule storage. Is another scheduler running?", { cause: error });
+    throw new Error("Cannot lock background storage. Is another service running?", { cause: error });
   }
   const peers = new Map();
-  let queue = Promise.resolve(),
-    closing = false,
-    queued = false;
-  let jobs, agents, adapter, same, scheduleRow, removing;
-  let enabled = readCapabilities(dir) ?? { schedule: true, background: false };
-  function wake() {
-    if (closing || queued || !adapter) return;
-    queued = true;
-    queue = queue
-      .then(async () => {
-        queued = false;
-        if (!closing && !removing) await adapter?.drain();
-      })
-      .catch((error) => console.error("Dispatch paused:", error.message));
-  }
+  let queue = Promise.resolve();
+  let agents, removing;
+  const enabled = { background: readCapabilities(dir)?.background ?? false, schedule: false };
   function changed() {
     for (const [socket, peer] of peers) if (peer.owner) send(socket, { changed: true, enabled });
-    wake();
   }
-  async function open(flags) {
-    if (flags.schedule && !jobs) {
-      const schedule = await import("../extensions/schedule/jobs.mjs");
-      same = schedule.same;
-      jobs = await schedule.openJobs(join(dir, "jobs.sqlite"), changed, now);
-      ({ scheduleRow } = await import("./dispatch.mjs"));
-    }
-    if (flags.background && !agents) {
-      const { supervisor } = await import("../extensions/background/supervisor.mjs");
-      agents = supervisor(dir, changed, now, runtime);
-    }
-    if (jobs && agents && !adapter) {
-      const { dispatch } = await import("./dispatch.mjs");
-      const bridge = dispatch(jobs, agents, now, changed);
-      await bridge.recover();
-      adapter = bridge;
-    }
-    agents?.pump();
-    await adapter?.drain();
+  async function open() {
+    if (agents) return;
+    const { supervisor } = await import("../extensions/background/supervisor.mjs");
+    agents = supervisor(dir, changed, now, runtime);
+    agents.pump();
   }
   try {
-    await open(enabled);
+    if (enabled.background) await open();
   } catch (error) {
     await agents?.close();
-    await jobs?.close();
     closeSync(lock);
     throw error;
   }
@@ -78,7 +50,7 @@ export async function serve(dir, path, now = Date.now, runtime) {
       changed();
       return peer.token;
     }
-    if (!peer.owner || peer.token !== msg.token) throw new Error("Reconnect to Schedule");
+    if (!peer.owner || peer.token !== msg.token) throw new Error("Reconnect to Background");
     if (op === "abortUninstall" && removing === peer) {
       removing = undefined;
       changed();
@@ -87,86 +59,29 @@ export async function serve(dir, path, now = Date.now, runtime) {
     if (removing) throw new Error("Pi service is being removed");
     if (op === "capabilities") return enabled;
     if (op === "enable") {
-      const { capability } = msg;
-      if (!["schedule", "background", "both"].includes(capability)) throw Error("Unknown capability");
-      const flags = {
-        schedule: enabled.schedule || capability !== "background",
-        background: enabled.background || capability !== "schedule",
-      };
-      await open(flags);
-      writeCapabilities(dir, flags);
-      enabled = flags;
+      if (msg.capability !== "background") throw Error("Unknown capability");
+      await open();
+      writeCapabilities(dir, { schedule: false, background: true });
+      enabled.background = true;
       changed();
       return enabled;
     }
     if (op === "uninstall") {
-      const { capability } = msg;
-      if (!["schedule", "background"].includes(capability) || !enabled[capability])
-        throw Error("Update Pi and select an enabled capability");
-      if (capability === "schedule" && [...peers.values()].some((p) => p.attempts.size))
-        throw Error("Finish active reminders first");
-      if (capability === "background") agents.revoke();
-      await adapter?.revoke();
-      if (capability === "schedule") await jobs.revoke();
-      const flags = { ...enabled, [capability]: false };
-      if (!flags.background && !flags.schedule) {
-        removing = peer;
-        return { last: true };
-      }
-      writeCapabilities(dir, flags);
-      enabled = flags;
-      adapter = undefined;
-      if (!flags.schedule) {
-        await jobs.close();
-        jobs = undefined;
-      }
-      if (!flags.background) {
-        await agents.close();
-        agents = undefined;
-      }
-      changed();
-      return { last: false };
+      if (msg.capability !== "background" || !enabled.background) throw Error("Background is disabled");
+      agents.revoke();
+      removing = peer;
+      return { last: true };
     }
     if (op === "background") {
       if (msg.api !== 2) throw Error("Update Pi and restart the user service");
       if (!enabled.background) throw Error("Run /background setup first");
-      if (!adapter && msg.action === "schedule") throw Error("Run /schedules setup first");
-      // A cancellation ordered before the timer must not dispatch the job itself.
-      if (["start", "follow", "answer", "schedule", "edit", "review", "model", "retry"].includes(msg.action))
-        await adapter?.drain();
-      return (adapter ?? agents).request(peer, msg, unique(peer.owner));
+      return agents.request(peer, msg, unique(peer.owner));
     }
-    if (!enabled.schedule) throw Error("Run /schedules setup first");
-    if (op === "list") {
-      const snapshot = await jobs.list();
-      const all = msg.focus
-        ? snapshot.filter((j) => !j.agent && same(j, peer.owner) && ["due", "waiting", "review"].includes(j.status))
-        : snapshot;
-      // Creation order is append-only, so a change of deadline cannot shift a page.
-      const offset = msg.offset ?? 0;
-      if (!Number.isSafeInteger(offset) || offset < 0) throw new Error("Invalid page");
-      const page = all
-        .slice(offset, offset + 12)
-        .map(({ fingerprint, task, ...job }) => (job.agent ? scheduleRow(job, agents?.get(job.agent, peer)) : job));
-      return {
-        unique: unique(peer.owner),
-        jobs: page,
-        more: offset + page.length < all.length,
-        background: enabled.background ? 2 : 0,
-      };
-    }
-    if (peer.temporary) throw Error("Session reminders need a saved Pi session");
-    if (!["cancel", "finish"].includes(op) && !unique(peer.owner)) throw new Error("Close duplicate Pi sessions first");
-    const result = await jobs.action(peer.owner, msg, peer.attempts);
-    if (result?.attempt) peer.attempts.add(result.attempt);
-    if (op === "finish") peer.attempts.delete(msg.attempt);
-    changed();
-    return result;
+    throw Error("Unknown operation");
   }
 
-  // Order disconnects, cancellation and grant receipts across every connection.
   const server = createServer((socket) => {
-    const peer = { token: randomUUID(), attempts: new Set() };
+    const peer = { token: randomUUID() };
     peers.set(socket, peer);
     socket.on("error", () => socket.destroy());
     receive(socket, (msg) => {
@@ -183,7 +98,6 @@ export async function serve(dir, path, now = Date.now, runtime) {
       queue = queue.then(async () => {
         peers.delete(socket);
         if (removing === peer) removing = undefined;
-        if (peer.attempts.size) await jobs?.interrupt(peer.attempts);
         changed();
       });
     });
@@ -191,20 +105,8 @@ export async function serve(dir, path, now = Date.now, runtime) {
   rmSync(path, { force: true });
   server.listen(path);
   await once(server, "listening");
-  // Linux monotonic timers pause during suspend. Recheck wall time after wake.
-  function resume() {
-    jobs?.resume();
-    wake();
-  }
-  const timer = setInterval(resume, 5000);
   return {
-    resume() {
-      resume();
-      agents?.pump();
-    },
     async close() {
-      closing = true;
-      clearInterval(timer);
       server.close();
       await Promise.all(
         [...peers.keys()].map((socket) => {
@@ -214,7 +116,6 @@ export async function serve(dir, path, now = Date.now, runtime) {
       );
       await queue;
       await agents?.close();
-      await jobs?.close();
       closeSync(lock);
     },
   };

@@ -55,7 +55,7 @@ To load only Pi Web from the first launch, add this entry to the `packages` arra
 }
 ```
 
-Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `background`, `claude-code`, `intercom`, `notify`, `ui-prompt`, `schedule`, `side`, `skill-picker`, `subagents`, `thinking-arrows`, `thread-picker`, or `ui-transcript`.
+Start Pi or run `/reload`. Pi downloads the whole repository but loads only the selected extension. For another extension, replace `web` with `auto-rename`, `background`, `claude-code`, `intercom`, `notify`, `ui-prompt`, `side`, `skill-picker`, `subagents`, `thinking-arrows`, `thread-picker`, or `ui-transcript`.
 
 For Browser with its companion skill, replace `web` with `browser` and set `"skills": ["skills/testing-with-playwright/SKILL.md"]`.
 
@@ -63,7 +63,7 @@ For Intercom with its companion skill, replace `web` with `intercom` and set `"s
 
 ### Update or remove
 
-If you enabled Schedule or Background, [stop the shared service before updating or uninstall it before removing the package](docs/schedule/README.md#update-or-remove).
+If you enabled Background, [stop the service before updating or uninstall it before removing the package](docs/background/README.md#update-or-remove).
 
 | Action | Command |
 | --- | --- |
@@ -104,8 +104,7 @@ Run `/reload` in Pi to pick up edits. To try one extension without installing th
 | Thread Picker | Type `@@` to see threads active in the last 24 hours, with open terminals (●) before saved sessions (○). The filled dot turns green while Pi is working, even with the preview hidden. On Mondays, the list goes back to the start of Friday in local time. Scroll past the last result to load older threads, or search all history by title, project, branch, or session ID. The preview starts hidden. Press F2 or click its label in fullscreen to see the latest question and reply as Pi writes. At 120 columns or more, the preview appears beside the list and Pi remembers your choice for the session. On narrower terminals, F2 switches between list and preview. Use ↑ ↓ to select, Tab or Enter to insert `@pi:<id>`, or Esc to return to your draft. On submit, Pi attaches the session ID, live status and available transcript path, never the preview text. Mentions don’t message the other session or require Intercom. |
 | [Intercom](https://github.com/nicobailon/pi-intercom) | Incoming messages show the sender. With UI Transcript, long sender names wrap under the label. Click a message in fullscreen to read it, or press Ctrl+O to expand all output. Press Alt+M or run `/intercom` to message another local Pi session. Agents can use the `intercom` tool with a live `childId` from `task_status`. |
 | [Claude Code](https://github.com/earendil-works/pi-claude-code) | Run `/claude-code-status` to check your login, then select a model under **Claude Code Subscription (Experimental)**. Claude Code handles model requests while Pi runs the tools. |
-| [Schedule](docs/schedule/README.md) | Schedule a reminder in a saved session with `/schedules setup`. Enable both extensions to schedule independent agents. |
-| [Background](docs/schedule/README.md#delegate-independent-work) | Run independent Pi Durable agents with `/background setup`. Supervise from any Pi session with `/background`. |
+| [Background](docs/background/README.md#delegate-independent-work) | Run independent Pi Durable agents with `/background setup`. Supervise from any Pi session with `/background`. |
 | [Pi Web](docs/web/README.md) | Search with `web_search` and read pages with `web_fetch`. Check providers with `/web`. |
 | [DuckDB](#duckdb) | Query local or remote data with SQL from Pi or Codemode. Reuse temporary tables across calls. |
 | [Browser](docs/browser/README.md) | Test and debug web apps in a fresh headless Chromium session. |
@@ -158,7 +157,7 @@ For automatic splits, run Pi directly in Herdr TUI, Herdr Desktop (`herdr-app`) 
 
 Inside Side, press Enter to ask a question. Slash commands and mentions are literal text. Scroll with the wheel or Alt+U / Alt+I. Alt+S stops a reply or retries a failed one. The temporary chat clears on branch navigation, session switch, reload or exit.
 
-Side sees main’s current conversation and recent tool output, including running commands, but not pending messages. It runs enabled tools and hooks in memory. **Both sessions share the working directory.** Use Tasks, Background and Schedule in main. If an append will not fit, run `/compact` in main and retry.
+Side sees main’s current conversation and recent tool output, including running commands, but not pending messages. It runs enabled tools and hooks in memory. **Both sessions share the working directory.** Use Tasks and Background in main. If an append will not fit, run `/compact` in main and retry.
 
 ## Terminal status and notifications
 

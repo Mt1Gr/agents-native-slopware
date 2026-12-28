@@ -111,25 +111,14 @@ export function supervisor(dir, changed, now, runtime = { openRunner, subscripti
       j.since = now();
     }
   }
-  // Keep the old timer recoverable until the host has durably imported it.
   for (const j of all()) sequence = Math.max(sequence, j.position ?? 0);
-  for (const j of all()
-    .filter((j) => !j.approval)
-    .sort((a, b) => a.at - b.at || a.order - b.order)) {
-    j.approval = 1;
-    if (j.status === "scheduled" || (j.delayed && j.status === "review" && j.started === undefined)) {
-      j.legacy = structuredClone(j);
-      j.status = "prepared";
-    } else j.position = ++sequence;
-    for (const plan of [j, ...j.next]) {
-      delete plan.at;
-      delete plan.zone;
-      delete plan.exact;
-      delete plan.delayed;
-    }
-    store(j);
-  }
   for (const j of all()) {
+    // Never queue a pending start from a previous Schedule installation.
+    if (j.status === "prepared" || j.status === "scheduled" || (j.delayed && j.status === "review" && !j.started)) {
+      update(j, { status: "stopped", result: "Delayed starts are no longer supported." });
+      continue;
+    }
+    if (j.position === undefined) update(j, { position: ++sequence });
     // A command decision belongs to a live permission callback, never a Durable text signal.
     const permission =
       j.question?.command || j.reply?.command || (typeof j.reply?.value === "boolean" && "command permission");
@@ -154,10 +143,6 @@ export function supervisor(dir, changed, now, runtime = { openRunner, subscripti
       usedMs: j.usedMs + (j.since === undefined ? 0 : Math.max(0, now() - j.since)),
       result: full ? j.result : j.result?.slice(0, 500),
       queued: next.length,
-      ...(j.status === "prepared" && {
-        status: "held",
-        result: "Schedule is disabled. Run /schedules setup to review this start, or cancel it here.",
-      }),
       ...(full && {
         history: history.slice(-20),
         activity: db
@@ -185,83 +170,15 @@ export function supervisor(dir, changed, now, runtime = { openRunner, subscripti
       project: peer.project,
       owner: sessionKey(peer),
       supervisor: peer.owner.session.slice(-8),
-      status: "prepared",
-      approval: 1,
+      status: "queued",
+      position: ++sequence,
+      run: randomUUID(),
       revision: 1,
       order: records.size,
       history: [],
       effects: [],
       next: [],
     };
-  }
-
-  function prepare(peer, msg) {
-    peer.project ??= project(peer.owner.tree);
-    if (msg.agent) {
-      const j = records.get(msg.agent);
-      if (j?.status !== "prepared" || j.revision !== msg.revision) throw Error("Agent changed. Review again.");
-      const next = assignment({ ...msg.plan, profile: j.profile });
-      const changed = JSON.stringify(assignment(j)) !== JSON.stringify(next);
-      update(j, { ...next, approval: changed ? j.approval + 1 : j.approval, unread: false, result: undefined });
-      return snapshot(j, peer);
-    }
-    const prior = all().find((item) => item.key === msg.key);
-    if (prior) {
-      if (
-        prior.status !== "prepared" ||
-        prior.tree !== peer.owner.tree ||
-        msg.plan.profile !== peer.profile ||
-        JSON.stringify(assignment(prior)) !== JSON.stringify(assignment(msg.plan))
-      )
-        throw Error("Request ID reused");
-      return snapshot(prior, peer);
-    }
-    const j = draft(peer, msg);
-    store(j);
-    records.set(j.id, j);
-    changed();
-    return snapshot(j, peer);
-  }
-
-  function cancel(id, result = "Stopped") {
-    const j = records.get(id);
-    if (j?.status !== "prepared") throw Error("Agent is not prepared");
-    notify(j, { status: "stopped", result, approval: j.approval + 1, cancelled: true, legacy: undefined });
-  }
-
-  function receipt({ agent, approval, dispatch }) {
-    if (!text(dispatch, 256)) throw Error("Invalid dispatch");
-    const j = all().find((item) => item.admission?.dispatch === dispatch);
-    if (!j) return;
-    if (j.id !== agent || j.admission.approval !== approval) throw Error("Dispatch identity mismatch");
-    return { status: "accepted", run: j.admission.run };
-  }
-
-  function admit(input, j = records.get(input.agent)) {
-    const prior = receipt(input);
-    if (prior) return prior;
-    const { approval, dispatch, queue } = input;
-    if (j?.status !== "prepared" || j.legacy || j.approval !== approval) throw Error("Background approval changed");
-    if (!queue && all().filter((item) => ["running", "queued"].includes(item.status)).length >= 2)
-      return { status: "busy" };
-    const run = j.run ?? randomUUID();
-    // One SQLite write publishes both the runnable assignment and its immutable receipt.
-    const accepted = {
-      ...j,
-      run,
-      admission: { dispatch, approval, run },
-      status: "queued",
-      position: ++sequence,
-      revision: j.revision + 1,
-      unread: false,
-      result: undefined,
-    };
-    store(accepted);
-    Object.assign(j, accepted);
-    records.set(j.id, j);
-    changed();
-    pump();
-    return { status: "accepted", run };
   }
 
   function wait(j, id, text, command) {
@@ -490,7 +407,10 @@ export function supervisor(dir, changed, now, runtime = { openRunner, subscripti
       const prior = all().find((item) => item.key === msg.key);
       if (prior) return snapshot(prior, peer);
       const item = draft(peer, msg);
-      admit({ agent: item.id, approval: item.approval, dispatch: randomUUID(), queue: true }, item);
+      store(item);
+      records.set(item.id, item);
+      changed();
+      pump();
       return snapshot(item, peer);
     }
     if (!j || j.revision !== revision || j.stopping || j.sending)
@@ -520,7 +440,6 @@ export function supervisor(dir, changed, now, runtime = { openRunner, subscripti
       j.uncertain = false;
       store(j);
     } else if (action === "read" && !j.question) update(j, { unread: false });
-    else if (action === "stop" && j.status === "prepared") cancel(j.id);
     else if (action === "stop" && !complete(j)) await stop(j, "Stopped");
     else if (action === "retry" && j.status === "paused") {
       update(j, { status: "queued", unread: false, result: undefined });
@@ -562,7 +481,6 @@ export function supervisor(dir, changed, now, runtime = { openRunner, subscripti
         provider: msg.provider,
         model: msg.model,
         pendingModel: j.started && !complete(j) ? msg.model : undefined,
-        approval: j.status === "prepared" ? j.approval + 1 : j.approval,
       });
       if (runner) await runner.model(msg.provider, msg.model);
     } else if (action === "archive" && complete(j)) update(j, { archived: !!value, unread: false });
@@ -578,35 +496,7 @@ export function supervisor(dir, changed, now, runtime = { openRunner, subscripti
   }
   return {
     request,
-    prepare,
     get,
-    cancel,
-    receipt,
-    admit: (input) => admit(input),
-    cancelled: (id) => records.get(id)?.cancelled,
-    preparedIds: () =>
-      all()
-        .filter((j) => j.status === "prepared")
-        .map((j) => j.id),
-    prepared(id, approval) {
-      const j = records.get(id);
-      return j?.status === "prepared" && (approval === undefined || j.approval === approval);
-    },
-    hold(id, reason) {
-      const j = records.get(id);
-      if (j?.status === "prepared" && j.result !== reason) notify(j, { result: reason });
-    },
-    legacy: () =>
-      all()
-        .filter((j) => j.legacy)
-        .map((j) => j.legacy),
-    migrated(id) {
-      const j = records.get(id);
-      if (j?.legacy) {
-        delete j.legacy;
-        store(j);
-      }
-    },
     pump() {
       timer ??= setInterval(pump, 1000);
       pump();
@@ -614,7 +504,6 @@ export function supervisor(dir, changed, now, runtime = { openRunner, subscripti
     revoke() {
       if (all().some((j) => busy(j) || j.status === "paused"))
         throw Error("Stop active background agents before uninstalling");
-      for (const j of all()) if (j.status === "prepared") update(j, { approval: j.approval + 1 });
     },
     async close() {
       closing = true;

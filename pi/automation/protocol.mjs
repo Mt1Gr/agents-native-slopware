@@ -51,7 +51,7 @@ export function client(path, changed, closed) {
   const socket = connect(path);
   const requests = new Map();
   let serial = 0;
-  let reason = "Automation disconnected. Check the assignment or reminder before trying again.";
+  let reason = "Automation disconnected. Check the assignment before trying again.";
   socket.on("error", (error) => {
     reason = error.message;
   });
@@ -78,10 +78,7 @@ export function client(path, changed, closed) {
       return new Promise((resolve, reject) => {
         if (socket.destroyed) return reject(new Error(reason));
         const id = ++serial;
-        const timer = setTimeout(
-          () => socket.destroy(new Error("Automation timed out. Check the assignment or reminder.")),
-          10000,
-        );
+        const timer = setTimeout(() => socket.destroy(new Error("Automation timed out. Check the assignment.")), 10000);
         requests.set(id, { resolve, reject, timer });
         send(socket, { ...data, id, op });
       });

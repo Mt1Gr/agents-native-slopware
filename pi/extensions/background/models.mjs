@@ -3,7 +3,7 @@ import { createModels, createProvider, lazyStream, ModelsError, normalizeContext
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 
 const providers = ["openai", "openai-codex"];
-const unavailable = "Sign in with ChatGPT in this Pi profile. API keys cannot run scheduled jobs.";
+const unavailable = "Sign in with ChatGPT in this Pi profile. API keys cannot run background agents.";
 
 export class SubscriptionRequired extends Error {
   constructor() {
@@ -48,7 +48,7 @@ export async function subscriptionModels(profile) {
       model,
       async () => {
         const builtin = runtime.getModel(model.provider, model.id);
-        if (!builtin) throw new Error("Unknown scheduled model");
+        if (!builtin) throw new Error("Unknown background model");
         const auth = await getAuth(builtin, options);
         if (!auth) {
           await suspend?.(options.signal);

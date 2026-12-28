@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { type Static, Type } from "typebox";
-import { type Capability, connection, type Peer } from "./connection.ts";
+import { Type } from "typebox";
+import { connection, type Peer } from "./connection.ts";
 import { socketPath, unit } from "./protocol.mjs";
 
 export const options = {
@@ -13,40 +13,9 @@ export const options = {
     Type.Array(Type.String(), { description: "Exact trusted shell commands to request approval for in the worktree" }),
   ),
 };
-export const backgroundOptions = Type.Object(options, {
-  description: "Set this object only for an independent background assignment. Omit for a session reminder.",
-});
-
 type Listener = { changed(): void; disconnected(): void };
-export type Timing = { when(input: string, zone: string): number; display(at: number, zone: string): string };
-type Schedule = Listener & Timing & { register(): void; busy(answering: boolean): boolean };
-type Background = Listener & {
-  panel(ctx: ExtensionContext, peer: Peer, id: string): Promise<void>;
-  launch(
-    ctx: ExtensionContext,
-    peer: Peer,
-    id: string,
-    args: Static<typeof backgroundOptions> & {
-      prompt: string;
-      at: number;
-      zone: string;
-      exact?: boolean;
-    },
-    signal?: AbortSignal,
-  ): Promise<{ content: { type: "text"; text: string }[]; details: object }>;
-};
-
-// Pi can load each extension with its own module cache. Discover the other
-// extension on this runner's synchronous bus, not through a process singleton.
 export function automation(pi: ExtensionAPI) {
-  const channel = "pi-automation:session";
-  const lookup: { shared?: Shared } = {};
-  pi.events.emit(channel, lookup);
-  if (lookup.shared) return lookup.shared;
   const shared = new Shared();
-  pi.events.on(channel, (query) => {
-    if (query && typeof query === "object") Object.assign(query, { shared });
-  });
   pi.on("session_start", (_, ctx) => {
     if (ctx.mode === "tui" && (existsSync(socketPath) || existsSync(unit))) shared.current(ctx);
   });
@@ -61,8 +30,7 @@ export function automation(pi: ExtensionAPI) {
 }
 
 class Shared {
-  schedule?: Schedule;
-  background?: Background;
+  background?: Listener;
   live?: Peer;
   dialogs = 0;
   reviewing = false;
@@ -89,13 +57,10 @@ class Shared {
     this.live = connection(
       ctx,
       () => {
-        if (this.live?.enabled.schedule) this.schedule?.changed();
-        else if (this.schedule) ctx.ui.setStatus("schedule", undefined);
         if (this.live?.enabled.background) this.background?.changed();
         else if (this.background) ctx.ui.setStatus("background", undefined);
       },
       () => {
-        if (this.live?.enabled.schedule) this.schedule?.disconnected();
         if (this.live?.enabled.background) this.background?.disconnected();
       },
     );
@@ -110,26 +75,26 @@ class Shared {
     this.editorFocused = () => false;
   }
 
-  async setup(ctx: ExtensionContext, capability: Capability) {
+  async setup(ctx: ExtensionContext) {
     const { setup } = await import("./setup.ts");
-    if (!(await setup(ctx, capability, !!this.schedule && !!this.background))) return false;
+    if (!(await setup(ctx))) return false;
     const peer = this.current(ctx);
     for (let i = 0; i < 50 && !peer.token; i++) {
       peer.start();
       await sleep(100);
     }
     await peer.capabilities();
-    await peer.requireEnabled(capability);
+    await peer.requireEnabled();
     return true;
   }
 
-  async uninstall(ctx: ExtensionContext, capability: Capability) {
+  async uninstall(ctx: ExtensionContext) {
     const { uninstall } = await import("./setup.ts");
     const peer = this.current(ctx);
-    const last = await uninstall(peer, capability);
+    const last = await uninstall(peer);
     if (last) this.close();
     else await peer.capabilities();
-    ctx.ui.setStatus(capability, undefined);
+    ctx.ui.setStatus("background", undefined);
     return last;
   }
 }

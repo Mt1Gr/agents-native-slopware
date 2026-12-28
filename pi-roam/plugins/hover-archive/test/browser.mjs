@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   DESKTOP,
   ids,
@@ -99,6 +100,15 @@ async function archive() {
     await b.size(DESKTOP);
     await b.wait(`!!document.querySelector('${row(target)}')`);
     await hover(target);
+    await b.wait(`!!document.querySelector('[aria-label="Archive: Publish"]')`);
+    const facts = { row: target, kind: SessionWorkspace.name };
+    await store.setFacts({ ...facts, attention: "working" }, ctx);
+    await b.wait(
+      `!!document.querySelector('[data-coding-item-of="session"]:has(${row(target)}) [data-session-mark="working"]')`,
+    );
+    assert.equal(await b.evaluate(`!!document.querySelector('[aria-label="Archive: Publish"]')`), false);
+    assert.equal((await store.workspace(target, ctx)).archivedAt, 0);
+    await store.setFacts({ ...facts, attention: "none" }, ctx);
     await b.wait(`!!document.querySelector('[aria-label="Archive: Publish"]')`);
     assert.equal(await b.evaluate(`!!document.querySelector('[aria-label="Archive: Notes"]')`), false);
     assert.deepEqual(server.errors, []);

@@ -16,6 +16,7 @@ export function archiveItem(model: RailModel, id: WorkspaceId, levels: MenuLevel
   if (levels.sessions.kind !== "ready") return;
   const row = model.level(levels.sessions.value).sessions.find((row) => row.workspace === id);
   if (!row || row.kind !== "workspace" || row.presence.kind !== "present") return;
+  if (row.presence.attention === "working") return;
   const menu = model.menus.menu(row, levels);
   if (menu.kind !== "ready") return;
   const item = menu.end.find((item) => item.id === "pi.coding.archive");

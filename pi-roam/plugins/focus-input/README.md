@@ -1,6 +1,6 @@
 # Focus message input
 
-Return to the active conversation’s draft without sending or inserting anything. The command uses Roam’s own composer focus action and command scopes. In Coding, a focused sidebar link forwards to the default pane. It doesn’t search other panes if the active one has no composer.
+Focus the message input on the new-session screen or return to an existing draft without sending or inserting anything. The command uses Roam’s own composer focus action and command scopes. In Coding, a focused sidebar link forwards to the default pane. It doesn’t search other panes if the active one has no composer.
 
 ## Install
 

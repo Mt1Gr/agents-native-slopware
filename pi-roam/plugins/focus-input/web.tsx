@@ -9,16 +9,11 @@ import { input } from "./plugin.ts";
 const messages = input.messages({ en: { focus: "Focus message input" } });
 const focusInput: Command = { id: input.id("focus"), title: messages.message("focus") };
 
-function FocusCommand({ where, focus }: ComposerButtonProps) {
+function FocusCommand({ focus }: ComposerButtonProps) {
   // Let the closing command menu finish restoring its previous focus first.
-  useCommand(
-    focusInput,
-    where.conversation === undefined
-      ? undefined
-      : () => {
-          requestAnimationFrame(focus);
-        },
-  );
+  useCommand(focusInput, () => {
+    requestAnimationFrame(focus);
+  });
   return null;
 }
 

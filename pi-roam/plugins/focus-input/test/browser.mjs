@@ -41,8 +41,13 @@ try {
       await pick("New");
       await b.wait(`!document.querySelector('[data-coding-session]')`);
     }
-    await b.wait(`!!document.querySelector('${box}')`);
-    await b.type(box, name);
+    const model = "[data-coding-start-composer] [data-providers-model-trigger]";
+    await b.wait(`!!document.querySelector('${model}')`);
+    await b.evaluate(`document.querySelector('${model}').focus()`);
+    assert.ok(await b.evaluate(`document.activeElement.matches('${model}')`));
+    await ctrl("i", "KeyI", 73);
+    await b.wait(`document.activeElement.matches('${box}')`);
+    await b.call("Input.insertText", { text: name });
     await b.enter();
     await b.wait(`${active} === '${name}' && document.body.innerText.includes('ok')`);
   }

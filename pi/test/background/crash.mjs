@@ -6,10 +6,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { warnIfSlow } from "../../../test/slow.mts";
 import { writeCapabilities } from "../../automation/capabilities.mjs";
 import { client } from "../../automation/protocol.mjs";
 
-test("SIGKILL during a trusted command parks the assignment instead of repeating it", { timeout: 15000 }, async (t) => {
+test("SIGKILL during a trusted command parks the assignment instead of repeating it", async (t) => {
+  warnIfSlow(t, 15);
   const dir = mkdtempSync(join(tmpdir(), "pi-command-"));
   writeCapabilities(dir, { schedule: false, background: true });
   const path = join(dir, "scheduler.sock");

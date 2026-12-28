@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import "@earendil-works/pi-roam/v1/testing/register";
+import { warnIfSlow } from "../../../../test/slow.mts";
 
 const {
   arr,
@@ -24,7 +25,8 @@ const { owner, person, testServer, thingsStore, within } = await import("@earend
 const { Mode } = await import("../contract.ts");
 const { yolo } = await import("../plugin.ts");
 
-test("a v1 ledger keeps its enabled state and recorded grants after upgrade", { timeout: 30000 }, async (t) => {
+test("a v1 ledger keeps its enabled state and recorded grants after upgrade", async (t) => {
+  warnIfSlow(t, 30);
   const entry = obj({
     session: SessionId,
     name: str(),

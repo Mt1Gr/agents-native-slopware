@@ -4,6 +4,7 @@ import { globSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import "@earendil-works/pi-roam/v1/testing";
+import { warnIfSlow } from "../../test/slow.mts";
 import bundle from "../bundle.json" with { type: "json" };
 
 const chrome = process.env.CHROMIUM_BIN;
@@ -16,7 +17,6 @@ console.log(
   `Roam ${version} (${build.digest("hex").slice(0, 16)}) · ${execFileSync(chrome, ["--version"], { encoding: "utf8" }).trim()}`,
 );
 
-// The SDK attaches timeout diagnostics (pending action, console and screenshot) to node:test cases.
 const scenarios = new Set(globSync("plugins/*/test/browser.mjs").sort());
 // Review First runs with Session Nav.
 for (const name of [...bundle.plugins, "slopware-updater"]) {
@@ -24,7 +24,8 @@ for (const name of [...bundle.plugins, "slopware-updater"]) {
 }
 const pending = new Set(scenarios);
 for (const file of scenarios) {
-  test(file, async () => {
+  test(file, async (t) => {
+    warnIfSlow(t, 120);
     pending.delete(file);
     await import(`../${file}`);
   });

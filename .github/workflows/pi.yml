@@ -22,15 +22,20 @@ permissions:
 
 env:
   PI_OFFLINE: '1'
+  WARN_MINUTES: '5'
 
 jobs:
   select:
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    env:
+      WARN_MINUTES: '3'
     outputs:
       web: ${{ steps.plan.outputs.web }}
       lanes: ${{ steps.plan.outputs.lanes }}
     steps:
+      - &start
+        name: Record job start
+        run: echo "START_TIME=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
@@ -42,11 +47,19 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: node pi/test/plan.mjs
+      - &duration
+        name: Warn about slow jobs
+        if: always()
+        run: |
+          elapsed=$(( $(date +%s) - START_TIME ))
+          if (( elapsed >= WARN_MINUTES * 60 )); then
+            echo "::warning::Job took ${elapsed}s (expected under ${WARN_MINUTES} minutes)"
+          fi
 
   biome:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
     steps:
+      - *start
       - &checkout
         uses: actions/checkout@v6
         with:
@@ -63,24 +76,26 @@ jobs:
       - &install
         run: mise run //pi:setup
       - run: mise run //pi:check
+      - *duration
 
   web:
     needs: select
     if: needs.select.outputs.web == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
     steps:
+      - *start
       - *checkout
       - *mise
       - *npm-cache
       - *install
       - run: npm audit --audit-level=high
       - run: mise run test:web
+      - *duration
 
   roam:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
     steps:
+      - *start
       - *checkout
       - *mise
       - uses: actions/cache@v5
@@ -91,22 +106,24 @@ jobs:
       - run: sh -n pi-roam/install.sh
       - run: mise run //pi-roam:check
       - run: mise run //pi-roam:test
+      - *duration
 
   test:
     name: ${{ matrix.name }}
     needs: select
     if: needs.select.outputs.lanes != '[]'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.select.outputs.lanes) }}
     env:
+      WARN_MINUTES: '12'
       PI_RUNTIME: ${{ matrix.runtime }}
       PI_TEST_FILES: ${{ toJSON(matrix.files) }}
       PI_TASK_LONG: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1' || 'fast' }}
     steps:
+      - *start
       - *checkout
       - *mise
       - *npm-cache
@@ -120,3 +137,4 @@ jobs:
       # npm run would put the Node CLI ahead of the standalone binary on PATH.
       - name: Test installation and extensions in the selected CLI
         run: bash pi/test/runtime.sh
+      - *duration

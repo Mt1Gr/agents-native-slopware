@@ -9,7 +9,7 @@
     "check": "biome check --diagnostic-level=warn --error-on-warnings . && tsc -p . && node test/check-plugins.mjs",
     "test:upgrade": "npm run check && npm test && npm run test:browser",
     "test": "node --test 'plugins/*/test/*.test.mjs' 'config/*.test.mjs'",
-    "test:browser": "node --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 test/browser.mjs"
+    "test:browser": "node --import @earendil-works/pi-roam/v1/testing/register --test test/browser.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.3.5",

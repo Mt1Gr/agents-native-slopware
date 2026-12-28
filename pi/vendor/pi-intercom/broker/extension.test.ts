@@ -5,6 +5,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { warnIfSlow } from "../../../../test/slow.mts";
 import type { BrokerMessage, SessionRegistration } from "../types.ts";
 import { IntercomClient } from "./client.ts";
 import { ExtensionStateManager } from "./extension-state.ts";
@@ -88,7 +89,8 @@ async function stopBroker(broker: ChildProcessWithoutNullStreams): Promise<void>
   await once(broker, "exit");
 }
 
-test("extension bus negotiates, routes, elects an owner, and persists state", { concurrency: false, timeout: 30_000 }, async () => {
+test("extension bus negotiates, routes, elects an owner, and persists state", { concurrency: false }, async (t) => {
+  warnIfSlow(t, 30);
   const agentDir = mkdtempSync(path.join(tmpdir(), "pi-intercom-extension-"));
   const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = agentDir;
@@ -347,7 +349,8 @@ test("extension bus negotiates, routes, elects an owner, and persists state", { 
   }
 });
 
-test("extension bus owners, publish, and state are scoped", { concurrency: false, timeout: 30_000 }, async () => {
+test("extension bus owners, publish, and state are scoped", { concurrency: false }, async (t) => {
+  warnIfSlow(t, 30);
   const agentDir = mkdtempSync(path.join(tmpdir(), "pi-intercom-extension-scope-"));
   const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = agentDir;

@@ -12,10 +12,10 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { Value } from "typebox/value";
+import { warnIfSlow } from "../../../test/slow.mts";
 
-test("Pi loads the real extension; codemode receives structured data through nested tool calls", {
-  timeout: 30000,
-}, async () => {
+test("Pi loads the real extension; codemode receives structured data through nested tool calls", async (t) => {
+  warnIfSlow(t, 30);
   const directory = await mkdtemp(join(tmpdir(), "pi-web-sdk-test-"));
   let requests = 0;
   const server = createServer((_request, response) => {

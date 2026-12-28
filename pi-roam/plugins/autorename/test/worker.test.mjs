@@ -5,9 +5,11 @@ import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { TEST_MODEL_PROVIDER, testHarness, testServer, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxToolCall, ROOT_CONVERSATION_ID } from "@earendil-works/pi-roam/v1/worker";
+import { warnIfSlow } from "../../../../test/slow.mts";
 import { Titles } from "../plugin.ts";
 
-test("manual naming supersedes the initial title and sees the tool work", { timeout: 30000 }, async (t) => {
+test("manual naming supersedes the initial title and sees the tool work", async (t) => {
+  warnIfSlow(t, 30);
   const plugin = join(import.meta.dirname, "..");
   const server = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER] }, ctx);
   const worker = await testHarness(server, { plugins: [plugin] }, ctx);

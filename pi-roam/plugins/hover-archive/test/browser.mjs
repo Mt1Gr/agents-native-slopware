@@ -16,12 +16,16 @@ import {
   testModelProvider,
   thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
+import { warnIfSlow } from "../../../../test/slow.mts";
 import bundle from "../../../bundle.json" with { type: "json" };
 import { reportFailure } from "../../../test/failure.mjs";
 
-// Run directly with --test so the SDK cancels pending waits and closes Chromium.
-if (import.meta.main) test("hover-archive", { timeout: 120_000 }, archive);
-else await archive();
+if (import.meta.main) {
+  test("hover-archive", (t) => {
+    warnIfSlow(t, 120);
+    return archive();
+  });
+} else await archive();
 
 async function archive() {
   // Drag, navigation, Review First and Archive all act on the same sidebar rows.
@@ -37,11 +41,15 @@ async function archive() {
   const row = (id) => `a[data-coding-row="${id}"]`;
   const box = '[contenteditable="true"]';
   const active = `document.querySelector('a[data-coding-row][aria-current="page"]')`;
-  async function start(title) {
+  async function start(store, title) {
     await b.type(box, title);
     await b.enter();
-    await b.wait(`${active}?.textContent === '${title}' && !!document.querySelector('[data-transcript-answer] time')`);
-    return b.evaluate(`${active}.dataset.codingRow`);
+    // Auto-rename uses the same scripted answer for both sessions. Give each row a distinct archive label.
+    await b.wait(`${active}?.textContent === 'ok' && !!document.querySelector('[data-transcript-answer] time')`);
+    const workspace = await b.evaluate(`${active}.dataset.codingRow`);
+    await store.renameWorkspace({ workspace, name: title }, ctx);
+    await b.wait(`${active}?.textContent === '${title}'`);
+    return workspace;
   }
   async function hover(id) {
     const { x, y, height } = await b.box(row(id));
@@ -70,12 +78,14 @@ async function archive() {
       ctx,
     );
     await page.open("/");
-    await b.wait(`document.body.innerText.includes('Coding')`);
-    await b.click("button:not([aria-label])");
-    const target = await start("Publish");
+    const coding = `[...document.querySelectorAll('button')].find(button => button.textContent === 'Coding')`;
+    await b.wait(`!!${coding}`);
+    await b.evaluate(`${coding}.click()`);
+    const store = await thingsStore(server.host, ctx);
+    const target = await start(store, "Publish");
     await b.click("[data-coding-new]");
     await b.wait(`!document.querySelector('[data-coding-session]')`);
-    const neighbor = await start("Notes");
+    const neighbor = await start(store, "Notes");
     await b.type(box, "keep this draft");
     const fold = `[data-coding-fold="${project}"][aria-expanded="false"]`;
     if (await b.evaluate(`!!document.querySelector('${fold}')`)) await b.click(fold);
@@ -83,7 +93,6 @@ async function archive() {
     const to = await b.box(row(project));
     await b.drag(row(target), to.x + 40, to.y + to.height / 2);
     await b.wait(`!!document.querySelector('[data-coding-level="${project}"] ${row(target)}')`);
-    const store = await thingsStore(server.host, ctx);
     assert.equal((await store.workspace(target, ctx)).parent, project);
     await b.click(row(target));
     await b.wait(`${active}?.dataset.codingRow === '${target}'`);

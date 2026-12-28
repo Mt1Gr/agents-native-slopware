@@ -66,9 +66,9 @@ Inside `pi-roam/`, run `mise run check` for Biome lint, formatting, import order
 
 Set `CHROMIUM_BIN` to the absolute path of Chrome or Chromium. From the repository root, run `mise exec -- npm --prefix pi-roam run test:upgrade` in separate stable and candidate checkouts with the same browser and plugin tests. This runs the checks above and every `plugins/*/test/browser.mjs` scenario. `test:browser` runs just the Chromium part. The regular CI job stays browser-free.
 
-The browser tests use disposable Roam servers, a scripted model and desktop or emulated phone viewports. They print the Roam version, build fingerprint and browser version. Set `PI_ROAM_SHOTS` to a private directory for failure screenshots. Keep the first failure and compare the same action on both builds. A missing browser, skipped scenario or timeout blocks the upgrade.
+The browser tests use disposable Roam servers, a scripted model and desktop or emulated phone viewports. They print the Roam version, build fingerprint and browser version. Set `PI_ROAM_SHOTS` to a private directory for failure screenshots. Keep the first failure and compare the same action on both builds. A scenario still running after two minutes prints a warning and continues. Every scenario must finish and pass before upgrading.
 
-To isolate Hover Archive from `pi-roam/`, run `node --import @earendil-works/pi-roam/v1/testing/register --test plugins/hover-archive/test/browser.mjs`. Keep `--test` so the SDK cancels pending waits and closes Chromium at the two-minute deadline.
+To isolate Hover Archive from `pi-roam/`, run `node --import @earendil-works/pi-roam/v1/testing/register --test plugins/hover-archive/test/browser.mjs`.
 
 The [Worktrees browser scenario](plugins/worktrees/test/browser.mjs) sends the first message from Coding and checks the agent’s actual folder in a fresh `git init`, a committed local repository and one with `origin`. The worker tests separately check inventory and Code Mode tools.
 

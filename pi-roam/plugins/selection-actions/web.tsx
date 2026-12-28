@@ -1,10 +1,22 @@
 import { Composer, CopyButton, IconButton, Separator, Tooltip } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { CodeIcon, Popover, ReplyIcon, useMessages, useNarrowViewport, usePopup } from "@earendil-works/pi-roam/v1/web";
-import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useRef, useState } from "react";
+import { defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
+import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
+import {
+  CodeIcon,
+  Popover,
+  pageHold,
+  ReplyIcon,
+  useHeld,
+  useMessages,
+  useNarrowViewport,
+  usePopup,
+} from "@earendil-works/pi-roam/v1/web";
+import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
+import { type ComposerButtonProps, composerPart, useOpenConversation } from "@earendil-works/pi-roam/v1/web/transcript";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { selectedMarkdown } from "./markdown.ts";
 import { actions } from "./plugin.ts";
+import { type WidgetPick, watchWidgets } from "./widget.ts";
 
 const messages = actions.messages({
   en: {
@@ -73,16 +85,87 @@ function Dismiss({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
   return null;
 }
 
-function SelectionActions({ where, focus }: ComposerButtonProps) {
-  const { t } = useMessages(messages);
-  const { insert } = Composer.useActions();
+// A desktop widget can share a tab group with Chat. Roam unmounts the inactive
+// composer, so keep the selection on the page and hand off only to that pane's main chat.
+const composers = new WeakMap<Element, { conversation: string; quote: (text: string) => void }>();
+const pending = new WeakMap<Element, { conversation: string; text: string }>();
+
+function WidgetActions() {
+  const [pick, setPick] = useState<WidgetPick>();
   const popup = usePopup();
   const { onOpenChange } = popup;
-  const narrow = useNarrowViewport();
+  useEffect(() => {
+    const controller = new AbortController();
+    watchWidgets(controller.signal, (next) => {
+      setPick(next);
+      onOpenChange(!!next);
+    });
+    return () => controller.abort();
+  }, [onOpenChange]);
+  useEffect(() => {
+    if (!popup.open) setPick(undefined);
+  }, [popup.open]);
+  const session = pick?.pane.dataset.codingSession as SessionId | undefined;
+  return popup.open && pick && session ? (
+    <WidgetToolbar key={session} pick={pick} session={session} popup={popup} />
+  ) : null;
+}
+
+const noRead = [] as const;
+function WidgetToolbar({
+  pick,
+  session,
+  popup,
+}: {
+  pick: WidgetPick;
+  session: SessionId;
+  popup: ReturnType<typeof usePopup>;
+}) {
+  const main = useMainConversation(session);
+  const conversation = main.kind === "ready" ? main.main : undefined;
+  const feed = useHeld(AgentConversation, conversation ? { session, conversation } : undefined, noRead);
+  if (!conversation || feed.kind !== "ready" || !feed.held.can.send) return null;
+  const reply = (text: string) => {
+    const { pane } = pick;
+    const composer = composers.get(pane);
+    if (composer?.conversation === conversation) return composer.quote(text);
+    const chat = pane.querySelector<HTMLElement>('[data-pane-tab="transcript"] [role="tab"]');
+    if (!chat) return;
+    const quote = { conversation, text };
+    pending.set(pane, quote);
+    chat.click();
+    window.setTimeout(() => {
+      if (pending.get(pane) === quote) pending.delete(pane);
+    }, 3000);
+  };
+  return <Toolbar popup={popup} pick={pick} quote={reply} />;
+}
+
+function SelectionActions({ where, focus }: ComposerButtonProps) {
+  const { insert } = Composer.useActions();
+  const openConversation = useOpenConversation();
+  const popup = usePopup();
+  const { onOpenChange } = popup;
   const [slot, setSlot] = useState<Element | null>(null);
   const bar = useRef<HTMLDivElement>(null);
   const [pick, setPick] = useState<Pick>();
   const { session, conversation } = where;
+  useEffect(() => {
+    const pane = slot?.closest("[data-coding-session]");
+    if (!pane || !conversation || slot?.closest("[data-subagents-pane]")) return;
+    const quote = (text: string) => {
+      insert([text], { at: "end", startLine: true });
+      openConversation?.(conversation);
+      requestAnimationFrame(focus);
+    };
+    composers.set(pane, { conversation, quote });
+    const waiting = pending.get(pane);
+    pending.delete(pane);
+    if (waiting?.conversation === conversation) quote(waiting.text);
+    return () => {
+      composers.delete(pane);
+    };
+  }, [slot, conversation, insert, openConversation, focus]);
   useEffect(() => {
     if (!session || !conversation || !slot) return;
     const hide = () => onOpenChange(false);
@@ -135,13 +218,39 @@ function SelectionActions({ where, focus }: ComposerButtonProps) {
       />
     );
   if (!popup.open || !pick) return null;
+  return (
+    <Toolbar
+      popup={popup}
+      pick={pick}
+      bar={bar}
+      quote={(text) => {
+        insert([text], { at: "end", startLine: true });
+        focus();
+      }}
+    />
+  );
+}
+
+function Toolbar({
+  popup,
+  pick,
+  bar,
+  quote,
+}: {
+  popup: ReturnType<typeof usePopup>;
+  pick: Pick;
+  bar?: RefObject<HTMLDivElement | null>;
+  quote: (text: string) => void;
+}) {
+  const { t } = useMessages(messages);
+  const narrow = useNarrowViewport();
+  const { onOpenChange } = popup;
   const reply = () => {
     const value = pick.read();
     onOpenChange(false);
     if (!value) return;
     window.getSelection()?.removeAllRanges();
-    insert([`${value.markdown.replace(/^/gm, "> ")}\n\n`], { at: "end", startLine: true });
-    focus();
+    quote(`${value.markdown.replace(/^/gm, "> ")}\n\n`);
   };
   return (
     <Popover.Root popup={popup} modal={false}>
@@ -220,5 +329,6 @@ function SelectionActions({ where, focus }: ComposerButtonProps) {
 
 export default defineFacet((_host, self) => {
   self.contribute(Translations, messages.translations);
+  pageHold(self, WidgetActions);
   composerPart(self, { slot: "below", part: actions.id("toolbar"), component: SelectionActions });
 });

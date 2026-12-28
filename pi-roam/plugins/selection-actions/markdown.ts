@@ -1,26 +1,33 @@
 // Keep the enclosing formatting even when both endpoints are in the same text node.
-export function selectedMarkdown(message: Element, range: Range): string {
+export function selectedMarkdown(message: Element, range: Range, widget = false): string {
   function read(node: Node): string {
     if (!range.intersectsNode(node)) return "";
     if (node.nodeType === node.TEXT_NODE) {
-      return (node.textContent ?? "").slice(
+      const text = (node.textContent ?? "").slice(
         node === range.startContainer ? range.startOffset : 0,
         node === range.endContainer ? range.endOffset : undefined,
       );
+      if (!widget || !node.parentElement) return text;
+      const style = getComputedStyle(node.parentElement);
+      if (style.visibility !== "visible" || style.userSelect === "none") return "";
+      return style.whiteSpace === "normal" || style.whiteSpace === "nowrap" ? text.replace(/[ \t\r\n]+/g, " ") : text;
     }
     const el = node as Element;
     if (
       node.nodeType !== node.ELEMENT_NODE ||
-      el.matches(
-        'button:not([data-mention-copy]),time,svg,[aria-hidden="true"],[inert],[hidden],[data-transcript-note]',
-      )
+      el.matches("script,style,template,input,textarea,select,[inert],[hidden]")
     )
+      return "";
+    if (widget) {
+      const style = getComputedStyle(el);
+      if (style.display === "none" || style.contentVisibility === "hidden" || style.opacity === "0") return "";
+    } else if (el.matches('button:not([data-mention-copy]),time,svg,[aria-hidden="true"],[data-transcript-note]'))
       return "";
     if (el.matches("details:not([open])")) {
       const summary = el.querySelector(":scope > summary");
       return summary ? read(summary) : "";
     }
-    if (el.hasAttribute("data-mention-copy")) {
+    if (!widget && el.hasAttribute("data-mention-copy")) {
       const name = el.querySelector('[data-file-chip="name"]');
       return name ? read(name) : Array.from(el.childNodes, read).join("");
     }
@@ -30,15 +37,17 @@ export function selectedMarkdown(message: Element, range: Range): string {
     switch (el.tagName) {
       case "STRONG":
       case "B":
-        return `**${text}**`;
       case "EM":
       case "I":
-        return `*${text}*`;
       case "DEL":
-      case "S":
-        return `~~${text}~~`;
-      case "A":
-        return el.hasAttribute("href") ? `[${text}](${el.getAttribute("href")})` : text;
+      case "S": {
+        const mark = el.matches("strong,b") ? "**" : el.matches("em,i") ? "*" : "~~";
+        return text.replace(text.trim(), (words) => `${mark}${words}${mark}`);
+      }
+      case "A": {
+        const href = el.getAttribute("href");
+        return href === null ? text : `[${text}](${/\s/.test(href) ? `<${href}>` : href})`;
+      }
       case "PRE":
       case "CODE": {
         if (el.tagName === "CODE" && el.closest("pre")) return text;
@@ -77,6 +86,7 @@ export function selectedMarkdown(message: Element, range: Range): string {
       case "TR":
         return `| ${text.trim()}\n${el.querySelector("th") ? `|${" --- |".repeat(el.children.length)}\n` : ""}`;
       default:
+        if (widget && ["block", "grid", "flex"].includes(getComputedStyle(el).display)) return `${text.trim()}\n\n`;
         return text;
     }
   }

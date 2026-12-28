@@ -14,6 +14,7 @@ import {
   RolePlaces,
   SessionId,
   ShareList,
+  type Static,
   Workspace,
   withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -24,7 +25,8 @@ import { yolo } from "./plugin.ts";
 
 const journal = yolo.document("ledger", {
   schema: Ledger,
-  version: 1,
+  version: 2,
+  migrate: (old) => old as Static<typeof Ledger>,
   persist: true,
   initial: () => ({ enabled: false, entries: [] }),
   checkpointWhen: () => true,

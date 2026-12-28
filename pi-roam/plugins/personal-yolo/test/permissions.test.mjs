@@ -4,16 +4,78 @@ import { fileURLToPath } from "node:url";
 import "@earendil-works/pi-roam/v1/testing/register";
 
 const {
+  arr,
   BACKGROUND_CONTEXT: context,
+  bool,
+  defineFacet,
+  method,
   NO_THING,
+  obj,
+  oneOf,
   PI_WORKSPACE,
+  SessionId,
   ShareList,
+  str,
   until,
   Workspace,
 } = await import("@earendil-works/pi-roam/v1");
 const { SessionWorkspace } = await import("@earendil-works/pi-roam/v1/sessions");
 const { owner, person, testServer, thingsStore, within } = await import("@earendil-works/pi-roam/v1/testing");
 const { Mode } = await import("../contract.ts");
+const { yolo } = await import("../plugin.ts");
+
+test("a v1 ledger keeps its enabled state and recorded grants after upgrade", { timeout: 30000 }, async (t) => {
+  const entry = obj({
+    session: SessionId,
+    name: str(),
+    phase: oneOf("granting", "interrupted", "active", "removing", "review", "excluded"),
+  });
+  const schema = obj({ enabled: bool(), entries: arr(entry) });
+  const journal = yolo.document("ledger", {
+    schema,
+    version: 1,
+    persist: true,
+    initial: () => ({ enabled: false, entries: [] }),
+  });
+  const Seed = yolo.local("store", { version: 1, params: {}, members: { save: method(schema) } });
+  const facet = defineFacet((host) => {
+    host.serve(Seed, (_, self) => {
+      const ledger = self.document(journal);
+      return {
+        save: (value, ctx) =>
+          ledger.change((draft) => {
+            draft.enabled = value.enabled;
+            draft.entries = value.entries;
+            return null;
+          }, ctx),
+      };
+    });
+  });
+  const old = await testServer({ facets: [{ name: "mtgr.personal-yolo", facet }] }, context);
+  let server = old;
+  t.after(async () => {
+    if (server !== old) await server.close(context);
+    await old.close(context);
+  });
+  const me = await owner(old, context);
+  const saved = { enabled: true, entries: [{ session: "legacy", name: "Notes", phase: "active" }] };
+  await old.host.root(async (ctx) => (await ctx.get(Seed, {})).save(saved, ctx), context);
+  await old.stop(context);
+
+  server = await testServer(
+    { dataDir: old.dataDir, plugins: [fileURLToPath(new URL("../", import.meta.url))] },
+    context,
+  );
+  await (await server.client(me, context)).root(
+    async (ctx) => {
+      const root = await ctx.get(Workspace, { workspace: PI_WORKSPACE });
+      const mode = await ctx.get(Mode, { pi: root.info.value.workspace });
+      assert.deepEqual(mode.ledger.value, saved);
+    },
+    within("load upgraded ledger", context),
+  );
+  assert.deepEqual(server.errors, []);
+});
 
 test("YOLO promotes shared and restricted agents; cleanup preserves manual and unverified roles", async (t) => {
   let server = await testServer({ plugins: [fileURLToPath(new URL("../", import.meta.url))] }, context);

@@ -256,7 +256,7 @@ export async function sandbox(t, options = {}) {
     wake,
     receipt,
     record,
-    start: await input(prompt),
+    start: await input(prompt, 30_000),
     ack: (run) => until("ack", () => existsSync(file(run, "acked-done"))),
     result: (run) =>
       until("result", () => existsSync(file(run, "result")) && JSON.parse(readFileSync(file(run, "result"), "utf8"))),

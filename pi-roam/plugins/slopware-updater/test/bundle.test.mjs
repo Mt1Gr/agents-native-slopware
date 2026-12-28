@@ -92,10 +92,9 @@ esac\n`,
     for (const mode of ["roam", "all"]) {
       const initial = run("sh", "pi-roam/prepare.sh", mode);
       for (const name of plugins) {
-        const installed =
-          name === "read-delay"
-            ? version === "1.12.0"
-            : version !== "1.10.0" || !["personal-yolo", "worktrees"].includes(name);
+        const installed = ["autorename", "read-delay"].includes(name)
+          ? version === "1.12.0"
+          : version !== "1.10.0" || !["personal-yolo", "worktrees"].includes(name);
         assert.equal(initial.includes(`plugins/${name} --yes`), installed, `${mode} ${version}: ${name}`);
       }
       assert.ok(initial.includes(`${updater} --yes`));
@@ -129,7 +128,7 @@ esac\n`,
   for (const dir of [...original, ...added]) linked(dir, "after");
   assert.equal(readFileSync(join(updater, "README.md"), "utf8"), "changed");
   env.ROAM_VERSION = "1.10.0";
-  const beforeDelay = plan.replace("read-delay no\n", "");
+  const beforeDelay = plan.replace("read-delay no\n", "").replace("autorename no\n", "");
   assert.equal(update(), beforeDelay.replace("personal-yolo no\n", "").replace("worktrees no\n", ""));
   env.ROAM_VERSION = "1.11.0";
   assert.equal(update(), beforeDelay);

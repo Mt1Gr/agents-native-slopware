@@ -1,0 +1,17 @@
+{
+  "name": "mtgr-autorename",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.12.0"
+  },
+  "description": "Name a session from its first prompt or the active conversation.",
+  "keywords": [
+    "pi-roam-plugin"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@earendil-works/pi-roam": "1.12.0"
+  }
+}

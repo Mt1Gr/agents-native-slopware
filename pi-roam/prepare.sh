@@ -56,7 +56,7 @@ if [ "$mode" != skills ]; then
       if (!/^[a-z][a-z0-9-]*$/.test(name) || name === "slopware-updater" ||
           require("./pi-roam/plugins/" + name + "/plugin.json").name !== "mtgr." + name)
         throw Error("Invalid bundled plugin");
-      const required = name === "read-delay" ? 12 : ["personal-yolo", "worktrees"].includes(name) ? 11 : 0;
+      const required = ["autorename", "read-delay"].includes(name) ? 12 : ["personal-yolo", "worktrees"].includes(name) ? 11 : 0;
       if (minor < required) {
         console.error(`Skipping ${name}: requires Pi Roam 1.${required}+.`);
         continue;

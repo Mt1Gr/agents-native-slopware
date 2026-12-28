@@ -46,7 +46,9 @@ Both bundles and the sidebar updater install Vercel’s `agent-desktop` and link
 
 **Use a trusted session.** Roam uses existing shell permissions. The template asks the agent to get permission before physical input, but unlike Pi TUI there is no enforced approval dialog. App contents can reach the model. Stop the run to interrupt it. Removing the `~/.config/pi/prompts/desktop.md` link hides the shortcut until the next bundle update; it doesn't revoke shell access.
 
-## Rename a session in chat
+## Rename a session
+
+[Auto Rename](plugins/autorename/README.md) names a session after the first prompt on Roam 1.12+. Choose **Auto-rename session** in the command menu to use the current conversation instead. Each uses one extra request to the session model with Pi TUI’s title guidance: your language, under 80 characters, preferably six words or fewer. The plugin saves the name directly.
 
 Roam agents with Rename permission can rename the current session using `pi__things__workspace__rename` with just `name`. Check the session title itself: some models confirm a rename without calling the tool. If that happens, give the agent the exact call, replacing the example title:
 

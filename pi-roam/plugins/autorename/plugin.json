@@ -1,0 +1,7 @@
+{
+  "name": "mtgr.autorename",
+  "version": "0.1.0",
+  "title": "Auto Rename",
+  "description": "Name a session from its first prompt or the active conversation.",
+  "requires": ["pi.sessions", "pi.harness", "pi.providers", "pi.transcript", "pi.commands"]
+}

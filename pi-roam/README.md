@@ -20,7 +20,7 @@ The command installs the skills, [Skill Picker](plugins/skill-picker/README.md),
 
 Hold **Ctrl** (or **⌘** on Mac) for [Shortcut hints](plugins/shortcut-hints/README.md) beside supported controls. The [bundled defaults](config/README.md#shortcut-defaults) apply to everyone on that Pi. **Alt+Enter** opens New session and **Alt+J** opens its project picker. **Alt+Shift+Enter** replaces Alt+Enter for sending to the other recipient in shared sessions. Enter still steers and Ctrl+Enter queues a follow-up.
 
-On Pi Roam 1.11+, the bundle also includes [Personal YOLO](plugins/personal-yolo/README.md), off by default. Both installers and the sidebar updater skip it on 1.10. On a Pi only you use, **Global Settings → This Pi → YOLO mode** gives private sessions Global Admin. Turn it off and verify cleanup before sharing or disabling the plugin.
+On Pi Roam 1.11+, the bundle also includes [Personal YOLO](plugins/personal-yolo/README.md), off by default. Both installers and the sidebar updater skip it on 1.10. On a Pi only you use, the title-bar **YOLO** button gives all session agents Global Admin, overriding restricted roles. Roam makes shared sessions private and leaves them private after cleanup. Turn YOLO off and verify cleanup before sharing or disabling the plugin.
 
 Both bundles include [Review first](plugins/review-first/README.md). Each project and the projectless list show unread, failed, working and idle sessions in that order, newest first within each group. Disable **Review first** in Plugins to restore activity order.
 

@@ -52,20 +52,28 @@ try {
         },
         within("Global Admin roles", c),
       );
+    await root.setRole({ party: { kind: "agent", session: first }, role: "viewer" }, c);
+    const target = await c.get(Workspace, { workspace: shared });
+    const { invite } = await target.invite({ role: "viewer" }, c);
     await page.open("/");
-    await b.wait(`document.body.innerText.includes('Coding')`);
-    await b.click("button:not([aria-label])");
-    await b.wait(`!!document.querySelector('[data-coding-pi-settings]')`);
-    await b.click("[data-coding-pi-settings]");
     const control = "[data-personal-yolo-switch]";
-    await b.wait(`document.body.innerText.includes('Give private sessions Global Admin')`);
+    const off = 'button[title^="Give all session agents"][aria-pressed=false]';
+    const on = 'button[title="Turn off YOLO"][aria-pressed=true]';
+    await b.click('a[title="Open YOLO settings"]');
+    await b.wait(`document.body.innerText.includes('Revoke all open invite links')`);
+    await admins();
+    assert.equal(target.info.value.private, false);
+    await target.revokeInvite({ invite, removePeople: false }, c);
+    await b.click(off);
+    await admins(first, second, shared);
+    assert.equal(target.info.value.private, true);
+    await b.click(on);
+    await admins();
+    assert.equal((await store.rolesAt(workspace, c)).find((r) => r.party.session === first)?.role, "viewer");
+    await b.wait(`document.body.innerText.includes('Give all session agents Global Admin')`);
     await b.evaluate(`document.querySelector('${control}').scrollIntoView({block:'center'})`);
     await b.click(control);
-    await admins(first, second);
-    await b.click("[data-coding-pi-settings]");
-    await b.wait(`!document.querySelector('${control}')`);
-    await b.click('a[title="Open YOLO settings"]');
-    await b.wait(`document.activeElement.matches('${control}[aria-checked=true]')`);
+    await admins(first, second, shared);
     const elevate = (session) =>
       store.elevate(
         {
@@ -86,10 +94,10 @@ try {
     await b.evaluate(
       `[...document.querySelectorAll('button')].find(el=>el.innerText.includes('Remove YOLO access')).click()`,
     );
-    await admins(second);
-    const fresh = await make(false);
-    await admins(second, fresh);
-    await (await c.get(Workspace, { workspace: shared })).invite({ role: "viewer" }, c);
+    await admins(second, shared);
+    const fresh = await make(true);
+    await admins(second, shared, fresh);
+    await target.invite({ role: "viewer" }, c);
     await b.wait(`document.querySelector('${control}').getAttribute('aria-checked') === 'false'`);
     await admins(second);
     assert.deepEqual(b.errors, []);

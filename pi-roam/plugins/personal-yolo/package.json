@@ -6,7 +6,7 @@
   "peerDependencies": {
     "@earendil-works/pi-roam": "^1.11.0"
   },
-  "description": "Let the sole owner grant Global Admin to private sessions. Turn off and verify cleanup before sharing or disabling the plugin.",
+  "description": "Let the sole owner grant all session agents Global Admin. Shared sessions become private. Verify cleanup before sharing.",
   "keywords": [
     "pi-roam-plugin"
   ],

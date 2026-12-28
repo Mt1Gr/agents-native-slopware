@@ -58,6 +58,7 @@ export default defineFacet((host) => {
               throw Error("YOLO activation cancelled by stop");
             if (enabled && !draft.enabled && draft.entries.some((e) => e.phase !== "excluded"))
               throw Error("Review access first");
+            if (enabled && !draft.enabled) draft.entries = [];
             draft.enabled = enabled;
           }, ctx);
           if (!enabled) stopFailed.set(false);
@@ -115,7 +116,8 @@ export default defineFacet((host) => {
       self.on(roles, () => {
         for (const session of observed) {
           const row = role(session);
-          if (!row || !unchanged(row, owner)) observed.delete(session);
+          const entry = store.ledger.value.entries.find((e) => e.session === session);
+          if (!row || !unchanged(row, owner, entry?.previous)) observed.delete(session);
         }
       });
 
@@ -132,7 +134,9 @@ export default defineFacet((host) => {
         if (!share || root.info.value.workspace !== pi) throw Error("Global Share unavailable");
         const place = () => places.value.rows.find((p) => p.workspace === session && p.kind === SessionWorkspace.name);
         const name = place()?.name || entry?.name || session;
-        const record = (phase: Entry["phase"]) => store.record({ session, name, phase }, ctx);
+        let previous = entry?.previous;
+        const record = (phase: Entry["phase"]) =>
+          store.record({ session, name, phase, ...(previous && { previous }) }, ctx);
         if (!place()) {
           if (entry?.phase === "granting" || entry?.phase === "removing") await record("interrupted");
           else if (entry && entry.phase !== "review" && entry.phase !== "interrupted") await record("review");
@@ -147,14 +151,13 @@ export default defineFacet((host) => {
             personal() &&
             place() &&
             info.present &&
-            info.private &&
             info.kind === SessionWorkspace.name
           );
         };
         const party = { kind: "agent", session } as const;
         const owned = () => {
           const row = role(session);
-          return row && unchanged(row, owner);
+          return row && unchanged(row, owner, previous);
         };
         // A missing row after a crash cannot distinguish cleanup from a manual removal.
         if (entry?.phase === "granting" || entry?.phase === "removing" || entry?.phase === "interrupted") {
@@ -172,12 +175,13 @@ export default defineFacet((host) => {
           if (!eligible()) return;
           // A temporary elevation alone expires. Keep watching for its removal.
           const current = role(session);
-          if (current?.elevation && !current.rowHere) return;
-          if (current) return record("excluded");
+          if (current?.elevation) return;
+          if (current?.set === "admin") return record("excluded");
+          previous = current?.set;
           await record("granting");
           const changed = role(session);
-          if (changed?.elevation && !changed.rowHere) return store.clear({ session }, ctx);
-          if (changed) return record("excluded");
+          if (changed?.elevation) return store.clear({ session }, ctx);
+          if (changed?.set !== previous) return record("excluded");
           if (!eligible()) return store.clear({ session }, ctx);
           try {
             await share.setRole({ party, role: "admin" }, ctx);
@@ -203,8 +207,9 @@ export default defineFacet((host) => {
         if (action !== "remove" && eligible()) return;
         await record("removing");
         if (!place() || !removable()) return record("review");
-        await share.unsetRole({ party }, ctx);
-        if (!place() || role(session)) return record("review");
+        if (previous) await share.setRole({ party, role: previous }, ctx);
+        else await share.unsetRole({ party }, ctx);
+        if (!place() || role(session)?.set !== previous) return record("review");
         if (action === "remove") return record("excluded");
         await store.clear({ session }, ctx);
       }

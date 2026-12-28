@@ -15,7 +15,7 @@ const { SessionWorkspace } = await import("@earendil-works/pi-roam/v1/sessions")
 const { owner, person, testServer, thingsStore, within } = await import("@earendil-works/pi-roam/v1/testing");
 const { Mode } = await import("../contract.ts");
 
-test("only personal private sessions receive Admin; cleanup preserves manual and unverified roles", async (t) => {
+test("YOLO promotes shared and restricted agents; cleanup preserves manual and unverified roles", async (t) => {
   let server = await testServer({ plugins: [fileURLToPath(new URL("../", import.meta.url))] }, context);
   t.after(() => server.close(context));
   const me = await owner(server, context);
@@ -50,6 +50,7 @@ test("only personal private sessions receive Admin; cleanup preserves manual and
     const archived = await make("Archived");
     const assign = (session, role) => root.setRole({ party: { kind: "agent", session }, role }, ctx);
     await assign(manual, "admin");
+    await assign(active, "editor");
     const target = await ctx.get(Workspace, { workspace: shared });
     const { invite } = await target.invite({ role: "viewer" }, ctx);
     await assert.rejects(mode.toggle({ enabled: true }, ctx));
@@ -64,7 +65,8 @@ test("only personal private sessions receive Admin; cleanup preserves manual and
       ...[manual, shared, active, archived, changed, removed, elevated].map((s) => check(s)),
       visit((other) => other.check(active)),
     ]);
-    assert.equal(await role(shared), undefined);
+    assert.equal(await role(shared), "admin");
+    assert.equal(target.info.value.private, true);
     assert.equal(await role(active), "admin");
     assert.equal(await role(changed), "admin");
     await assign(changed, "viewer");
@@ -99,9 +101,11 @@ test("only personal private sessions receive Admin; cleanup preserves manual and
     assert.equal(await role(elevated), undefined);
     await root.archiveWorkspace({ workspace: archived, archived: true }, ctx);
     await mode.toggle({ enabled: false }, ctx);
-    for (const session of [active, manual, archived, changed, temporary]) await check(session);
+    for (const session of [active, manual, archived, changed, temporary, shared]) await check(session);
     assert.equal(await role(temporary), undefined);
-    assert.equal(await role(active), undefined);
+    assert.equal(await role(active), "editor");
+    assert.equal(await role(shared), undefined);
+    assert.equal(target.info.value.private, true);
     assert.equal(await role(manual), "admin");
     assert.equal(await role(changed), "viewer");
     await assert.rejects(mode.toggle({ enabled: true }, ctx));
@@ -113,11 +117,11 @@ test("only personal private sessions receive Admin; cleanup preserves manual and
     assert.equal(await role(archived), undefined);
     await mode.toggle({ enabled: true }, ctx);
     await check(archived);
-    assert.equal(await role(archived), undefined);
+    assert.equal(await role(archived), "admin");
     await check(active);
     assert.equal(await role(active), "admin");
     await check(removed);
-    assert.equal((await store.rolesAt(workspace, context)).find((r) => r.party.session === removed)?.role, "none");
+    assert.equal(await role(removed), "admin");
     return { active, manual, shared };
   });
 
@@ -127,10 +131,15 @@ test("only personal private sessions receive Admin; cleanup preserves manual and
     assert.equal(mode.ledger.value.enabled, true);
     const phase = (session) => mode.ledger.value.entries.find((entry) => entry.session === session)?.phase;
     assert.equal(phase(active), "active");
-    assert.equal(phase(manual), "excluded");
+    assert.equal(phase(manual), undefined);
     assert.equal(phase(shared), undefined);
     assert.equal(await role(active), "admin");
     await mode.toggle({ enabled: false }, ctx);
+    for (const entry of mode.ledger.value.entries) {
+      if (entry.session === active) continue;
+      await check(entry.session);
+      await check(entry.session, "remove");
+    }
     await check(active);
     assert.equal(phase(active), "review");
     assert.equal(await role(active), "admin");

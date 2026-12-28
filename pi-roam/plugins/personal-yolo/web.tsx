@@ -1,4 +1,4 @@
-import { ButtonLink } from "@earendil-works/elanor-react";
+import { Button, ButtonLink } from "@earendil-works/elanor-react";
 import { defineFacet, PI_WORKSPACE, type SessionId, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -62,8 +62,6 @@ function Owner({ settings = false }: { settings?: boolean }) {
     if (off && unconfirmed) setUnconfirmed(false);
   }, [off, unconfirmed, setUnconfirmed]);
   if (!pi || mode.kind !== "ready") return settings ? <RowNote>YOLO mode unavailable</RowNote> : null;
-  const { enabled, entries } = mode.held.data.ledger;
-  if (!settings && !enabled && entries.every((e) => e.phase === "excluded")) return null;
   return <Panel held={mode.held} pi={pi} settings={settings} />;
 }
 
@@ -132,6 +130,9 @@ function Panel({ held, pi, settings }: { held: Control; pi: WorkspaceId; setting
       : enabled
         ? "On"
         : "Off";
+  const blocked = !connected || (!enabled && (!!reason || !!review.length));
+  const warning = "Give all session agents Global Admin. Roam makes shared sessions private, even after YOLO is off.";
+  const toggle = () => (enabled ? void stop() : void run((ctx) => plain.toggle({ enabled: true }, ctx)));
   if (!settings) {
     const checks = new Set(enabled && !reason ? sessions.keys() : []);
     for (const entry of entries) {
@@ -141,25 +142,36 @@ function Panel({ held, pi, settings }: { held: Control; pi: WorkspaceId; setting
     return (
       <>
         <TitleBarItem id={yolo.id("status")}>
-          <ButtonLink
-            hierarchy="tertiary"
-            semantic={needsReview ? "negative" : "neutral"}
-            className={needsReview ? undefined : styles.status}
-            href={links.href({ kind: "workspace", workspace: pi }, { kind: "settings" })}
-            title="Open YOLO settings"
-            onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-              focusRequested = !focusSwitch();
-              if (!focusRequested) event.preventDefault();
-            }}
-          >
-            <BoltIcon
-              style={{
-                color: needsReview ? "var(--semantic-color-icon-negative)" : "var(--semantic-color-icon-warning)",
+          {!blocked && (
+            <Button
+              hierarchy="tertiary"
+              semantic={stopFailed ? "negative" : "neutral"}
+              className={stopFailed ? undefined : styles.status}
+              aria-pressed={enabled}
+              aria-busy={pending}
+              title={enabled ? "Turn off YOLO" : warning}
+              onClick={toggle}
+            >
+              <BoltIcon style={{ color: enabled ? "var(--semantic-color-icon-warning)" : "currentColor" }} />
+              {stopFailed ? "YOLO · Retry stop" : enabled ? "YOLO · On" : "YOLO · Off"}
+            </Button>
+          )}
+          {(blocked || needsReview) && (
+            <ButtonLink
+              hierarchy="tertiary"
+              semantic={needsReview ? "negative" : "neutral"}
+              className={needsReview ? undefined : styles.status}
+              href={links.href({ kind: "workspace", workspace: pi }, { kind: "settings" })}
+              title="Open YOLO settings"
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                focusRequested = !focusSwitch();
+                if (!focusRequested) event.preventDefault();
               }}
-            />
-            <output aria-live="polite">YOLO · {reason && enabled && !stopFailed ? "Checking" : status}</output>
-          </ButtonLink>
+            >
+              {blocked ? `YOLO · ${needsReview ? status : "Check access"}` : "Review"}
+            </ButtonLink>
+          )}
         </TitleBarItem>
         {connected &&
           !stopFailed &&
@@ -190,7 +202,7 @@ function Panel({ held, pi, settings }: { held: Control; pi: WorkspaceId; setting
         data={{ "data-personal-yolo-switch": "" }}
         label={`YOLO mode · ${status}`}
         checked={enabled}
-        disabled={pending || !connected || (!enabled && (!!reason || !!review.length))}
+        disabled={pending || blocked}
         description={
           stopFailed
             ? "Admin access may still be active. Retry before sharing this Pi."
@@ -199,9 +211,9 @@ function Panel({ held, pi, settings }: { held: Control; pi: WorkspaceId; setting
               : reason ||
                 (enabled
                   ? "Access persists when you close Roam. Avoid editing roles during grants or cleanup."
-                  : "Give private sessions Global Admin, including sessions whose access you previously removed. Access persists when you close Roam.")
+                  : warning)
         }
-        onChange={(enabled) => (enabled ? void run((ctx) => plain.toggle({ enabled }, ctx)) : void stop())}
+        onChange={toggle}
       />
       {stopFailed && (
         <ActionRow plain label="Retry stop" disabled={pending || !connected} onChoose={() => void stop()} />
@@ -216,7 +228,7 @@ function Panel({ held, pi, settings }: { held: Control; pi: WorkspaceId; setting
           onChoose={() => retry((prev) => ({ ...prev, [session]: (prev[session] ?? 0) + 1 }))}
         />
       ))}
-      {review.map(({ session, name, phase }) => {
+      {review.map(({ session, name, phase, previous }) => {
         if (failed.includes(session)) return null;
         const title = label(session, name);
         if (places.kind !== "ready" || roles.kind !== "ready")
@@ -259,7 +271,7 @@ function Panel({ held, pi, settings }: { held: Control; pi: WorkspaceId; setting
               onChoose={() => void run((ctx) => plain.reconcile({ session, action: "check" }, ctx))}
             />
           );
-        const canRemove = row && me?.kind === "person" && unchanged(row, me.person);
+        const canRemove = row && me?.kind === "person" && unchanged(row, me.person, previous);
         return (
           <Fragment key={session}>
             <RowNote>

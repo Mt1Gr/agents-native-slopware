@@ -4,6 +4,7 @@ import {
   method,
   obj,
   oneOf,
+  opt,
   type PersonId,
   Server,
   SessionId,
@@ -14,11 +15,11 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { yolo } from "./plugin.ts";
 
-export function unchanged(row: ShareRow, owner: PersonId) {
+export function unchanged(row: ShareRow, owner: PersonId, previous: Entry["previous"]) {
   return (
     row.rowHere &&
     row.set === "admin" &&
-    !row.extrasHere.length &&
+    (previous !== undefined || !row.extrasHere.length) &&
     row.elevation === null &&
     row.by.kind === "person" &&
     row.by.person === owner
@@ -28,6 +29,7 @@ export function unchanged(row: ShareRow, owner: PersonId) {
 export const Entry = obj({
   session: SessionId,
   name: str(),
+  previous: opt(oneOf("viewer", "participant", "editor")),
   phase: oneOf("granting", "interrupted", "active", "removing", "review", "excluded"),
 });
 export type Entry = Static<typeof Entry>;

@@ -6,7 +6,7 @@
 
 [Focus message input](focus-input/README.md) — return to the conversation draft at the caret with Ctrl+I.
 
-[Personal YOLO](personal-yolo/README.md) gives private sessions Global Admin on a single-owner Pi. Off by default.
+[Personal YOLO](personal-yolo/README.md) gives all session agents Global Admin on a single-owner Pi. Shared sessions become private. Off by default.
 
 [Selection actions](selection-actions/README.md) lets you reply to a passage or copy it as plain text or Markdown.
 

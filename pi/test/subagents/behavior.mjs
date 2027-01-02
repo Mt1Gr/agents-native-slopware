@@ -261,6 +261,33 @@ describe("subagent behavior", { concurrency: 3 }, () => {
     assert.equal(pi.queue.length, 0);
   });
 
+  test("a task starts once when the previous tmux server exits during launch", async (t) => {
+    const bin = mkdtempSync(join(tmpdir(), "exiting-tmux-"));
+    t.after(() => rmSync(bin, { recursive: true, force: true }));
+    writeFileSync(
+      join(bin, "tmux"),
+      `#!/bin/sh
+real=$(PATH="\${PATH#*:}" command -v tmux)
+case " $* " in *' new-session -d -s task-'*)
+  if [ ! -e "$HOME/exited" ]; then
+    touch "$HOME/exited"
+    echo 'server exited unexpectedly' >&2
+    exit 1
+  fi;;
+esac
+exec "$real" "$@"
+`,
+      { mode: 0o700 },
+    );
+    const pi = await sandbox(t, { env: { PATH: `${bin}:${process.env.PATH}` } });
+    const { run, response } = await delegate(pi, pi.start, { prompt: "START_AFTER_EXIT" });
+    assert.ok(existsSync(join(pi.dir, "exited")));
+    response.say("Yielding.");
+    (await pi.input("START_AFTER_EXIT")).say("Started.");
+    assert.equal((await pi.result(run)).state, "completed");
+    assert.deepEqual(pi.runIds(), [run.id]);
+  });
+
   test("a failed stop preserves the child's own error", async (t) => {
     const bin = mkdtempSync(join(tmpdir(), "failed-stop-"));
     t.after(() => rmSync(bin, { recursive: true, force: true }));

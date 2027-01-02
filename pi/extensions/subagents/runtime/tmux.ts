@@ -46,7 +46,7 @@ export function launch(root: string, spec: TaskSpec, bridge: string) {
   save(dir, "job", { ...spec, id, session, started: Date.now() });
   try {
     // Multiple argv elements: tmux execs directly. No shell interpolation of prompts.
-    const p = tmux(
+    const command = [
       "new-session",
       "-d",
       "-s",
@@ -58,7 +58,10 @@ export function launch(root: string, spec: TaskSpec, bridge: string) {
       "-e",
       "PI_CODING_AGENT_DIR=" + spec.agentDir,
       ...args,
-    );
+    ];
+    let p = tmux(...command);
+    // The last session can close while new-session connects to the exiting server.
+    if (p.status !== 0 && p.stderr.trim() === "server exited unexpectedly") p = tmux(...command);
     if (p.status !== 0) throw Error(p.stderr || "tmux startup failed");
   } catch (e) {
     finish(dir, "failed", String(e));

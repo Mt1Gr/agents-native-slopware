@@ -9,8 +9,6 @@ on:
   pull_request:
     paths-ignore: *ignored
   workflow_dispatch:
-  schedule:
-    - cron: '17 2 * * *'
 
 concurrency:
   # Only PRs include earlier changes in the next diff. Each push needs its own checks.
@@ -121,7 +119,7 @@ jobs:
       WARN_MINUTES: '12'
       PI_RUNTIME: ${{ matrix.runtime }}
       PI_TEST_FILES: ${{ toJSON(matrix.files) }}
-      PI_TASK_LONG: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1' || 'fast' }}
+      PI_TASK_LONG: ${{ github.event_name == 'workflow_dispatch' && '1' || 'fast' }}
     steps:
       - *start
       - *checkout

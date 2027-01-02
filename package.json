@@ -12,6 +12,9 @@
     "skills/testing-with-playwright/scripts"
   ],
   "overrides": {
+    "@earendil-works/pi-coding-agent@1.12.0": {
+      "minimatch": "11.0.31"
+    },
     "linkedom": {
       "htmlparser2": "11.0.0"
     }
